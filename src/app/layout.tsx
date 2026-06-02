@@ -2,6 +2,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { Suspense, type ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import { DraftModeNotification } from "@/ui/components/draft-mode-notification";
 import { rootMetadata } from "@/lib/seo";
@@ -20,10 +21,12 @@ export default async function RootLayout(props: { children: ReactNode }) {
 	return (
 		<html lang={locale} className={`${GeistSans.variable} ${GeistMono.variable} min-h-dvh`}>
 			<body className="min-h-dvh font-sans">
-				{children}
-				<Suspense>
-					<DraftModeNotification />
-				</Suspense>
+				<NextIntlClientProvider>
+					{children}
+					<Suspense>
+						<DraftModeNotification />
+					</Suspense>
+				</NextIntlClientProvider>
 				<SpeedInsights />
 			</body>
 		</html>
