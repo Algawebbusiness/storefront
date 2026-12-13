@@ -22,10 +22,7 @@
 
 /** All recognised `kind` discriminator values. */
 export type UiMessageKind =
-	| "cart.proceed_to_checkout"
-	| "checkout.confirm_requested"
-	| "checkout.payment_failed"
-	| "view.error";
+	"cart.proceed_to_checkout" | "checkout.confirm_requested" | "checkout.payment_failed" | "view.error";
 
 /** Discriminated union of every typed UI message variant. */
 export type UiMessage =

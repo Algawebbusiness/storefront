@@ -6,10 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	withUcpRoute,
-	type UcpRouteAuth,
-} from "@/lib/protocols/shared/route-handler";
+import { withUcpRoute, type UcpRouteAuth } from "@/lib/protocols/shared/route-handler";
 import { _resetEnvRegistryCache } from "@/lib/protocols/shared/agent-registry";
 import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
@@ -50,9 +47,8 @@ describe("withUcpRoute", () => {
 
 	it("returns 404 when UCP_ENABLED is not 'true'", async () => {
 		vi.stubEnv("UCP_ENABLED", "false");
-		const handler = withUcpRoute(
-			{ action: "cart.create", scope: "cart.create" },
-			async () => signedJsonResponse({ ok: true }, { status: 200 }),
+		const handler = withUcpRoute({ action: "cart.create", scope: "cart.create" }, async () =>
+			signedJsonResponse({ ok: true }, { status: 200 }),
 		);
 		const res = await handler(bearerRequest({ body: "{}" }));
 		expect(res.status).toBe(404);
@@ -60,9 +56,8 @@ describe("withUcpRoute", () => {
 
 	it("returns 401 when no auth header is present", async () => {
 		devModeEnv();
-		const handler = withUcpRoute(
-			{ action: "cart.create", scope: "cart.create" },
-			async () => signedJsonResponse({ ok: true }, { status: 200 }),
+		const handler = withUcpRoute({ action: "cart.create", scope: "cart.create" }, async () =>
+			signedJsonResponse({ ok: true }, { status: 200 }),
 		);
 		const req = new Request("https://store.example/api/ucp/rest/test", {
 			method: "POST",
@@ -76,9 +71,8 @@ describe("withUcpRoute", () => {
 		devModeEnv();
 		// SYNTHETIC_LEGACY_AGENT doesn't carry `customer.update`, so the route
 		// gating on it must reject even a fully authenticated request.
-		const handler = withUcpRoute(
-			{ action: "customer.update", scope: "customer.update" },
-			async () => signedJsonResponse({ ok: true }, { status: 200 }),
+		const handler = withUcpRoute({ action: "customer.update", scope: "customer.update" }, async () =>
+			signedJsonResponse({ ok: true }, { status: 200 }),
 		);
 		const res = await handler(bearerRequest({ body: "{}" }));
 		expect(res.status).toBe(403);
@@ -90,13 +84,10 @@ describe("withUcpRoute", () => {
 	it("invokes the handler with the verified agent identity", async () => {
 		devModeEnv();
 		let received: UcpRouteAuth | null = null;
-		const handler = withUcpRoute(
-			{ action: "cart.create", scope: "cart.create" },
-			async (_req, auth) => {
-				received = auth;
-				return signedJsonResponse({ ok: true }, { status: 200 });
-			},
-		);
+		const handler = withUcpRoute({ action: "cart.create", scope: "cart.create" }, async (_req, auth) => {
+			received = auth;
+			return signedJsonResponse({ ok: true }, { status: 200 });
+		});
 		const res = await handler(bearerRequest({ body: '{"x":1}' }));
 		expect(res.status).toBe(200);
 		expect(received).not.toBeNull();
@@ -129,9 +120,8 @@ describe("withUcpRoute", () => {
 	it("rate-limits with Retry-After when requests_per_minute is exceeded", async () => {
 		devModeEnv();
 		// SYNTHETIC_LEGACY_AGENT caps at 30 req/min. Burn through them.
-		const handler = withUcpRoute(
-			{ action: "catalog.search", scope: "catalog.read" },
-			async () => signedJsonResponse({ ok: true }, { status: 200 }),
+		const handler = withUcpRoute({ action: "catalog.search", scope: "catalog.read" }, async () =>
+			signedJsonResponse({ ok: true }, { status: 200 }),
 		);
 		for (let i = 0; i < 30; i++) {
 			const ok = await handler(bearerRequest({ method: "GET" }));
@@ -169,9 +159,8 @@ describe("withUcpRoute", () => {
 
 	it("emits an [agent-log] entry on every call with status_code + duration_ms", async () => {
 		devModeEnv();
-		const handler = withUcpRoute(
-			{ action: "cart.create", scope: "cart.create" },
-			async () => signedJsonResponse({ ok: true }, { status: 201 }),
+		const handler = withUcpRoute({ action: "cart.create", scope: "cart.create" }, async () =>
+			signedJsonResponse({ ok: true }, { status: 201 }),
 		);
 		await handler(bearerRequest({ body: '{"variant":"v1"}' }));
 

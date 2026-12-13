@@ -33,7 +33,7 @@ export default function ProductNotFound() {
 				<div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
 					<Link
 						href="/products"
-						className={`${buttonBase} hover:bg-primary/90 bg-primary text-primary-foreground`}
+						className={`${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`}
 					>
 						<Search className="h-4 w-4" />
 						Browse Products

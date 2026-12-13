@@ -72,7 +72,7 @@ function SingleDetail({
 				</div>
 				<p className="pd-price">
 					{formatPrice(product.price)}
-					<span className={`pd-price__stock${product.inStock ? "" : " pd-price__stock--out"}`}>
+					<span className={`pd-price__stock${product.inStock ? "" : "pd-price__stock--out"}`}>
 						{product.inStock ? "In stock" : "Out of stock"}
 					</span>
 				</p>

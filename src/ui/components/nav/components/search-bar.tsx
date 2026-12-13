@@ -31,7 +31,7 @@ export const SearchBar = async ({ channel }: { channel: string }) => {
 					placeholder={t("placeholder")}
 					autoComplete="off"
 					required
-					className="hover:bg-secondary/80 focus:outline-hidden h-10 w-full rounded-lg border border-transparent bg-secondary py-2 pl-11 pr-4 text-sm text-foreground transition-all placeholder:text-muted-foreground hover:border-border focus:border-ring focus:bg-background focus:ring-1 focus:ring-ring"
+					className="h-10 w-full rounded-lg border border-transparent bg-secondary py-2 pr-4 pl-11 text-sm text-foreground transition-all placeholder:text-muted-foreground hover:border-border hover:bg-secondary/80 focus:border-ring focus:bg-background focus:ring-1 focus:ring-ring focus:outline-hidden"
 				/>
 			</label>
 		</form>

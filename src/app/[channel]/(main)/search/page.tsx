@@ -162,13 +162,11 @@ async function EmptyState({ query, channel }: { query: string; channel: string }
 				<SearchIcon className="h-8 w-8 text-muted-foreground" />
 			</div>
 			<h1 className="text-2xl font-semibold">{t("noResults", { query })}</h1>
-			<p className="mt-2 max-w-md text-muted-foreground">
-				{t("noResultsDescription")}
-			</p>
+			<p className="mt-2 max-w-md text-muted-foreground">{t("noResultsDescription")}</p>
 			<div className="mt-8 flex flex-col gap-3 sm:flex-row">
 				<Link
 					href={`/${channel}/products`}
-					className="hover:bg-primary/90 inline-flex items-center justify-center rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors"
+					className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 				>
 					{t("browseAll")}
 				</Link>

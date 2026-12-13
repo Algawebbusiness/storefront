@@ -37,7 +37,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 		<div className="flex min-h-[50vh] flex-col items-center justify-center px-4 py-16">
 			<div className="mx-auto max-w-md text-center">
 				{/* Icon */}
-				<div className="bg-destructive/10 mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full">
+				<div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
 					<AlertCircle className="h-8 w-8 text-destructive" />
 				</div>
 
@@ -54,7 +54,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 					{isRetryable && (
 						<button
 							onClick={reset}
-							className={`${buttonBase} hover:bg-primary/90 bg-primary text-primary-foreground`}
+							className={`${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`}
 						>
 							<RefreshCw className="h-4 w-4" />
 							Try Again
@@ -66,7 +66,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 						className={`${buttonBase} ${
 							isRetryable
 								? "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
-								: "hover:bg-primary/90 bg-primary text-primary-foreground"
+								: "bg-primary text-primary-foreground hover:bg-primary/90"
 						}`}
 					>
 						<Home className="h-4 w-4" />
@@ -84,7 +84,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 				</button>
 
 				{/* Error digest for support (production only) */}
-				{error.digest && <p className="text-muted-foreground/60 mt-8 text-xs">Error ID: {error.digest}</p>}
+				{error.digest && <p className="mt-8 text-xs text-muted-foreground/60">Error ID: {error.digest}</p>}
 			</div>
 		</div>
 	);

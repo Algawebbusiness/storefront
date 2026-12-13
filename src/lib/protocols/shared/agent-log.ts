@@ -165,7 +165,14 @@ function scrubPii(input: unknown, depth = 0): string {
 	if (typeof input === "string") return JSON.stringify(scrubText(input));
 	if (typeof input === "number" || typeof input === "boolean") return JSON.stringify(input);
 	if (Array.isArray(input)) {
-		return "[" + input.slice(0, 5).map((x) => scrubPii(x, depth + 1)).join(",") + "]";
+		return (
+			"[" +
+			input
+				.slice(0, 5)
+				.map((x) => scrubPii(x, depth + 1))
+				.join(",") +
+			"]"
+		);
 	}
 	if (typeof input === "object") {
 		const obj = input as Record<string, unknown>;

@@ -93,7 +93,9 @@ describe("payment-handlers registry", () => {
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_abc");
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", "");
 		const out1 = buildPaymentHandlersForProfile();
-		expect(out1["com.stripe.shared_payment_token"]![0]!.config.available_payment_instruments).toEqual(["card"]);
+		expect(out1["com.stripe.shared_payment_token"]![0]!.config.available_payment_instruments).toEqual([
+			"card",
+		]);
 
 		// With env-supplied instruments → custom instruments
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", "card, klarna ,affirm");

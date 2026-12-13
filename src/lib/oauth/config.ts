@@ -43,7 +43,10 @@ function parseClients(): Map<string, OAuthClient> {
 		const [clientId, secretHash, redirectUrisPart, ...rest] = parts;
 		// Rejoin remaining parts in case redirect URIs contain colons (e.g., https:)
 		const redirectUrisStr = [redirectUrisPart, ...rest].join(":");
-		const redirectUris = redirectUrisStr.split("|").map((u) => u.trim()).filter(Boolean);
+		const redirectUris = redirectUrisStr
+			.split("|")
+			.map((u) => u.trim())
+			.filter(Boolean);
 
 		if (!clientId || !secretHash || redirectUris.length === 0) {
 			console.warn(`[OAuth] Skipping incomplete client entry: ${clientId}`);

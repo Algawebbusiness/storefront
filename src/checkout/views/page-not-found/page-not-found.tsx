@@ -44,7 +44,7 @@ export const PageNotFound = ({
 						<div className="flex flex-col gap-3">
 							<Link
 								href="/"
-								className="shadow-2xs hover:bg-primary/90 focus-visible:outline-hidden inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary font-medium text-primary-foreground transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+								className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary font-medium text-primary-foreground shadow-2xs transition-all duration-200 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
 							>
 								<ShoppingBag className="h-4 w-4" />
 								Continue Shopping

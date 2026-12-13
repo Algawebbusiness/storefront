@@ -20,7 +20,7 @@ export function PayloadRichTextRenderer({ content, className }: PayloadRichTextP
 	if (!content?.root?.children) return null;
 
 	return (
-		<div className={className ?? "prose prose-neutral max-w-none dark:prose-invert"}>
+		<div className={className ?? "prose max-w-none prose-neutral dark:prose-invert"}>
 			{content.root.children.map((node, i) => (
 				<RichTextNode key={i} node={node} />
 			))}
@@ -138,7 +138,11 @@ function InlineNode({ node }: { node: PayloadRichTextNode }) {
 		const isExternal = href.startsWith("http");
 		if (isExternal) {
 			return (
-				<a href={href} target={node.newTab ? "_blank" : undefined} rel={node.newTab ? "noopener noreferrer" : undefined}>
+				<a
+					href={href}
+					target={node.newTab ? "_blank" : undefined}
+					rel={node.newTab ? "noopener noreferrer" : undefined}
+				>
 					<InlineChildren nodes={node.children} />
 				</a>
 			);

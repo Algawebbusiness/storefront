@@ -42,23 +42,25 @@ async function getFooterMenu(channel: string) {
 }
 
 export async function Footer({ channel }: { channel: string }) {
-	const [footerLinks, channels, t] = await Promise.all([getFooterMenu(channel), getChannels(), getTranslations("footer")]);
+	const [footerLinks, channels, t] = await Promise.all([
+		getFooterMenu(channel),
+		getChannels(),
+		getTranslations("footer"),
+	]);
 
 	const menuItems = footerLinks?.menu?.items || [];
 
 	return (
 		<footer className="bg-foreground text-background">
 			{/* Extra bottom padding on mobile to account for sticky add-to-cart bar */}
-			<div className="mx-auto max-w-7xl px-4 pb-24 pt-12 sm:px-6 sm:pb-12 lg:px-8 lg:py-16">
+			<div className="mx-auto max-w-7xl px-4 pt-12 pb-24 sm:px-6 sm:pb-12 lg:px-8 lg:py-16">
 				<div className="grid grid-cols-2 gap-8 md:grid-cols-4 lg:gap-12">
 					{/* Brand */}
 					<div className="col-span-2 md:col-span-1">
 						<Link href={`/${channel}`} prefetch={false} className="mb-4 inline-block">
 							<Logo className="h-7 w-auto" inverted />
 						</Link>
-						<p className="mt-4 max-w-xs text-sm leading-relaxed text-neutral-400">
-							{t("brandTagline")}
-						</p>
+						<p className="mt-4 max-w-xs text-sm leading-relaxed text-neutral-400">{t("brandTagline")}</p>
 					</div>
 
 					{/* Dynamic menu items from Saleor CMS */}
@@ -131,12 +133,14 @@ export async function Footer({ channel }: { channel: string }) {
 							<div>
 								<h4 className="mb-4 text-sm font-medium text-neutral-300">{t("support")}</h4>
 								<ul className="space-y-3">
-									{([
-										{ key: "contactUs", href: "/contact" },
-										{ key: "faqs", href: "/faq" },
-										{ key: "shipping", href: "/shipping" },
-										{ key: "returns", href: "/returns" },
-									] as const).map((link) => (
+									{(
+										[
+											{ key: "contactUs", href: "/contact" },
+											{ key: "faqs", href: "/faq" },
+											{ key: "shipping", href: "/shipping" },
+											{ key: "returns", href: "/returns" },
+										] as const
+									).map((link) => (
 										<li key={link.href}>
 											<Link
 												href={link.href}
@@ -152,12 +156,14 @@ export async function Footer({ channel }: { channel: string }) {
 							<div>
 								<h4 className="mb-4 text-sm font-medium text-neutral-300">{t("company")}</h4>
 								<ul className="space-y-3">
-									{([
-										{ key: "about", href: "/about" },
-										{ key: "sustainability", href: "/sustainability" },
-										{ key: "careers", href: "/careers" },
-										{ key: "press", href: "/press" },
-									] as const).map((link) => (
+									{(
+										[
+											{ key: "about", href: "/about" },
+											{ key: "sustainability", href: "/sustainability" },
+											{ key: "careers", href: "/careers" },
+											{ key: "press", href: "/press" },
+										] as const
+									).map((link) => (
 										<li key={link.href}>
 											<Link
 												href={link.href}

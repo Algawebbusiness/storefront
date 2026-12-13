@@ -94,8 +94,7 @@ export interface ProductFull {
  * `mode` and picks the renderer.
  */
 export type ProductDetailPayload =
-	| { mode: "single"; product: ProductFull }
-	| { mode: "compare"; products: ProductFull[] };
+	{ mode: "single"; product: ProductFull } | { mode: "compare"; products: ProductFull[] };
 
 /**
  * One cart line in the preview view. Prices are MAJOR units (USD 9.99,

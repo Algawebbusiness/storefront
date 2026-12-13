@@ -166,9 +166,7 @@ function mapProduct(node: ProductNode, baseUrl: string, channel: string) {
 				{} as Record<string, string>,
 			),
 		})),
-		images: node.media
-			.filter((m) => m.type === "IMAGE")
-			.map((m) => ({ url: m.url, alt: m.alt })),
+		images: node.media.filter((m) => m.type === "IMAGE").map((m) => ({ url: m.url, alt: m.alt })),
 		attributes: node.attributes.reduce(
 			(acc, a) => {
 				acc[a.attribute.slug] = a.values.map((v) => v.name);

@@ -77,9 +77,7 @@ export function requiresApproval(amountCents: number, _agent?: AgentIdentity): b
  * Create a pending approval record, attempt to notify the merchant, and
  * return the record so the route can build the 202 response payload.
  */
-export async function createPendingApproval(
-	input: CreateApprovalInput,
-): Promise<PendingApproval> {
+export async function createPendingApproval(input: CreateApprovalInput): Promise<PendingApproval> {
 	const id = generateApprovalId();
 	const now = new Date();
 	const ttl = input.ttl_ms ?? DEFAULT_APPROVAL_TTL_MS;

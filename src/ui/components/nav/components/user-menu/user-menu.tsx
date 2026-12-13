@@ -27,7 +27,7 @@ const itemClassName =
 export function UserMenu({ user }: Props) {
 	return (
 		<DropdownMenu modal={false}>
-			<DropdownMenuTrigger className="focus:outline-hidden relative flex rounded-full bg-neutral-200 text-sm focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-neutral-800">
+			<DropdownMenuTrigger className="relative flex rounded-full bg-neutral-200 text-sm focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-neutral-800 focus:outline-hidden">
 				<span className="sr-only">Open user menu</span>
 				<UserAvatar user={user} />
 			</DropdownMenuTrigger>

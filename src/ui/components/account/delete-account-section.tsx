@@ -34,9 +34,7 @@ export function DeleteAccountSection() {
 	if (sent) {
 		return (
 			<div aria-live="polite" className="rounded-lg border border-border bg-green-50 p-4">
-				<p className="text-sm text-green-800">
-					{t("confirmationEmailSent")}
-				</p>
+				<p className="text-sm text-green-800">{t("confirmationEmailSent")}</p>
 			</div>
 		);
 	}
@@ -45,9 +43,7 @@ export function DeleteAccountSection() {
 		<div className="space-y-3">
 			<div>
 				<p className="text-sm font-medium text-destructive">{t("deleteAccount")}</p>
-				<p className="text-sm text-muted-foreground">
-					{t("deleteAccountDescription")}
-				</p>
+				<p className="text-sm text-muted-foreground">{t("deleteAccountDescription")}</p>
 			</div>
 
 			{error && (
@@ -61,12 +57,10 @@ export function DeleteAccountSection() {
 					{t("deleteAccount")}
 				</Button>
 			) : (
-				<div className="border-destructive/20 bg-destructive/5 flex items-start gap-3 rounded-lg border p-4">
+				<div className="flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
 					<AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
 					<div className="space-y-3">
-						<p className="text-sm">
-							{t("deleteConfirmDescription")}
-						</p>
+						<p className="text-sm">{t("deleteConfirmDescription")}</p>
 						<div className="flex gap-2">
 							<Button variant="destructive" size="sm" onClick={handleDelete} disabled={isPending}>
 								{isPending ? t("sending") : t("yesDeleteAccount")}

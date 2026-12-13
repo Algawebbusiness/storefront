@@ -21,11 +21,7 @@
 import type { SaleorOrder } from "./order-queries";
 
 /** Reason the customer / agent gives for initiating the return. */
-export type ReturnReason =
-	| "defective"
-	| "not_as_described"
-	| "changed_mind"
-	| "wrong_item";
+export type ReturnReason = "defective" | "not_as_described" | "changed_mind" | "wrong_item";
 
 /** Where the refunded value lands. */
 export type RefundMethod = "original_payment" | "store_credit";
@@ -204,10 +200,7 @@ export function estimateRefundCents(
  * handler when Saleor confirms / rejects the refund and by the polling
  * endpoint when reading a state-changed record.
  */
-export function updateReturnStatus(
-	id: string,
-	status: ReturnStatus,
-): OrderReturn | undefined {
+export function updateReturnStatus(id: string, status: ReturnStatus): OrderReturn | undefined {
 	const existing = returnsStore.get(id);
 	if (!existing) return undefined;
 	const updated: OrderReturn = {

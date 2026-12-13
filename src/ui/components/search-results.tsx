@@ -45,7 +45,7 @@ function SearchResultCard({
 	return (
 		<Link
 			href={`/${channel}/products/${product.slug}`}
-			className="hover:border-foreground/20 group block overflow-hidden rounded-lg border border-border bg-card transition-colors"
+			className="group block overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-foreground/20"
 		>
 			{/* Image */}
 			<div className="relative aspect-square overflow-hidden bg-muted">
@@ -66,7 +66,7 @@ function SearchResultCard({
 			{/* Content */}
 			<div className="p-4">
 				{product.categoryName && <p className="mb-1 text-xs text-muted-foreground">{product.categoryName}</p>}
-				<h3 className="font-medium leading-tight text-foreground group-hover:underline">{product.name}</h3>
+				<h3 className="leading-tight font-medium text-foreground group-hover:underline">{product.name}</h3>
 				<p className="mt-2 font-semibold text-foreground">{formattedPrice}</p>
 			</div>
 		</Link>

@@ -41,12 +41,7 @@ export interface SaleorAddress {
 
 /** Checkout status shared across both protocols */
 export type CheckoutStatus =
-	| "incomplete"
-	| "ready_for_payment"
-	| "requires_escalation"
-	| "completed"
-	| "failed"
-	| "cancelled";
+	"incomplete" | "ready_for_payment" | "requires_escalation" | "completed" | "failed" | "cancelled";
 
 /** Line item in protocol format */
 export interface ProtocolLineItem {

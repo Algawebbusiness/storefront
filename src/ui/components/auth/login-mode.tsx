@@ -50,11 +50,7 @@ export function LoginMode() {
 				const isInvalidCredentials =
 					err.message?.toLowerCase().includes("invalid") ||
 					err.message?.toLowerCase().includes("credentials");
-				setError(
-					isInvalidCredentials
-						? t("invalidCredentials")
-						: err.message || t("signInFailed"),
-				);
+				setError(isInvalidCredentials ? t("invalidCredentials") : err.message || t("signInFailed"));
 				return;
 			}
 
@@ -128,7 +124,7 @@ export function LoginMode() {
 
 				<form onSubmit={handleLogin} className="space-y-4">
 					{error && (
-						<div role="alert" className="bg-destructive/10 rounded-md p-3 text-sm text-destructive">
+						<div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
 							{error}
 						</div>
 					)}
@@ -144,7 +140,7 @@ export function LoginMode() {
 							{t("email")}
 						</Label>
 						<div className="relative">
-							<Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Mail className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="email"
 								type="email"
@@ -167,7 +163,7 @@ export function LoginMode() {
 							{t("password")}
 						</Label>
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="password"
 								type={showPassword ? "text" : "password"}
@@ -175,14 +171,14 @@ export function LoginMode() {
 								autoComplete="current-password"
 								value={password}
 								onChange={(e) => setPassword(e.target.value)}
-								className="h-12 pl-10 pr-10"
+								className="h-12 pr-10 pl-10"
 								required
 							/>
 							<button
 								type="button"
 								onClick={() => setShowPassword(!showPassword)}
 								aria-label={showPassword ? t("hidePassword") : t("showPassword")}
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 							>
 								{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 							</button>

@@ -106,8 +106,7 @@ export interface AgentIdentity {
  * 403 with a different message).
  */
 export type AgentLookup =
-	| { found: true; agent: AgentIdentity }
-	| { found: false; reason: "unknown" | "suspended" | "revoked" };
+	{ found: true; agent: AgentIdentity } | { found: false; reason: "unknown" | "suspended" | "revoked" };
 
 /** Predicate: does this agent currently hold the given scope? */
 export function hasScope(agent: AgentIdentity, scope: AgentScope): boolean {

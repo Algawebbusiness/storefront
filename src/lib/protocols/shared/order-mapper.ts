@@ -10,12 +10,7 @@ const STOREFRONT_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localho
 
 /** Order status in protocol format */
 export type ProtocolOrderStatus =
-	| "pending"
-	| "processing"
-	| "shipped"
-	| "delivered"
-	| "cancelled"
-	| "refunded";
+	"pending" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded";
 
 /** Full protocol order representation (UCP 2026-04-08 totals contract) */
 export interface ProtocolOrder {
@@ -81,9 +76,7 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 		// Order lines don't have separate product/variant IDs, use line ID
 		product_id: line.id,
 		variant_id: line.id,
-		name: line.variantName
-			? `${line.productName} - ${line.variantName}`
-			: line.productName,
+		name: line.variantName ? `${line.productName} - ${line.variantName}` : line.productName,
 		quantity: line.quantity,
 		unit_price: toMinorUnits(line.unitPrice.gross),
 		total_price: toMinorUnits(line.totalPrice.gross),
@@ -91,10 +84,7 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 	}));
 
 	// Calculate total discount from all discount entries
-	const totalDiscountAmount = order.discounts.reduce(
-		(sum, d) => sum + d.amount.amount,
-		0,
-	);
+	const totalDiscountAmount = order.discounts.reduce((sum, d) => sum + d.amount.amount, 0);
 
 	const totals: UcpTotals = {
 		currency: normalizeCurrency(currency),
@@ -116,12 +106,8 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 		is_paid: order.isPaid,
 		line_items: lineItems,
 		totals,
-		shipping_address: order.shippingAddress
-			? mapOrderAddress(order.shippingAddress)
-			: null,
-		billing_address: order.billingAddress
-			? mapOrderAddress(order.billingAddress)
-			: null,
+		shipping_address: order.shippingAddress ? mapOrderAddress(order.shippingAddress) : null,
+		billing_address: order.billingAddress ? mapOrderAddress(order.billingAddress) : null,
 		shipping_method: order.deliveryMethod
 			? {
 					name: order.deliveryMethod.name,

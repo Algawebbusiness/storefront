@@ -61,7 +61,11 @@ export function formatPrice(amount: number, currency: string, locale?: string): 
 /**
  * Format a date with the given or default locale.
  */
-export function formatDate(date: Date | number, options?: Intl.DateTimeFormatOptions, locale?: string): string {
+export function formatDate(
+	date: Date | number,
+	options?: Intl.DateTimeFormatOptions,
+	locale?: string,
+): string {
 	return new Intl.DateTimeFormat(locale ?? localeConfig.default, {
 		dateStyle: "medium",
 		...options,

@@ -46,9 +46,7 @@ export interface SaleorOrderRefundData {
 	};
 }
 
-export type SaleorRefundOutcome =
-	| { ok: true; orderStatus: string }
-	| { ok: false; reason: string };
+export type SaleorRefundOutcome = { ok: true; orderStatus: string } | { ok: false; reason: string };
 
 /**
  * Trigger a Saleor `orderRefund` for the given order. Returns the post-refund

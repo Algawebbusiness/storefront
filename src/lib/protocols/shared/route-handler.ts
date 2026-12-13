@@ -25,11 +25,7 @@ import { buildRequestSummary, withAgentActivityLog } from "./agent-log";
 import { hasScope, type AgentIdentity, type AgentScope } from "./agent-registry-types";
 import { verifyAgentRequest, type AgentAuthSuccess } from "./auth";
 import { checkLimits } from "./limits";
-import {
-	signedJsonResponse,
-	signedProtocolDisabled,
-	signedUnauthorized,
-} from "./response";
+import { signedJsonResponse, signedProtocolDisabled, signedUnauthorized } from "./response";
 
 /**
  * Subset of `AgentAuthSuccess` exposed to route handlers. Drops `ok` (always
@@ -75,17 +71,10 @@ export interface UcpRouteOptions<P> {
 	 * not be fetched — let the handler surface the 404). The wrapper then
 	 * skips the spending check but still enforces rate / sessions.
 	 */
-	computeAmountCents?: (
-		auth: UcpRouteAuth,
-		params: P,
-	) => Promise<number | null> | number | null;
+	computeAmountCents?: (auth: UcpRouteAuth, params: P) => Promise<number | null> | number | null;
 }
 
-export type UcpRouteHandler<P> = (
-	request: Request,
-	auth: UcpRouteAuth,
-	params: P,
-) => Promise<Response>;
+export type UcpRouteHandler<P> = (request: Request, auth: UcpRouteAuth, params: P) => Promise<Response>;
 
 /**
  * Wrap a Next.js route handler with the full UCP guard chain.
@@ -110,16 +99,14 @@ export function withUcpRoute<P = Record<string, never>>(
 
 		const verify = await verifyAgentRequest(request);
 		if (!verify.ok) {
-			return verify.status === 403
-				? signedForbidden(verify.reason)
-				: signedUnauthorized(verify.reason);
+			return verify.status === 403 ? signedForbidden(verify.reason) : signedUnauthorized(verify.reason);
 		}
 
 		if (!hasScope(verify.agent, options.scope)) {
 			return signedForbidden(`Agent missing scope: ${options.scope}`);
 		}
 
-		const params = (ctx?.params ? await ctx.params : ({} as P));
+		const params = ctx?.params ? await ctx.params : ({} as P);
 
 		const auth: UcpRouteAuth = {
 			agent: verify.agent,
@@ -159,9 +146,7 @@ export function withUcpRoute<P = Record<string, never>>(
 				scope: options.scope,
 				...(resourceId ? { resource_id: resourceId } : {}),
 				...(amountCents !== null ? { amount_cents: amountCents } : {}),
-				...(verify.bodyText
-					? { request_summary: buildRequestSummary(verify.bodyText) }
-					: {}),
+				...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
 			},
 			() => handler(request, auth, params),
 		);
@@ -173,8 +158,5 @@ export function withUcpRoute<P = Record<string, never>>(
  * scope, or when verifyAgentRequest itself returned 403 (suspended/revoked).
  */
 async function signedForbidden(message: string): Promise<Response> {
-	return signedJsonResponse(
-		{ error: { code: "forbidden", message } },
-		{ status: 403 },
-	);
+	return signedJsonResponse({ error: { code: "forbidden", message } }, { status: 403 });
 }

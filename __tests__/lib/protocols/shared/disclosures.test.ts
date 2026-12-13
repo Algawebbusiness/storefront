@@ -23,9 +23,7 @@ function lineWithDisclosures(slugs: string[]) {
 		id: "line_a",
 		variant: {
 			product: {
-				attributes: [
-					{ attribute: { slug: "disclosure_type" }, values: slugs.map((s) => ({ slug: s })) },
-				],
+				attributes: [{ attribute: { slug: "disclosure_type" }, values: slugs.map((s) => ({ slug: s })) }],
 			},
 		},
 	};

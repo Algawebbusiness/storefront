@@ -51,7 +51,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
 			onKeyDown={handleKey}
 			aria-label={`${product.name}${product.inStock ? "" : " (out of stock)"}`}
 		>
-			<div className={`pc-card__thumb${product.thumbnail ? "" : " pc-card__thumb--empty"}`}>
+			<div className={`pc-card__thumb${product.thumbnail ? "" : "pc-card__thumb--empty"}`}>
 				{product.thumbnail ? (
 					// eslint-disable-next-line @next/next/no-img-element -- iframe bundle, next/image not available
 					<img src={product.thumbnail} alt="" loading="lazy" />

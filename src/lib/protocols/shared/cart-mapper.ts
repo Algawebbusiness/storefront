@@ -18,11 +18,7 @@ import {
 	buildLineDisclosures,
 	registerDisclosureEligibilityChecker,
 } from "./disclosures";
-import {
-	checkEligibility,
-	type EligibilityClaim,
-	type EligibilityRequirement,
-} from "./eligibility";
+import { checkEligibility, type EligibilityClaim, type EligibilityRequirement } from "./eligibility";
 import { toMinorUnits } from "./money";
 import type { SaleorCheckout } from "./checkout-queries";
 import type { ProtocolMoney, UcpContext } from "./types";

@@ -28,7 +28,7 @@ export default function NotFound() {
 
 				{/* Actions */}
 				<div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-					<Link href="/" className={`${buttonBase} hover:bg-primary/90 bg-primary text-primary-foreground`}>
+					<Link href="/" className={`${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`}>
 						<Home className="h-4 w-4" />
 						Go Home
 					</Link>

@@ -107,9 +107,7 @@ export default async function AuthorizePage({
 							<li key={err}>• {err}</li>
 						))}
 					</ul>
-					<p className="mt-6 text-xs text-muted-foreground">
-						{t("contactDeveloper")}
-					</p>
+					<p className="mt-6 text-xs text-muted-foreground">{t("contactDeveloper")}</p>
 				</div>
 			</div>
 		);
@@ -136,9 +134,7 @@ export default async function AuthorizePage({
 				<div className="mb-6 text-center">
 					<p className="mb-2 text-sm text-muted-foreground">{brandConfig.siteName}</p>
 					<h1 className="text-xl font-semibold">{t("authorize", { client: displayedName })}</h1>
-					<p className="mt-2 text-sm text-muted-foreground">
-						{t("wantsAccess", { client: displayedName })}
-					</p>
+					<p className="mt-2 text-sm text-muted-foreground">{t("wantsAccess", { client: displayedName })}</p>
 					{agent ? (
 						<div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 px-3 py-1 text-xs font-medium">
 							<span aria-hidden="true">✓</span>
@@ -152,7 +148,7 @@ export default async function AuthorizePage({
 
 				{/* Scope list */}
 				<div className="mb-6 rounded-md border border-border bg-secondary/30 p-4">
-					<p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
 						{t("willBeAbleTo")}
 					</p>
 					<ul className="space-y-1.5 text-sm">
@@ -187,7 +183,7 @@ export default async function AuthorizePage({
 							type="email"
 							autoComplete="email"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-hidden"
 							placeholder="you@example.com"
 						/>
 					</div>
@@ -202,7 +198,7 @@ export default async function AuthorizePage({
 							type="password"
 							autoComplete="current-password"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-hidden"
 						/>
 					</div>
 

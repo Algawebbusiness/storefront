@@ -16,8 +16,10 @@ export type ParsedPaymentGateways = ReadonlyArray<
 	ParsedAdyenGateway | ParsedStripeGateway | ParsedDummyGateway
 >;
 
-export interface ParsedPaymentGateway<ID extends string, TData extends Record<string, any>>
-	extends Omit<PaymentGatewayConfig, "data" | "id"> {
+export interface ParsedPaymentGateway<ID extends string, TData extends Record<string, any>> extends Omit<
+	PaymentGatewayConfig,
+	"data" | "id"
+> {
 	data: TData;
 	id: ID;
 }

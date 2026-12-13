@@ -48,8 +48,8 @@ export const AddressCard: FC<AddressCardProps> = ({
 			onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
 			className={cn(
 				"relative flex items-start gap-3 rounded-lg border p-4 transition-colors",
-				onClick && "hover:border-muted-foreground/50 cursor-pointer",
-				isSelected && "bg-muted/30 border-foreground",
+				onClick && "cursor-pointer hover:border-muted-foreground/50",
+				isSelected && "border-foreground bg-muted/30",
 				!isSelected && "border-border",
 				className,
 			)}

@@ -10,10 +10,7 @@ describe("OAuth2 client config", () => {
 	beforeEach(() => {
 		vi.resetModules();
 		vi.stubEnv("OAUTH_JWT_SECRET", "a-secret-key-that-is-at-least-32-characters");
-		vi.stubEnv(
-			"OAUTH_CLIENTS",
-			`test-client:${testSecretHash}:${testRedirectUri}|${testRedirectUri2}`,
-		);
+		vi.stubEnv("OAUTH_CLIENTS", `test-client:${testSecretHash}:${testRedirectUri}|${testRedirectUri2}`);
 	});
 
 	async function loadModule() {

@@ -108,7 +108,7 @@ function BlogPostCard({ post, channel }: { post: PayloadPost; channel: string })
 	return (
 		<Link
 			href={`/${channel}/blog/${post.slug}`}
-			className="hover:border-foreground/20 group block overflow-hidden rounded-lg border border-border transition-colors"
+			className="group block overflow-hidden rounded-lg border border-border transition-colors hover:border-foreground/20"
 		>
 			{coverImage?.url && (
 				<div className="relative aspect-video overflow-hidden bg-muted">
@@ -122,7 +122,7 @@ function BlogPostCard({ post, channel }: { post: PayloadPost; channel: string })
 			)}
 			<div className="p-4">
 				<p className="mb-1 text-xs text-muted-foreground">{dateStr}</p>
-				<h2 className="font-semibold leading-tight group-hover:underline">{post.title}</h2>
+				<h2 className="leading-tight font-semibold group-hover:underline">{post.title}</h2>
 				{post.excerpt && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{post.excerpt}</p>}
 			</div>
 		</Link>

@@ -94,11 +94,7 @@ describe("checkReturnEligibility", () => {
 	});
 
 	it("rejects unknown line IDs in partial returns", () => {
-		const result = checkReturnEligibility(
-			makeOrder(),
-			[{ line_id: "line_zzz", quantity: 1 }],
-			[],
-		);
+		const result = checkReturnEligibility(makeOrder(), [{ line_id: "line_zzz", quantity: 1 }], []);
 		expect(result.ok).toBe(false);
 		if (!result.ok) expect(result.code).toBe("unknown_line");
 	});

@@ -128,7 +128,7 @@ export const SignInForm: FC<SignInFormProps> = ({
 				</p>
 			</div>
 
-			{error && <div className="bg-destructive/10 rounded-md p-3 text-sm text-destructive">{error}</div>}
+			{error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
 
 			{successMessage && (
 				<div className="rounded-md bg-green-100 p-3 text-sm text-green-800">{successMessage}</div>
@@ -136,7 +136,7 @@ export const SignInForm: FC<SignInFormProps> = ({
 
 			<div className="space-y-1.5">
 				<div className="relative">
-					<Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Mail className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						type="email"
 						placeholder="Email address"
@@ -154,20 +154,20 @@ export const SignInForm: FC<SignInFormProps> = ({
 
 			<div className="space-y-1.5">
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						type={showPassword ? "text" : "password"}
 						placeholder="Password"
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
 						autoComplete="current-password"
-						className="h-12 pl-10 pr-10"
+						className="h-12 pr-10 pl-10"
 						required
 					/>
 					<button
 						type="button"
 						onClick={() => setShowPassword(!showPassword)}
-						className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+						className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 					>
 						{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 					</button>

@@ -89,9 +89,7 @@ describe("detectAbuse — failed payment ratio", () => {
 			entry({ agent_id: "shaky", action: "checkout.complete", status: "error", status_code: 500 }),
 		];
 		const flags = detectAbuse({ entries });
-		expect(flags.some((f) => f.agent_id === "shaky" && f.rule === "failed_payment_ratio")).toBe(
-			true,
-		);
+		expect(flags.some((f) => f.agent_id === "shaky" && f.rule === "failed_payment_ratio")).toBe(true);
 	});
 
 	it("does not flag below the minimum sample size", () => {

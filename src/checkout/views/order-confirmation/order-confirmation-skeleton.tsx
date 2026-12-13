@@ -44,7 +44,7 @@ export const OrderConfirmationSkeleton = () => (
 
 							{/* Confirmation card */}
 							<div className="overflow-hidden rounded-lg border border-border">
-								<div className="bg-secondary/50 border-b border-border p-4">
+								<div className="border-b border-border bg-secondary/50 p-4">
 									<Bone className="h-5 w-48" />
 									<Bone className="mt-2 h-4 w-64" />
 								</div>
@@ -84,7 +84,7 @@ export const OrderConfirmationSkeleton = () => (
 const SummarySkeleton = () => (
 	<article className="divide-y divide-border">
 		{/* Header */}
-		<header className="bg-secondary/30 flex items-center gap-2 px-5 py-4">
+		<header className="flex items-center gap-2 bg-secondary/30 px-5 py-4">
 			<Bone className="h-5 w-28" />
 			<Bone className="h-4 w-16" />
 		</header>
@@ -117,14 +117,14 @@ const SummarySkeleton = () => (
 					<Bone className="h-4 w-12" />
 				</div>
 			</div>
-			<div className="border-border/50 mt-4 flex items-baseline justify-between border-t pt-4">
+			<div className="mt-4 flex items-baseline justify-between border-t border-border/50 pt-4">
 				<Bone className="h-5 w-12" />
 				<Bone className="h-6 w-20" />
 			</div>
 		</section>
 
 		{/* Trust badges */}
-		<footer className="bg-secondary/30 grid grid-cols-3 gap-2 px-5 py-4">
+		<footer className="grid grid-cols-3 gap-2 bg-secondary/30 px-5 py-4">
 			{[1, 2, 3].map((i) => (
 				<div key={i} className="flex flex-col items-center rounded-lg bg-secondary p-2.5">
 					<Bone className="mb-1 h-4 w-4" />

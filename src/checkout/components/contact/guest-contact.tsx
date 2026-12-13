@@ -74,7 +74,7 @@ export const GuestContact: FC<GuestContactProps> = ({
 
 			<div className="space-y-1.5">
 				<div className="relative">
-					<Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Mail className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						type="email"
 						placeholder="Email address"
@@ -109,19 +109,19 @@ export const GuestContact: FC<GuestContactProps> = ({
 				<div className="space-y-3">
 					<div className="space-y-1.5">
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								type={showPassword ? "text" : "password"}
 								placeholder="Password (minimum 8 characters)"
 								value={password}
 								onChange={(e) => onPasswordChange(e.target.value)}
 								autoComplete="new-password"
-								className={cn("h-12 pl-10 pr-10", passwordError && "border-destructive")}
+								className={cn("h-12 pr-10 pl-10", passwordError && "border-destructive")}
 							/>
 							<button
 								type="button"
 								onClick={() => setShowPassword(!showPassword)}
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 							>
 								{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 							</button>
@@ -129,7 +129,7 @@ export const GuestContact: FC<GuestContactProps> = ({
 						{passwordError && <p className="text-sm text-destructive">{passwordError}</p>}
 					</div>
 					{/* Account activation notice */}
-					<div className="bg-muted/50 flex items-start gap-2 rounded-md p-3 text-sm text-muted-foreground">
+					<div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
 						<Info className="mt-0.5 h-4 w-4 shrink-0" />
 						<p>
 							After checkout, you&apos;ll receive an email to activate your account before you can sign in.

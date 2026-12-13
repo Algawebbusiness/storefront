@@ -179,7 +179,7 @@ async function ProductContent({
 					</div>
 
 					<div className="flex flex-col gap-3">
-						<h1 className="order-2 text-balance text-3xl font-semibold tracking-tight lg:text-4xl">
+						<h1 className="order-2 text-3xl font-semibold tracking-tight text-balance lg:text-4xl">
 							{product.name}
 						</h1>
 
@@ -205,7 +205,7 @@ async function ProductContent({
 								<div className="mt-8 space-y-6 border-t border-border pt-6">
 									{enrichment.tips && (
 										<div>
-											<h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+											<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
 												Tips
 											</h3>
 											<p className="text-sm leading-relaxed text-muted-foreground">{enrichment.tips}</p>
@@ -219,7 +219,7 @@ async function ProductContent({
 									)}
 									{enrichment.usageGuide && (
 										<div>
-											<h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+											<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
 												Usage Guide
 											</h3>
 											<PayloadRichTextRenderer

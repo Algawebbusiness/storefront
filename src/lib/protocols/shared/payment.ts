@@ -44,21 +44,19 @@ export async function processStripePayment(
 	method: StripePaymentMethod = "spt",
 ): Promise<PaymentResult> {
 	const stripeGatewayId = process.env.STRIPE_GATEWAY_ID || "app.saleor.stripe";
-	const gatewayData = method === "link_wallet"
-		? { linkWalletToken: token, paymentMethodType: "link_wallet" }
-		: { paymentToken: token };
+	const gatewayData =
+		method === "link_wallet"
+			? { linkWalletToken: token, paymentMethodType: "link_wallet" }
+			: { paymentToken: token };
 
 	// Step 1: Initialize the transaction
-	const initResult = await saleorQuery<TransactionInitializeData>(
-		TRANSACTION_INITIALIZE_MUTATION,
-		{
-			checkoutId,
-			paymentGateway: {
-				id: stripeGatewayId,
-				data: gatewayData,
-			},
+	const initResult = await saleorQuery<TransactionInitializeData>(TRANSACTION_INITIALIZE_MUTATION, {
+		checkoutId,
+		paymentGateway: {
+			id: stripeGatewayId,
+			data: gatewayData,
 		},
-	);
+	});
 
 	if (!initResult.ok) {
 		return { ok: false, error: initResult.error };
@@ -89,13 +87,10 @@ export async function processStripePayment(
 	}
 
 	// Step 2: Process the transaction if further processing is needed
-	const processResult = await saleorQuery<TransactionProcessData>(
-		TRANSACTION_PROCESS_MUTATION,
-		{
-			transactionId,
-			data: initData.data,
-		},
-	);
+	const processResult = await saleorQuery<TransactionProcessData>(TRANSACTION_PROCESS_MUTATION, {
+		transactionId,
+		data: initData.data,
+	});
 
 	if (!processResult.ok) {
 		return { ok: false, error: processResult.error };

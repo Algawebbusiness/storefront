@@ -22,7 +22,7 @@ export function CartButton({ itemCount }: CartButtonProps) {
 				<span
 					// Key change remounts the element, restarting the CSS animation
 					key={itemCount}
-					className="absolute -right-0.5 -top-0.5 flex h-4 w-4 animate-cart-badge-pop items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background"
+					className="absolute -top-0.5 -right-0.5 flex h-4 w-4 animate-cart-badge-pop items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background"
 				>
 					{itemCount > 9 ? "9+" : itemCount}
 				</span>

@@ -40,7 +40,7 @@ function LoginSkeleton() {
 						<div className="flex justify-end">
 							<div className="h-4 w-28 animate-pulse rounded bg-secondary" />
 						</div>
-						<div className="bg-foreground/10 h-12 w-full animate-pulse rounded-md" />
+						<div className="h-12 w-full animate-pulse rounded-md bg-foreground/10" />
 					</div>
 				</div>
 			</div>

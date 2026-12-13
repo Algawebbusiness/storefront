@@ -59,20 +59,13 @@ function stripToPlainText(text: string | null): string | null {
 }
 
 /** Extract attribute value by slug (e.g., "brand", "gtin") */
-function getAttributeValue(
-	attributes: SaleorProductNode["attributes"],
-	slug: string,
-): string | null {
+function getAttributeValue(attributes: SaleorProductNode["attributes"], slug: string): string | null {
 	const attr = attributes.find((a) => a.attribute.slug === slug);
 	return attr?.values[0]?.name ?? null;
 }
 
 /** Map a Saleor product to ACP feed format */
-export function mapProductToAcp(
-	node: SaleorProductNode,
-	baseUrl: string,
-	channel: string,
-): AcpProduct {
+export function mapProductToAcp(node: SaleorProductNode, baseUrl: string, channel: string): AcpProduct {
 	const startPrice = node.pricing?.priceRange?.start?.gross;
 	const primaryImage = node.media.find((m) => m.type === "IMAGE");
 
@@ -99,9 +92,7 @@ export function mapProductToAcp(
 		description: stripToPlainText(node.description),
 		url: `${baseUrl}/${channel}/products/${node.slug}`,
 		image_url: primaryImage?.url ?? node.thumbnail?.url ?? null,
-		price: startPrice
-			? toMinorUnits(startPrice)
-			: { amount: 0, currency: "USD" },
+		price: startPrice ? toMinorUnits(startPrice) : { amount: 0, currency: "USD" },
 		availability: node.isAvailable ? "in_stock" : "out_of_stock",
 		sku: node.variants[0]?.sku ?? null,
 		gtin: getAttributeValue(node.attributes, "gtin") ?? getAttributeValue(node.attributes, "ean"),

@@ -72,10 +72,7 @@ export interface EligibilityRequirement {
  * and stash the result on the cart / line representation before calling
  * `checkEligibility`.
  */
-export type EligibilityChecker = (
-	cart: UcpCart,
-	line?: UcpCartLine,
-) => EligibilityRequirement[];
+export type EligibilityChecker = (cart: UcpCart, line?: UcpCartLine) => EligibilityRequirement[];
 
 const checkers: EligibilityChecker[] = [];
 
@@ -130,12 +127,8 @@ export function checkEligibility(
 		}
 	}
 
-	const verifiedTypes = new Set(
-		claims.filter((c) => c.status === "verified").map((c) => c.type),
-	);
-	const deniedTypes = new Set(
-		claims.filter((c) => c.status === "denied").map((c) => c.type),
-	);
+	const verifiedTypes = new Set(claims.filter((c) => c.status === "verified").map((c) => c.type));
+	const deniedTypes = new Set(claims.filter((c) => c.status === "denied").map((c) => c.type));
 
 	const missing = requirements.filter((r) => {
 		if (deniedTypes.has(r.type)) return true; // denied → block regardless of `required`

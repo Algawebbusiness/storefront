@@ -21,19 +21,14 @@ import {
 } from "./checkout-queries";
 import { saleorQuery } from "@/mcp-server/saleor-client";
 
-export type LoyaltyApplyOutcome =
-	| { ok: true; checkout: SaleorCheckout }
-	| { ok: false; response: Response };
+export type LoyaltyApplyOutcome = { ok: true; checkout: SaleorCheckout } | { ok: false; response: Response };
 
 /**
  * Apply a promo code (gift card or voucher) to a cart. Returns a discriminated
  * outcome — on failure the caller can return the pre-built signed Response
  * directly without re-wrapping the error.
  */
-export async function applyLoyaltyCode(
-	checkoutId: string,
-	code: string,
-): Promise<LoyaltyApplyOutcome> {
+export async function applyLoyaltyCode(checkoutId: string, code: string): Promise<LoyaltyApplyOutcome> {
 	const result = await saleorQuery<CheckoutAddPromoCodeData>(CHECKOUT_ADD_PROMO_CODE_MUTATION, {
 		checkoutId,
 		promoCode: code,
@@ -55,10 +50,7 @@ export async function applyLoyaltyCode(
 		const errCode = inferPromoErrorCode(message);
 		return {
 			ok: false,
-			response: await signedJsonResponse(
-				{ error: { code: errCode, message } },
-				{ status: 400 },
-			),
+			response: await signedJsonResponse({ error: { code: errCode, message } }, { status: 400 }),
 		};
 	}
 
@@ -75,19 +67,14 @@ export async function applyLoyaltyCode(
 	return { ok: true, checkout: data.checkout };
 }
 
-export type LoyaltyRemoveOutcome =
-	| { ok: true; checkout: SaleorCheckout }
-	| { ok: false; response: Response };
+export type LoyaltyRemoveOutcome = { ok: true; checkout: SaleorCheckout } | { ok: false; response: Response };
 
 /** Remove a previously applied promo code. */
-export async function removeLoyaltyCode(
-	checkoutId: string,
-	code: string,
-): Promise<LoyaltyRemoveOutcome> {
-	const result = await saleorQuery<CheckoutRemovePromoCodeData>(
-		CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
-		{ checkoutId, promoCode: code },
-	);
+export async function removeLoyaltyCode(checkoutId: string, code: string): Promise<LoyaltyRemoveOutcome> {
+	const result = await saleorQuery<CheckoutRemovePromoCodeData>(CHECKOUT_REMOVE_PROMO_CODE_MUTATION, {
+		checkoutId,
+		promoCode: code,
+	});
 
 	if (!result.ok) {
 		return {

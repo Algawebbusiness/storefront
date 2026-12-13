@@ -89,9 +89,7 @@ describe("checkEligibility", () => {
 		registerEligibilityChecker(() => [
 			{ type: "age", applies_to: "cart", required: true, message: "Must be 18+" },
 		]);
-		const result = checkEligibility(fakeCart(), [
-			{ type: "age", status: "claimed" },
-		]);
+		const result = checkEligibility(fakeCart(), [{ type: "age", status: "claimed" }]);
 		expect(result.allowed).toBe(false);
 	});
 
@@ -123,9 +121,7 @@ describe("checkEligibility", () => {
 		registerEligibilityChecker(() => [
 			{ type: "b2b", applies_to: "cart", required: true, message: "IČO required" },
 		]);
-		registerEligibilityChecker(() => [
-			{ type: "age", applies_to: "cart", required: true, message: "18+" },
-		]);
+		registerEligibilityChecker(() => [{ type: "age", applies_to: "cart", required: true, message: "18+" }]);
 		const result = checkEligibility(fakeCart(), []);
 		expect(result.missing_requirements.map((r) => r.type)).toEqual(["b2b", "age"]);
 	});

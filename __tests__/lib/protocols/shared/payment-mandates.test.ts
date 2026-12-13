@@ -3,11 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	_resetMandates,
-	createMandate,
-	getMandateStatus,
-} from "@/lib/protocols/shared/payment-mandates";
+import { _resetMandates, createMandate, getMandateStatus } from "@/lib/protocols/shared/payment-mandates";
 import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
 
 function fakeAgent(id = "agent_a"): AgentIdentity {

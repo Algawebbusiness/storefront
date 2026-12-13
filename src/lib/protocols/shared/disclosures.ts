@@ -25,10 +25,7 @@
  */
 
 import type { UcpCart, UcpCartLine, UcpCartWarning } from "./cart-mapper";
-import {
-	registerEligibilityChecker,
-	type EligibilityRequirement,
-} from "./eligibility";
+import { registerEligibilityChecker, type EligibilityRequirement } from "./eligibility";
 
 /** One disclosure entry — what goes into `warnings[]` plus optional eligibility ties. */
 export interface DisclosureEntry {
@@ -48,8 +45,7 @@ export const DISCLOSURES: Record<string, DisclosureEntry> = {
 	alcohol: {
 		type: "age_restriction",
 		severity: "high",
-		message:
-			"Tento produkt obsahuje alkohol. Prodej osobám mladším 18 let je zakázán.",
+		message: "Tento produkt obsahuje alkohol. Prodej osobám mladším 18 let je zakázán.",
 		requires_eligibility: ["age:18+"],
 	},
 	dietary_supplement: {

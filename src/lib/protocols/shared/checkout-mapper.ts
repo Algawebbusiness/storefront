@@ -2,13 +2,7 @@
  * Maps Saleor checkout state to protocol format (used by both ACP and UCP).
  */
 
-import type {
-	CheckoutStatus,
-	ProtocolLineItem,
-	ProtocolMoney,
-	UcpContext,
-	UcpTotals,
-} from "./types";
+import type { CheckoutStatus, ProtocolLineItem, ProtocolMoney, UcpContext, UcpTotals } from "./types";
 import type { SaleorCheckout, SaleorCheckoutAddress, SaleorShippingMethod } from "./checkout-queries";
 import { normalizeCurrency, toMinorUnits } from "./money";
 import { saleorToProtocol } from "./address";
@@ -106,8 +100,8 @@ export function mapCheckoutToProtocol(checkout: SaleorCheckout): ProtocolCheckou
 	const currency = checkout.totalPrice.gross.currency;
 
 	const lineItems: ProtocolLineItem[] = checkout.lines.map((line) => {
-		const image = line.variant.product.thumbnail?.url
-			?? line.variant.product.media.find((m) => m.type === "IMAGE")?.url;
+		const image =
+			line.variant.product.thumbnail?.url ?? line.variant.product.media.find((m) => m.type === "IMAGE")?.url;
 
 		return {
 			product_id: line.variant.product.id,

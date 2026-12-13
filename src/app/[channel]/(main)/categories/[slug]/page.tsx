@@ -151,8 +151,8 @@ function PageSkeleton() {
 		<div className="animate-skeleton-delayed opacity-0">
 			<div className="bg-muted px-4 py-12 sm:px-6 lg:px-8">
 				<div className="mx-auto max-w-7xl">
-					<div className="bg-muted-foreground/10 h-8 w-48 animate-pulse rounded" />
-					<div className="bg-muted-foreground/10 mt-3 h-4 w-96 max-w-full animate-pulse rounded" />
+					<div className="h-8 w-48 animate-pulse rounded bg-muted-foreground/10" />
+					<div className="mt-3 h-4 w-96 max-w-full animate-pulse rounded bg-muted-foreground/10" />
 				</div>
 			</div>
 			<ProductsGridSkeleton />

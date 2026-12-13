@@ -15,9 +15,9 @@ export function AccountSkeleton() {
 						<div className="mb-8 h-4 w-36 animate-pulse rounded bg-muted" />
 						<div className="space-y-1">
 							<div className="h-10 w-full animate-pulse rounded-lg bg-muted" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
 						</div>
 					</div>
 				</aside>
