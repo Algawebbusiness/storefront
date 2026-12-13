@@ -1,5 +1,7 @@
 import { type ReactNode } from "react";
-import { type TaxedMoney } from "@/checkout/graphql";
+import { type Money } from "@/checkout/graphql";
+
+type TaxedMoney = { gross: Money; net: Money; tax: Money };
 
 export interface Classes {
 	className?: string;

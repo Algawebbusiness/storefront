@@ -1,13 +1,6 @@
 "use client";
 import { ErrorBoundary } from "react-error-boundary";
-import {
-	type Client,
-	Provider as UrqlProvider,
-	cacheExchange,
-	createClient,
-	dedupExchange,
-	fetchExchange,
-} from "urql";
+import { type Client, Provider as UrqlProvider, cacheExchange, createClient, fetchExchange } from "urql";
 
 import { useAuthChange, useSaleorAuthContext } from "@saleor/auth-sdk/react";
 import { useState } from "react";
@@ -38,7 +31,7 @@ export const Root = ({ saleorApiUrl }: { saleorApiUrl: string }) => {
 			requestPolicy: "cache-first",
 			// Type assertion needed due to urql's overloaded fetch type
 			fetch: finalFetch as typeof fetch,
-			exchanges: [dedupExchange, cacheExchange, fetchExchange],
+			exchanges: [cacheExchange, fetchExchange],
 		});
 	};
 

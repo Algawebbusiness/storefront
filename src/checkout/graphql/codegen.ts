@@ -21,11 +21,12 @@ const config: CodegenConfig = {
 	documents: "src/checkout/graphql/**/*.graphql",
 	generates: {
 		"src/checkout/graphql/generated/index.ts": {
-			plugins: ["typescript", "typescript-operations", "typescript-urql"],
+			// codegen 6+: typescript-operations generates the Input/Enum types it needs
+			// on its own; adding the "typescript" plugin would duplicate them.
+			plugins: ["typescript-operations", "typescript-urql"],
 			config: {
 				useTypeImports: true,
 				strictScalars: true,
-				enumsAsTypes: true,
 				scalars: {
 					Date: "string",
 					DateTime: "string",

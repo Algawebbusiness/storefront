@@ -11,8 +11,10 @@ import {
 	type AddressInput,
 	type CheckoutAddressValidationRules,
 	type CountryCode,
-	type CountryDisplay,
 } from "@/checkout/graphql";
+
+/** Saleor `CountryDisplay` (codegen 6+ only emits types used by operations). */
+type CountryDisplay = { code: string; country: string };
 import { type MightNotExist } from "@/checkout/lib/global-types";
 
 export const getEmptyAddressFormData = (): AddressFormData => ({
