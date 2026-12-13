@@ -29,6 +29,7 @@ import {
 	registerAppTool as upstreamRegisterAppTool,
 	type McpUiAppToolConfig,
 } from "@modelcontextprotocol/ext-apps/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 
 /**
  * Truthy-ON default: missing env var or any non-`false` / non-`0` value
@@ -61,9 +62,16 @@ function stripUiFromMeta(meta: McpUiAppToolConfig["_meta"] | undefined): Record<
  * function type so call sites keep their input-schema → handler-args
  * generic inference; the implementation just branches on the env flag.
  */
-export const registerAppTool: typeof upstreamRegisterAppTool = (server, name, config, handler) => {
+// ext-apps 2 overloads `registerAppTool` (Standard Schema vs. legacy raw shape),
+// so the implementation is written loosely and cast back to the upstream type.
+export const registerAppTool = ((
+	server: Pick<McpServer, "registerTool">,
+	name: string,
+	config: McpUiAppToolConfig,
+	handler: unknown,
+) => {
 	if (mcpAppsEnabled()) {
-		return upstreamRegisterAppTool(server, name, config, handler);
+		return upstreamRegisterAppTool(server, name, config as never, handler as never);
 	}
 
 	// Disabled path: strip `_meta.ui` so `tools/list` advertises a plain
@@ -73,4 +81,4 @@ export const registerAppTool: typeof upstreamRegisterAppTool = (server, name, co
 	const { _meta: _drop, ...rest } = config;
 	const safeConfig = meta !== undefined ? { ...rest, _meta: meta } : rest;
 	return server.registerTool(name, safeConfig as never, handler as never);
-};
+}) as typeof upstreamRegisterAppTool;

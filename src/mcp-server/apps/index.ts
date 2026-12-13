@@ -22,7 +22,7 @@
  */
 
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { buildCsp } from "./csp";
 import { APP_RESOURCES, type AppResource, type AppResourceKey } from "./registry";
 import { loadThemedView } from "./serve-html";

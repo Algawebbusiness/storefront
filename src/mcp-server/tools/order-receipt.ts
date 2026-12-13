@@ -11,7 +11,7 @@
  * F6 cart-preview pair.
  */
 
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "../apps/order-receipt-mapper";

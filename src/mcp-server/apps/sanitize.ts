@@ -168,5 +168,5 @@ const UNWRAP_PATTERN = /^=== BEGIN ([A-Z0-9_-]+) \([^)]*\) ===\n([\s\S]+)\n=== E
 
 export function unwrapAsData(text: string): string | null {
 	const match = text.match(UNWRAP_PATTERN);
-	return match ? match[2] ?? null : null;
+	return match ? (match[2] ?? null) : null;
 }

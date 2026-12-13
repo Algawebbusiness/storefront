@@ -25,7 +25,13 @@
  */
 
 import { type McpUiAppToolConfig } from "@modelcontextprotocol/ext-apps/server";
-import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type {
+	CallToolResult,
+	InputRequiredResult,
+	McpServer,
+	RegisteredTool,
+	ServerContext,
+} from "@modelcontextprotocol/server";
 import { mcpAppsEnabled, registerAppTool } from "./feature-flag";
 
 /**
@@ -44,6 +50,15 @@ export interface PairedToolMember<TConfig = Record<string, unknown>> {
 	handler: McpUiAppToolConfig extends never ? never : unknown;
 }
 
+/**
+ * Handler of one pair member. Args are typed by each tool from its own
+ * `inputSchema` (`never` keeps any concrete args type assignable).
+ */
+type AppToolHandler = (
+	args: never,
+	ctx: ServerContext,
+) => CallToolResult | InputRequiredResult | Promise<CallToolResult | InputRequiredResult>;
+
 export interface ToolPairConfig {
 	/** `ui://saleor/<view>.html` URI advertised by both tools. */
 	resourceUri: string;
@@ -57,7 +72,7 @@ export interface ToolPairConfig {
 		config: Omit<McpUiAppToolConfig, "_meta"> & {
 			_meta?: Omit<Record<string, unknown>, "ui">;
 		};
-		handler: Parameters<typeof registerAppTool>[3];
+		handler: AppToolHandler;
 	};
 	/**
 	 * App-only paired tool. Hidden from `tools/list`. Convention: name is
@@ -69,7 +84,7 @@ export interface ToolPairConfig {
 		config: Omit<McpUiAppToolConfig, "_meta"> & {
 			_meta?: Omit<Record<string, unknown>, "ui">;
 		};
-		handler: Parameters<typeof registerAppTool>[3];
+		handler: AppToolHandler;
 	};
 }
 
@@ -114,7 +129,12 @@ export function registerToolPair(
 		},
 	} as McpUiAppToolConfig;
 
-	const modelHandle = registerAppTool(server, pair.model.name, modelConfig, pair.model.handler);
+	const modelHandle = registerAppTool(
+		server,
+		pair.model.name,
+		modelConfig as never,
+		pair.model.handler as never,
+	);
 
 	if (!mcpAppsEnabled()) {
 		return { model: modelHandle, app: null };
@@ -128,7 +148,7 @@ export function registerToolPair(
 		},
 	} as McpUiAppToolConfig;
 
-	const appHandle = registerAppTool(server, pair.app.name, appConfig, pair.app.handler);
+	const appHandle = registerAppTool(server, pair.app.name, appConfig as never, pair.app.handler as never);
 
 	return { model: modelHandle, app: appHandle };
 }

@@ -115,7 +115,7 @@ describe("F4 catalog tools — _meta.ui wiring", () => {
 
 		const entry = calls.find((c) => c.name === "list_categories");
 		expect(entry).toBeDefined();
-		expect(entry!.method).toBe("tool");
+		expect(entry!.method).toBe("registerTool");
 		expect(entry!.config._meta?.ui).toBeUndefined();
 	});
 
@@ -125,7 +125,7 @@ describe("F4 catalog tools — _meta.ui wiring", () => {
 
 		const entry = calls.find((c) => c.name === "get_collections");
 		expect(entry).toBeDefined();
-		expect(entry!.method).toBe("tool");
+		expect(entry!.method).toBe("registerTool");
 		expect(entry!.config._meta?.ui).toBeUndefined();
 	});
 

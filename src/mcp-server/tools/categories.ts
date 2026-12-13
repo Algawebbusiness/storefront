@@ -1,5 +1,5 @@
 import { registerAppTool } from "../apps/feature-flag";
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { wrapAsData } from "../apps/sanitize";
@@ -53,11 +53,13 @@ const CATEGORY_PRODUCTS_QUERY = `
 `;
 
 export function registerCategoryTools(server: McpServer) {
-	server.tool(
+	server.registerTool(
 		"list_categories",
-		"List all product categories with product counts and hierarchy.",
 		{
-			channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
+			description: "List all product categories with product counts and hierarchy.",
+			inputSchema: z.object({
+				channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
+			}),
 		},
 		async ({ channel }) => {
 			const result = await saleorQuery(ALL_CATEGORIES_QUERY, { first: 100, channel });

@@ -1,12 +1,15 @@
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { brandConfig } from "@/config/brand";
 import { getBaseUrl } from "@/lib/seo";
+import { z } from "zod";
 
 export function registerStoreInfoTools(server: McpServer) {
-	server.tool(
+	server.registerTool(
 		"get_store_info",
-		"Get store information: name, contact details, return policy, and links.",
-		{},
+		{
+			description: "Get store information: name, contact details, return policy, and links.",
+			inputSchema: z.object({}),
+		},
 		async () => {
 			const baseUrl = getBaseUrl();
 

@@ -28,7 +28,7 @@
  */
 
 import { registerAppTool } from "../apps/feature-flag";
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { mapCheckoutToCartPreview, mapCheckoutToCartPreviewFull } from "../apps/cart-preview-mapper";

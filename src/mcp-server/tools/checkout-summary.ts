@@ -12,7 +12,7 @@
  * stay in `tools/checkout.ts` and are app-only.
  */
 
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import {

@@ -1,4 +1,4 @@
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { saleorQuery, getDefaultChannel } from "../saleor-client";
 
@@ -19,11 +19,13 @@ const ALL_COLLECTIONS_QUERY = `
 `;
 
 export function registerCollectionTools(server: McpServer) {
-	server.tool(
+	server.registerTool(
 		"get_collections",
-		"Get product collections (seasonal offers, sales, featured).",
 		{
-			channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
+			description: "Get product collections (seasonal offers, sales, featured).",
+			inputSchema: z.object({
+				channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
+			}),
 		},
 		async ({ channel }) => {
 			const result = await saleorQuery(ALL_COLLECTIONS_QUERY, { channel, first: 100 });

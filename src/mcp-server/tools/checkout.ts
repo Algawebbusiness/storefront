@@ -6,7 +6,7 @@
  */
 
 import { registerAppTool } from "../apps/feature-flag";
-import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { mapCheckoutToCartPreview } from "../apps/cart-preview-mapper";
@@ -474,12 +474,15 @@ export function registerCheckoutTools(server: McpServer) {
 	// ---------------------------------------------------------------
 	// cancel_checkout
 	// ---------------------------------------------------------------
-	server.tool(
+	server.registerTool(
 		"cancel_checkout",
-		"Cancel a checkout session. Saleor has no native cancel — this returns a cancelled status. Requires api_key.",
 		{
-			api_key: z.string().describe("Agent API key for authentication"),
-			checkout_id: z.string().describe("Saleor checkout ID"),
+			description:
+				"Cancel a checkout session. Saleor has no native cancel — this returns a cancelled status. Requires api_key.",
+			inputSchema: z.object({
+				api_key: z.string().describe("Agent API key for authentication"),
+				checkout_id: z.string().describe("Saleor checkout ID"),
+			}),
 		},
 		async ({ api_key, checkout_id }) => {
 			if (!validateApiKey(api_key)) {

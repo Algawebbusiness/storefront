@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { registerAllAppResources } from "./apps";
 import { registerSearchTools } from "./tools/search";
 import { registerCategoryTools } from "./tools/categories";
