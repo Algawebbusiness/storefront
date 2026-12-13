@@ -64,8 +64,13 @@ export function ImageCarousel({
 
 	// Reset to first image when images array changes (e.g., variant switch)
 	const imagesKey = images.map((img) => img.url).join(",");
-	React.useEffect(() => {
+	const [prevImagesKey, setPrevImagesKey] = React.useState(imagesKey);
+	if (prevImagesKey !== imagesKey) {
+		// Adjust state during render (no extra effect pass / cascading render).
+		setPrevImagesKey(imagesKey);
 		setSelectedIndex(0);
+	}
+	React.useEffect(() => {
 		api?.scrollTo(0, true); // true = instant scroll (no animation)
 	}, [imagesKey, api]);
 

@@ -101,6 +101,8 @@ const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
 		React.useEffect(() => {
 			if (!api) return;
 
+			// Syncing from an external system (Embla API) is the intended use of an effect.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setSlideCount(api.scrollSnapList().length);
 			onSelect(api);
 			api.on("reInit", onSelect);

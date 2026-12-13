@@ -93,6 +93,8 @@ export const PaymentStep: FC<PaymentStepProps> = ({
 	useEffect(() => {
 		const billing = checkout.billingAddress;
 		if (billing) {
+			// Server checkout state is the source of truth; mirror it into the form after mutations.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setBillingData((prev) => ({
 				...prev,
 				countryCode: (billing.country?.code as CountryCode) || "US",

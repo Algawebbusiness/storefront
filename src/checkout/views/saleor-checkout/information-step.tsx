@@ -117,6 +117,8 @@ export const InformationStep: FC<InformationStepProps> = ({ checkout, onNext }) 
 	// Sync local state with checkout data when it updates (e.g. after auto-login)
 	useEffect(() => {
 		if (checkout.email) {
+			// Server checkout state is the source of truth; mirror it into the form (e.g. after auto-login).
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setEmail(checkout.email);
 		}
 	}, [checkout.email]);
@@ -124,6 +126,8 @@ export const InformationStep: FC<InformationStepProps> = ({ checkout, onNext }) 
 	// Sync form data with checkout's shipping address - but only when NOT entering a new address
 	useEffect(() => {
 		if (shippingAddress && !showNewAddressForm) {
+			// Mirror the server-side shipping address into the form after mutations.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setCountryCode((shippingAddress.country?.code as CountryCode) || defaultCountry);
 			setFormData({
 				firstName: shippingAddress.firstName || "",
@@ -147,6 +151,8 @@ export const InformationStep: FC<InformationStepProps> = ({ checkout, onNext }) 
 			if (shippingAddress && user.addresses?.length) {
 				const match = user.addresses.find((addr) => isMatchingAddressData(addr, shippingAddress));
 				if (match) {
+					// Pre-select once the user's saved addresses arrive from the server.
+					// eslint-disable-next-line react-hooks/set-state-in-effect
 					setSelectedAddressId(match.id);
 					return;
 				}
