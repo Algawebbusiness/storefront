@@ -46,7 +46,12 @@ export function parseEditorJSToHtml(content: string | null | undefined): string[
 		if (!parsed.blocks || !Array.isArray(parsed.blocks)) {
 			return null;
 		}
-		return parser.parse(parsed).map((html: string) => xss(html));
+		// editorjs-html v4 `parse()` returns one joined string; parse block by block
+		// to keep one sanitized HTML string per block.
+		return parsed.blocks
+			.map((block) => parser.parseBlock(block as Parameters<typeof parser.parseBlock>[0]))
+			.filter((html): html is string => typeof html === "string" && html.length > 0)
+			.map((html) => xss(html));
 	} catch {
 		// Not valid EditorJS JSON, return null
 		return null;

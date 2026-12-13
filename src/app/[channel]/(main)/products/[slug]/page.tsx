@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { type Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
 import { ErrorBoundary } from "react-error-boundary";
-import edjsHTML from "editorjs-html";
 import xss from "xss";
 
 import { executePublicGraphQL } from "@/lib/graphql";
+import { parseEditorJSToHtml } from "@/lib/editorjs";
 import { ProductDetailsDocument, type ProductDetailsQuery } from "@/gql/graphql";
 import { buildPageMetadata, buildProductJsonLd, buildBreadcrumbListJsonLd, JsonLdScript } from "@/lib/seo";
 import { getProductEnrichment } from "@/lib/payload/queries";
@@ -85,8 +85,6 @@ export async function generateMetadata(props: {
 // ============================================================================
 // Page Component
 // ============================================================================
-
-const parser = edjsHTML();
 
 /**
  * Sync page shell with dedicated Suspense boundary.
@@ -273,12 +271,8 @@ function ProductPageSkeleton() {
 function parseDescription(description: string | null | undefined): string[] | null {
 	if (!description) return null;
 
-	try {
-		const parsed = parser.parse(JSON.parse(description));
-		return parsed.map((html: string) => xss(html));
-	} catch {
-		return [xss(`<p>${description}</p>`)];
-	}
+	// Plain-text (non-EditorJS) descriptions fall back to a sanitized paragraph.
+	return parseEditorJSToHtml(description) ?? [xss(`<p>${description}</p>`)];
 }
 
 function extractProductAttributes(product: NonNullable<ProductDetailsQuery["product"]>) {
@@ -293,7 +287,7 @@ function extractProductAttributes(product: NonNullable<ProductDetailsQuery["prod
 			name: attr.attribute.name!,
 			value:
 				attr.values.length === 1
-					? attr.values[0]?.name ?? ""
+					? (attr.values[0]?.name ?? "")
 					: attr.values.map((v) => v.name ?? "").filter(Boolean),
 		}))
 		.filter((attr) => {

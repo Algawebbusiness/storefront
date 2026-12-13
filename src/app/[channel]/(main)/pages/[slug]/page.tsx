@@ -1,14 +1,11 @@
 import { notFound } from "next/navigation";
 import { type Metadata } from "next";
-import edjsHTML from "editorjs-html";
-import xss from "xss";
 import { PageGetBySlugDocument } from "@/gql/graphql";
 import { executePublicGraphQL } from "@/lib/graphql";
+import { parseEditorJSToHtml } from "@/lib/editorjs";
 import { getPageBySlug } from "@/lib/payload/queries";
 import { PayloadRichTextRenderer } from "@/ui/components/payload-rich-text";
 import { buildPageMetadata } from "@/lib/seo";
-
-const parser = edjsHTML();
 
 export const generateMetadata = async (props: { params: Promise<{ slug: string }> }): Promise<Metadata> => {
 	const params = await props.params;
@@ -64,15 +61,15 @@ export default async function Page(props: { params: Promise<{ slug: string }> })
 
 	const page = result.data.page;
 	const { title, content } = page;
-	const contentHtml = content ? parser.parse(JSON.parse(content)) : null;
+	const contentHtml = parseEditorJSToHtml(content);
 
 	return (
 		<div className="mx-auto max-w-7xl p-8 pb-16">
 			<h1 className="text-3xl font-semibold">{title}</h1>
 			{contentHtml && (
 				<div className="prose mt-6">
-					{contentHtml.map((html: string) => (
-						<div key={html} dangerouslySetInnerHTML={{ __html: xss(html) }} />
+					{contentHtml.map((html, i) => (
+						<div key={i} dangerouslySetInnerHTML={{ __html: html }} />
 					))}
 				</div>
 			)}
