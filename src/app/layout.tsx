@@ -3,8 +3,8 @@ import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { Suspense, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale } from "next-intl/server";
 import { DraftModeNotification } from "@/ui/components/draft-mode-notification";
+import { defaultLocale } from "@/i18n/config";
 import { rootMetadata } from "@/lib/seo";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -14,19 +14,29 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
  */
 export const metadata = rootMetadata;
 
-export default async function RootLayout(props: { children: ReactNode }) {
+export default function RootLayout(props: { children: ReactNode }) {
 	const { children } = props;
-	const locale = await getLocale();
 
+	// The <html> shell stays static so `cacheComponents` (PPR) can prerender it.
+	// The locale comes from a cookie / Accept-Language (src/i18n/request.ts), which
+	// is runtime data: reading it at the top of this layout turns every route into
+	// a "Blocking Route" and fails `next build`. NextIntlClientProvider resolves the
+	// locale + messages inside a <Suspense> boundary instead.
 	return (
-		<html lang={locale} className={`${GeistSans.variable} ${GeistMono.variable} min-h-dvh`}>
-			<body className="min-h-dvh font-sans">
-				<NextIntlClientProvider>
-					{children}
-					<Suspense>
-						<DraftModeNotification />
-					</Suspense>
-				</NextIntlClientProvider>
+		<html
+			lang={defaultLocale}
+			className={`${GeistSans.variable} ${GeistMono.variable} min-h-dvh`}
+			suppressHydrationWarning
+		>
+			<body className="min-h-dvh font-sans" suppressHydrationWarning>
+				<Suspense>
+					<NextIntlClientProvider>
+						{children}
+						<Suspense>
+							<DraftModeNotification />
+						</Suspense>
+					</NextIntlClientProvider>
+				</Suspense>
 				<SpeedInsights />
 			</body>
 		</html>
