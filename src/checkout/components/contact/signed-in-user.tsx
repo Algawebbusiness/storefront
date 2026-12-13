@@ -34,7 +34,7 @@ export const SignedInUser: FC<SignedInUserProps> = ({ user, onSignOut }) => {
 					{user.email.charAt(0).toUpperCase()}
 				</div>
 				<div className="min-w-0 flex-1">
-					<p className="break-words font-medium">{user.email}</p>
+					<p className="wrap-break-word font-medium">{user.email}</p>
 					<p className="text-sm text-muted-foreground">Signed in</p>
 				</div>
 			</div>

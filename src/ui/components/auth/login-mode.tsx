@@ -112,7 +112,7 @@ export function LoginMode() {
 
 	return (
 		<div className="mx-auto my-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				<div className="mb-6 text-center">
 					<h1 className="text-2xl font-semibold">{t("welcomeBack")}</h1>
 					<p className="mt-2 text-sm text-muted-foreground">

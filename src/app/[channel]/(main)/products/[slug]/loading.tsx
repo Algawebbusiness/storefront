@@ -24,7 +24,7 @@ export default function ProductLoading() {
 				{/* Gallery skeleton */}
 				<div className="lg:sticky lg:top-24 lg:self-start">
 					<div className="flex flex-col gap-4">
-						<div className="aspect-[4/5] w-full animate-pulse rounded-lg bg-muted" />
+						<div className="aspect-4/5 w-full animate-pulse rounded-lg bg-muted" />
 						<div className="hidden gap-2 sm:flex">
 							{[...Array(4)].map((_, i) => (
 								<div key={i} className="h-20 w-20 animate-pulse rounded-md bg-muted" />

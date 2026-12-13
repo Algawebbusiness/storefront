@@ -11,7 +11,7 @@ import { Search, Home, ArrowLeft } from "lucide-react";
  */
 export default function ProductNotFound() {
 	const buttonBase =
-		"inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+		"inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
 	return (
 		<div className="flex min-h-[50vh] flex-col items-center justify-center px-4 py-16">

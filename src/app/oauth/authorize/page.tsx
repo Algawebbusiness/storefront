@@ -100,7 +100,7 @@ export default async function AuthorizePage({
 	if (errors.length > 0) {
 		return (
 			<div className="mx-auto mt-16 w-full max-w-md">
-				<div className="rounded-lg border border-destructive/50 bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-destructive/50 bg-card p-8 shadow-xs">
 					<h1 className="mb-4 text-xl font-semibold text-destructive">{t("authorizationError")}</h1>
 					<ul className="space-y-2 text-sm text-muted-foreground">
 						{errors.map((err) => (
@@ -131,7 +131,7 @@ export default async function AuthorizePage({
 
 	return (
 		<div className="mx-auto mt-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				{/* Header */}
 				<div className="mb-6 text-center">
 					<p className="mb-2 text-sm text-muted-foreground">{brandConfig.siteName}</p>
@@ -178,7 +178,7 @@ export default async function AuthorizePage({
 					<input type="hidden" name="code_challenge_method" value={codeChallengeMethod!} />
 
 					<div className="space-y-1.5">
-						<label htmlFor="oauth-email" className="text-sm font-medium">
+						<label htmlFor="oauth-email" className="block py-0.5 text-sm font-medium">
 							{t("email")}
 						</label>
 						<input
@@ -187,13 +187,13 @@ export default async function AuthorizePage({
 							type="email"
 							autoComplete="email"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
 							placeholder="you@example.com"
 						/>
 					</div>
 
 					<div className="space-y-1.5">
-						<label htmlFor="oauth-password" className="text-sm font-medium">
+						<label htmlFor="oauth-password" className="block py-0.5 text-sm font-medium">
 							{t("password")}
 						</label>
 						<input
@@ -202,7 +202,7 @@ export default async function AuthorizePage({
 							type="password"
 							autoComplete="current-password"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
 						/>
 					</div>
 

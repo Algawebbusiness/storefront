@@ -90,7 +90,7 @@ export function SignUpForm() {
 	if (success) {
 		return (
 			<div className="mx-auto mt-16 w-full max-w-md">
-				<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 					<div className="text-center">
 						<div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
 							<svg
@@ -119,7 +119,7 @@ export function SignUpForm() {
 
 	return (
 		<div className="mx-auto mt-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				<div className="mb-6 text-center">
 					<h1 className="text-2xl font-semibold">{t("signUp")}</h1>
 					<p className="mt-2 text-sm text-muted-foreground">

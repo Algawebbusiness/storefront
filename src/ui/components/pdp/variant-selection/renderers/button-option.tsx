@@ -55,7 +55,7 @@ export function ButtonOption({
 				style={{ minWidth }}
 				className={cn(
 					"h-12 rounded-lg border px-4 text-sm font-medium transition-all",
-					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+					"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
 					isSelected
 						? "border-foreground bg-foreground text-background"
 						: isIncompatible

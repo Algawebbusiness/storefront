@@ -110,7 +110,7 @@ export const SaleorCheckout: FC = () => {
 							<OrderSummary checkout={checkout} />
 						</div>
 						<div className="rounded-lg border border-border bg-card p-6 md:p-8">
-							<div ref={stepRef} tabIndex={-1} className="outline-none">
+							<div ref={stepRef} tabIndex={-1} className="outline-hidden">
 								{currentStep.id === "INFO" && (
 									<InformationStep
 										checkout={checkout}

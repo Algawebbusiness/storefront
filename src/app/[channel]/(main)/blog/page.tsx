@@ -111,7 +111,7 @@ function BlogPostCard({ post, channel }: { post: PayloadPost; channel: string })
 			className="hover:border-foreground/20 group block overflow-hidden rounded-lg border border-border transition-colors"
 		>
 			{coverImage?.url && (
-				<div className="relative aspect-[16/9] overflow-hidden bg-muted">
+				<div className="relative aspect-video overflow-hidden bg-muted">
 					<Image
 						src={getPayloadMediaUrl(coverImage.url)}
 						alt={coverImage.alt ?? post.title}

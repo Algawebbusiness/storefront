@@ -1,6 +1,6 @@
 /**
  * Mirrors the sidebar + overview layout to prevent CLS.
- * animate-skeleton-delayed (defined in tailwind config) adds 300ms
+ * animate-skeleton-delayed (defined in @theme in src/app/globals.css) adds 300ms
  * visibility delay to avoid flash on fast loads.
  */
 export function AccountSkeleton() {

@@ -43,7 +43,7 @@ export function ColorSwatchOption({ option, isSelected, onSelect, isPending }: O
 				aria-disabled={isOutOfStock || isPending}
 				className={cn(
 					"relative h-12 w-12 rounded-full transition-all",
-					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+					"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
 					isSelected
 						? "ring-2 ring-foreground ring-offset-[3px] ring-offset-background"
 						: "hover:ring-foreground/50 ring-1 ring-border",

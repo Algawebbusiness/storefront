@@ -358,7 +358,7 @@ export function GraphQLMonitor() {
 		return (
 			<button
 				onClick={() => setIsOpen(true)}
-				className="fixed bottom-4 right-4 z-[9999] flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform hover:scale-110"
+				className="fixed bottom-4 right-4 z-9999 flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform hover:scale-110"
 				title="GraphQL Monitor"
 			>
 				<Activity className="h-5 w-5" />
@@ -372,7 +372,7 @@ export function GraphQLMonitor() {
 	}
 
 	return (
-		<div className="fixed bottom-4 right-4 z-[9999] w-80 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 font-mono text-xs text-white shadow-2xl">
+		<div className="fixed bottom-4 right-4 z-9999 w-80 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 font-mono text-xs text-white shadow-2xl">
 			{/* Header */}
 			<div className="flex items-center justify-between border-b border-zinc-700 bg-zinc-800 px-3 py-2">
 				<div className="flex items-center gap-2">
@@ -495,14 +495,14 @@ export function GraphQLMonitor() {
 						)}
 						<div>
 							<div className="text-[10px] uppercase text-zinc-500">Message</div>
-							<div className="whitespace-pre-wrap break-words rounded bg-zinc-800 p-2 text-red-300">
+							<div className="whitespace-pre-wrap wrap-break-word rounded bg-zinc-800 p-2 text-red-300">
 								{expandedError.error}
 							</div>
 						</div>
 						{expandedError.variables && Object.keys(expandedError.variables).length > 0 && (
 							<div>
 								<div className="text-[10px] uppercase text-zinc-500">Variables</div>
-								<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-800 p-2 text-zinc-300">
+								<pre className="max-h-32 overflow-auto whitespace-pre-wrap wrap-break-word rounded bg-zinc-800 p-2 text-zinc-300">
 									{JSON.stringify(expandedError.variables, null, 2)}
 								</pre>
 							</div>
@@ -606,7 +606,7 @@ export function GraphQLMonitor() {
 						{expandedRequest.error && (
 							<div>
 								<div className="text-[10px] uppercase text-zinc-500">Error</div>
-								<div className="whitespace-pre-wrap break-words rounded bg-red-950/30 p-2 text-xs text-red-300">
+								<div className="whitespace-pre-wrap wrap-break-word rounded bg-red-950/30 p-2 text-xs text-red-300">
 									{expandedRequest.errorCode && (
 										<span className="mr-2 rounded bg-red-900/50 px-1.5 py-0.5 text-[10px]">
 											{expandedRequest.errorCode}
@@ -619,7 +619,7 @@ export function GraphQLMonitor() {
 						{expandedRequest.variables && Object.keys(expandedRequest.variables).length > 0 && (
 							<div>
 								<div className="text-[10px] uppercase text-zinc-500">Variables</div>
-								<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-xs text-zinc-300">
+								<pre className="max-h-32 overflow-auto whitespace-pre-wrap wrap-break-word rounded bg-zinc-900 p-2 text-xs text-zinc-300">
 									{JSON.stringify(expandedRequest.variables, null, 2)}
 								</pre>
 							</div>

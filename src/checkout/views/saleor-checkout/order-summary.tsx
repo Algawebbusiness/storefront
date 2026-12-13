@@ -166,8 +166,8 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 									key={line.id}
 									className={cn(
 										"relative h-8 w-8 shrink-0 overflow-hidden rounded-md border-2 border-card bg-secondary",
-										idx === 0 && "z-[1]",
-										idx === 1 && "z-[2] -ml-3",
+										idx === 0 && "z-1",
+										idx === 1 && "z-2 -ml-3",
 									)}
 								>
 									{line.imageUrl ? (
@@ -191,7 +191,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 							</div>
 						)}
 						{remainingCount > 0 && (
-							<div className="z-[3] -ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-card bg-muted text-[10px] font-semibold text-muted-foreground">
+							<div className="z-3 -ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-card bg-muted text-[10px] font-semibold text-muted-foreground">
 								+{remainingCount}
 							</div>
 						)}
@@ -228,12 +228,12 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 				<div className="order-summary-inner">
 					{/* Products */}
 					<section className="border-t border-border">
-						<ul className="max-h-[280px] space-y-1 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
+						<ul className="max-h-[280px] space-y-1 overflow-y-auto px-5 py-4 scrollbar-gutter-stable">
 							{lines.map((line) => (
 								<li key={line.id} className="flex gap-4 py-2">
 									{/* Product image with quantity badge */}
 									<figure className="relative shrink-0">
-										<span className="shadow-xs absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background">
+										<span className="shadow-2xs absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background">
 											{line.quantity}
 										</span>
 										<div className="h-14 w-14 overflow-hidden rounded-lg border border-border bg-secondary">

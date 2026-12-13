@@ -34,7 +34,7 @@ export const Logo = ({ className, ariaLabel = "Paper by Saleor", inverted = fals
 
 	// Base styles: preserve aspect ratio to prevent CLS
 	// Height classes (e.g., h-7) will work correctly with w-auto
-	const baseStyles = "aspect-[100/23]";
+	const baseStyles = "aspect-100/23";
 
 	return (
 		<>

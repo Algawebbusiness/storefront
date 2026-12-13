@@ -22,12 +22,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 					"disabled:pointer-events-none disabled:opacity-50",
 					// Variants
 					{
-						"hover:bg-primary/90 shadow-xs bg-primary text-primary-foreground": variant === "default",
+						"hover:bg-primary/90 shadow-2xs bg-primary text-primary-foreground": variant === "default",
 						"hover:bg-secondary/80 bg-secondary text-secondary-foreground": variant === "secondary",
-						"shadow-xs border border-input bg-background hover:bg-accent hover:text-accent-foreground":
+						"shadow-2xs border border-input bg-background hover:bg-accent hover:text-accent-foreground":
 							variant === "outline-solid",
 						"hover:bg-accent hover:text-accent-foreground": variant === "ghost",
-						"hover:bg-destructive/90 shadow-xs bg-destructive text-destructive-foreground":
+						"hover:bg-destructive/90 shadow-2xs bg-destructive text-destructive-foreground":
 							variant === "destructive",
 					},
 					// Sizes

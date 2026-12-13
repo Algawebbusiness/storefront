@@ -232,7 +232,7 @@ const CardBrandIcon: FC<{ brand: "visa" | "mastercard" | "amex" }> = ({ brand })
 		mastercard: "from-red-500 to-yellow-500",
 		amex: "from-blue-500 to-cyan-400",
 	};
-	return <div className={cn("h-6 w-10 rounded bg-gradient-to-r", gradients[brand])} />;
+	return <div className={cn("h-6 w-10 rounded bg-linear-to-r", gradients[brand])} />;
 };
 
 /**

@@ -99,8 +99,8 @@ export function VariantNameSelector({
 								disabled={isOutOfStock}
 								aria-disabled={isOutOfStock}
 								className={cn(
-									"h-12 min-w-[4.5rem] rounded-lg border px-4 text-sm font-medium transition-all",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+									"h-12 min-w-18 rounded-lg border px-4 text-sm font-medium transition-all",
+									"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
 									isSelected
 										? "border-foreground bg-foreground text-background"
 										: "border-border bg-background text-foreground hover:border-foreground",
