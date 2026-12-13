@@ -166,7 +166,10 @@ async function loadSigningKey(): Promise<SigningKey> {
 	};
 }
 
-async function importPrivateKey(privateRaw: Uint8Array, publicRaw: Uint8Array): Promise<CryptoKey> {
+async function importPrivateKey(
+	privateRaw: Uint8Array<ArrayBuffer>,
+	publicRaw: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey> {
 	const jwk: JsonWebKey = {
 		kty: "OKP",
 		crv: "Ed25519",
@@ -178,7 +181,7 @@ async function importPrivateKey(privateRaw: Uint8Array, publicRaw: Uint8Array): 
 	return subtle().importKey("jwk", jwk, { name: "Ed25519" }, false, ["sign"]);
 }
 
-async function importPublicKey(publicRaw: Uint8Array): Promise<CryptoKey> {
+async function importPublicKey(publicRaw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
 	return subtle().importKey("raw", publicRaw, { name: "Ed25519" }, true, ["verify"]);
 }
 
@@ -190,12 +193,12 @@ function subtle(): SubtleCrypto {
 	return c.subtle;
 }
 
-function encodePayload(payload: string | object): Uint8Array {
+function encodePayload(payload: string | object): Uint8Array<ArrayBuffer> {
 	const text = typeof payload === "string" ? payload : JSON.stringify(payload);
 	return new TextEncoder().encode(text);
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 	const binary = atob(b64);
 	const bytes = new Uint8Array(binary.length);
 	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
