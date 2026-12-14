@@ -25,7 +25,11 @@ const MAX_IP_LENGTH = 64;
  * whenever the deployment is not behind Cloudflare. Set it in production.
  */
 export function clientIp(request: Request): string {
-	const h = request.headers;
+	return clientIpFromHeaders(request.headers);
+}
+
+/** {@link clientIp} for server components, which have the request headers but no Request. */
+export function clientIpFromHeaders(h: Headers): string {
 	const trusted = process.env.TRUSTED_IP_HEADER?.trim();
 	const raw = trusted
 		? (h.get(trusted) ?? "").split(",")[0]?.trim()

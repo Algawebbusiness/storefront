@@ -134,7 +134,7 @@ export function verifyJwt(token: string): JwtPayload | null {
 const SALEOR_AT_PREFIX = "oauth:saleor_at:";
 const SALEOR_RT_PREFIX = "oauth:saleor_rt:";
 
-export async function createTokenPair(params: {
+export interface TokenPairParams {
 	userId: string;
 	email: string;
 	scope: string;
@@ -145,7 +145,29 @@ export async function createTokenPair(params: {
 	agentId?: string;
 	/** RFC 8707 resource the token is bound to (`aud`). Kept across refreshes. */
 	audience?: string;
-}): Promise<{ access_token: string; refresh_token: string; expires_in: number }> {
+	/**
+	 * False for a client that did not register the refresh_token grant (a
+	 * metadata-document client may omit it): no refresh token is minted and
+	 * no Saleor refresh token is kept for it. Default true.
+	 */
+	issueRefreshToken?: boolean;
+}
+
+interface TokenPair {
+	access_token: string;
+	refresh_token: string;
+	expires_in: number;
+}
+
+export async function createTokenPair(
+	params: TokenPairParams & { issueRefreshToken?: true },
+): Promise<TokenPair>;
+export async function createTokenPair(
+	params: TokenPairParams,
+): Promise<Omit<TokenPair, "refresh_token"> & { refresh_token?: string }>;
+export async function createTokenPair(
+	params: TokenPairParams,
+): Promise<Omit<TokenPair, "refresh_token"> & { refresh_token?: string }> {
 	const basePayload = {
 		sub: params.userId,
 		email: params.email,
@@ -156,11 +178,16 @@ export async function createTokenPair(params: {
 	};
 
 	const access = makeJwt({ ...basePayload, type: "access" as const }, ACCESS_TOKEN_TTL);
-	const refresh = makeJwt({ ...basePayload, type: "refresh" as const }, REFRESH_TOKEN_TTL);
 
 	// Bind the Saleor tokens to the OAuth tokens' jtis, server-side only.
 	const store = getStore();
 	await store.set(SALEOR_AT_PREFIX + access.jti, params.saleorToken, ACCESS_TOKEN_TTL);
+
+	if (params.issueRefreshToken === false) {
+		return { access_token: access.token, expires_in: ACCESS_TOKEN_TTL };
+	}
+
+	const refresh = makeJwt({ ...basePayload, type: "refresh" as const }, REFRESH_TOKEN_TTL);
 	await store.set(SALEOR_RT_PREFIX + refresh.jti, params.saleorRefreshToken, REFRESH_TOKEN_TTL);
 
 	return { access_token: access.token, refresh_token: refresh.token, expires_in: ACCESS_TOKEN_TTL };

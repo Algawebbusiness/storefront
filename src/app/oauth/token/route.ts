@@ -5,7 +5,10 @@
  * Rotates refresh tokens for new access tokens (grant_type=refresh_token).
  *
  * Security:
- * - Client authentication required (client_id + client_secret)
+ * - Registered clients (OAUTH_CLIENTS) authenticate with client_id + client_secret
+ * - Metadata-document clients (https client_id, ./lib/oauth/cimd.ts) are public:
+ *   token_endpoint_auth_method "none", so they MUST NOT send a secret
+ *   (invalid_client if they do); PKCE binds the code to them
  * - PKCE verification for authorization_code grant
  * - Authorization codes are single-use
  * - Refresh tokens are single-use (rotated on each exchange)
@@ -17,7 +20,8 @@
  */
 
 import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
-import { type OAuthClient, getAgentForOauthClient, getClient, verifyClientSecret } from "@/lib/oauth/config";
+import { type OAuthClient, getAgentForOauthClient, verifyClientSecret } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
 import { consumeAuthorizationCode } from "@/lib/oauth/codes";
 import { verifyPkce } from "@/lib/oauth/pkce";
 import { parseScopes } from "@/lib/oauth/scopes";
@@ -72,10 +76,8 @@ export async function POST(request: Request) {
 
 	const { grant_type, client_id, client_secret } = body;
 
-	// ── Validate client credentials ──
-
-	if (!client_id || !client_secret) {
-		return errorResponse("invalid_client", "client_id and client_secret are required", 401);
+	if (!client_id || typeof client_id !== "string") {
+		return errorResponse("invalid_client", "client_id is required", 401);
 	}
 
 	// ── Brute-force protection on client_secret / code / refresh guessing (CWE-307) ──
@@ -92,22 +94,44 @@ export async function POST(request: Request) {
 		);
 	}
 
-	const client = getClient(client_id);
-	if (!client) {
-		return errorResponse("invalid_client", "Unknown client", 401);
-	}
+	// ── Validate client credentials ──
 
-	if (!verifyClientSecret(client, client_secret)) {
-		console.warn(`[OAuth] Invalid client_secret for client=${client_id}`);
-		return errorResponse("invalid_client", "Invalid client credentials", 401);
+	const resolved = await resolveClient(client_id, { ip });
+	if (!resolved.ok) {
+		return resolved.error === "temporarily_unavailable"
+			? errorResponse("temporarily_unavailable", resolved.description, 503)
+			: errorResponse("invalid_client", resolved.description, 401);
+	}
+	const client = resolved.client;
+
+	if (client.token_endpoint_auth_method === "none") {
+		// A public client that presents credentials is misconfigured or not who it claims (CIMD draft).
+		if (client_secret !== undefined || request.headers.has("authorization")) {
+			return errorResponse("invalid_client", "This client is public and must not authenticate", 401);
+		}
+	} else {
+		if (!client_secret || typeof client_secret !== "string") {
+			return errorResponse("invalid_client", "client_id and client_secret are required", 401);
+		}
+		if (!verifyClientSecret(client, client_secret)) {
+			console.warn(`[OAuth] Invalid client_secret for client=${client_id}`);
+			return errorResponse("invalid_client", "Invalid client credentials", 401);
+		}
 	}
 
 	// ── Route by grant type ──
 
+	if (
+		(grant_type === "authorization_code" || grant_type === "refresh_token") &&
+		!client.grant_types.includes(grant_type)
+	) {
+		return errorResponse("unauthorized_client", `This client is not registered for ${grant_type}`, 400);
+	}
+
 	const origin = publicOrigin(request);
 	switch (grant_type) {
 		case "authorization_code":
-			return handleAuthorizationCodeGrant(body, client_id, origin);
+			return handleAuthorizationCodeGrant(body, client, origin);
 		case "refresh_token":
 			return handleRefreshTokenGrant(body, client, origin);
 		default:
@@ -136,7 +160,8 @@ function resolveAudience(
 	return { ok: true, audience: bound };
 }
 
-async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string, origin: string) {
+async function handleAuthorizationCodeGrant(body: TokenRequest, client: OAuthClient, origin: string) {
+	const clientId = client.client_id;
 	const { code, redirect_uri, code_verifier } = body;
 
 	if (!code || !redirect_uri || !code_verifier) {
@@ -181,6 +206,7 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 		saleorRefreshToken: stored.saleorRefreshToken,
 		agentId,
 		audience: audience.audience,
+		issueRefreshToken: client.grant_types.includes("refresh_token"),
 	});
 
 	console.log(

@@ -4,6 +4,10 @@
  * Clients are configured via OAUTH_CLIENTS env var.
  * Format: client_id:secret_sha256_hex:redirect_uri1|redirect_uri2,client_id2:...
  *
+ * Clients that are not registered may identify themselves with a Client ID
+ * Metadata Document (an https `client_id`, see ./cimd.ts); ./clients.ts
+ * resolves both kinds, registered clients first.
+ *
  * Security:
  * - Client secrets stored as SHA-256 hashes (never plaintext)
  * - Redirect URIs validated by exact match
@@ -13,18 +17,35 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { type OAuthScope, VALID_SCOPES } from "./scopes";
 
+export type OAuthGrantType = "authorization_code" | "refresh_token";
+
 export interface OAuthClient {
 	client_id: string;
+	/** SHA-256 hex of the secret; empty for public (`none`) clients. */
 	client_secret_hash: string;
 	redirect_uris: string[];
 	name: string;
 	allowed_scopes: OAuthScope[];
+	/** `client_secret_post` for OAUTH_CLIENTS entries, `none` for metadata-document clients. */
+	token_endpoint_auth_method: "client_secret_post" | "none";
+	grant_types: readonly OAuthGrantType[];
+	/**
+	 * Present for a client identified by a Client ID Metadata Document: its
+	 * name and logo are self-asserted (unverified); `host` is the `client_id`
+	 * host, the one thing the document proves.
+	 */
+	metadata_document?: { host: string; logo: string | null };
 }
 
 // Token lifetimes
 export const ACCESS_TOKEN_TTL = parseInt(process.env.OAUTH_ACCESS_TOKEN_TTL || "3600", 10);
 export const REFRESH_TOKEN_TTL = parseInt(process.env.OAUTH_REFRESH_TOKEN_TTL || "2592000", 10);
 export const AUTH_CODE_TTL = 5 * 60 * 1000; // 5 minutes in ms
+
+/** Allowed scopes of a client id (static or metadata-document), from `OAUTH_CLIENT_SCOPES`. */
+export function allowedScopesFor(clientId: string): OAuthScope[] {
+	return parseClientScopes()(clientId);
+}
 
 /**
  * SEC-13: per-client allowed scopes from `OAUTH_CLIENT_SCOPES` — a JSON object
@@ -102,6 +123,8 @@ function parseClients(): Map<string, OAuthClient> {
 			redirect_uris: redirectUris,
 			name: clientId, // Display name defaults to client_id
 			allowed_scopes: scopesFor(clientId),
+			token_endpoint_auth_method: "client_secret_post",
+			grant_types: ["authorization_code", "refresh_token"],
 		});
 	}
 
@@ -149,6 +172,7 @@ export function getAgentForOauthClient(clientId: string): string | null {
  * Uses timing-safe comparison to prevent timing attacks.
  */
 export function verifyClientSecret(client: OAuthClient, secret: string): boolean {
+	if (client.token_endpoint_auth_method !== "client_secret_post") return false;
 	const hash = createHash("sha256").update(secret).digest("hex");
 	const storedHash = client.client_secret_hash;
 
@@ -160,10 +184,34 @@ export function verifyClientSecret(client: OAuthClient, secret: string): boolean
 
 /**
  * Validate that a redirect URI is registered for this client.
- * Exact match required — no wildcards, no path traversal.
+ * Exact match required — no wildcards, no path traversal. One exception, for
+ * metadata-document clients only (RFC 8252 §7.3, CIMD draft): an http
+ * loopback redirect URI matches with any port, because a native app picks a
+ * free port at run time.
  */
 export function validateRedirectUri(client: OAuthClient, redirectUri: string): boolean {
-	return client.redirect_uris.includes(redirectUri);
+	if (client.redirect_uris.includes(redirectUri)) return true;
+	if (!client.metadata_document) return false;
+	return client.redirect_uris.some((registered) => sameLoopbackRedirect(registered, redirectUri));
+}
+
+const LOOPBACK_REDIRECT_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+function sameLoopbackRedirect(registered: string, requested: string): boolean {
+	let a: URL;
+	let b: URL;
+	try {
+		a = new URL(registered);
+		b = new URL(requested);
+	} catch {
+		return false;
+	}
+	if (a.protocol !== "http:" || b.protocol !== "http:") return false;
+	if (!LOOPBACK_REDIRECT_HOSTS.has(a.hostname) || a.hostname !== b.hostname) return false;
+	if (b.username || b.password || b.hash || requested.includes("#")) return false;
+	// The requested string must be canonical too: the code is bound to it verbatim.
+	if (b.href !== requested) return false;
+	return a.pathname === b.pathname && a.search === b.search;
 }
 
 /** Get the JWT signing secret. Throws if not configured. */

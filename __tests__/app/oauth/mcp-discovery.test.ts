@@ -153,10 +153,22 @@ describe("MCP step 6: OAuth discovery, iss and resource-bound tokens", () => {
 			response_types_supported: ["code"],
 			grant_types_supported: ["authorization_code", "refresh_token"],
 			code_challenge_methods_supported: ["S256"],
-			token_endpoint_auth_methods_supported: ["client_secret_post"],
+			token_endpoint_auth_methods_supported: ["client_secret_post", "none"],
+			revocation_endpoint_auth_methods_supported: ["client_secret_post", "none"],
 			authorization_response_iss_parameter_supported: true,
+			client_id_metadata_document_supported: true,
 		});
 		expect(meta.scopes_supported).toEqual(["profile", "checkout", "orders", "addresses"]);
+	});
+
+	it("stops advertising Client ID Metadata Documents when OAUTH_CIMD_ENABLED=false", async () => {
+		vi.stubEnv("OAUTH_CIMD_ENABLED", "false");
+		const { asRoute } = await load();
+		const meta = (await asRoute
+			.GET(new Request(`${ORIGIN}/.well-known/oauth-authorization-server`))
+			.json()) as Record<string, unknown>;
+		expect(meta.client_id_metadata_document_supported).toBe(false);
+		expect(meta.token_endpoint_auth_methods_supported).toEqual(["client_secret_post"]);
 	});
 
 	it("serves RFC 9728 protected resource metadata for /mcp/shop", async () => {

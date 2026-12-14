@@ -11,6 +11,7 @@
  * origin, so they are stable behind proxies.
  */
 import { VALID_SCOPES } from "./scopes";
+import { isCimdEnabled } from "./cimd";
 
 /**
  * Public origin of this deployment. Prefers `NEXT_PUBLIC_STOREFRONT_URL`
@@ -63,6 +64,9 @@ export function validateResource(resource: string, origin: string): string | nul
 
 /** RFC 8414 metadata for our authorization server (`src/app/oauth/**`). */
 export function authorizationServerMetadata(origin: string) {
+	// Metadata-document clients are public: they use auth method "none" (+ PKCE).
+	const cimd = isCimdEnabled();
+	const authMethods = cimd ? ["client_secret_post", "none"] : ["client_secret_post"];
 	return {
 		issuer: origin,
 		authorization_endpoint: `${origin}/oauth/authorize`,
@@ -72,12 +76,13 @@ export function authorizationServerMetadata(origin: string) {
 		response_types_supported: ["code"],
 		grant_types_supported: ["authorization_code", "refresh_token"],
 		code_challenge_methods_supported: ["S256"],
-		token_endpoint_auth_methods_supported: ["client_secret_post"],
-		revocation_endpoint_auth_methods_supported: ["client_secret_post"],
+		token_endpoint_auth_methods_supported: authMethods,
+		revocation_endpoint_auth_methods_supported: authMethods,
 		scopes_supported: [...VALID_SCOPES],
 		authorization_response_iss_parameter_supported: true,
-		// Client ID Metadata Documents are not implemented yet (open decision);
-		// clients are registered statically through OAUTH_CLIENTS.
-		client_id_metadata_document_supported: false,
+		// Client ID Metadata Documents (./cimd.ts): an MCP host may use an https
+		// URL as client_id; OAUTH_CLIENTS entries keep working and take precedence.
+		// OAUTH_CIMD_ENABLED=false turns it off. No dynamic client registration.
+		client_id_metadata_document_supported: cimd,
 	};
 }

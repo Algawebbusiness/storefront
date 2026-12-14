@@ -1,6 +1,9 @@
 import { headers } from "next/headers";
 import { getTranslations, getLocale } from "next-intl/server";
-import { getClient, validateRedirectUri } from "@/lib/oauth/config";
+import { validateRedirectUri } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
+import { describeRedirect } from "@/lib/oauth/consent-display";
+import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { validateScopes, parseScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { publicOriginFor, validateResource } from "@/lib/oauth/discovery";
@@ -19,6 +22,11 @@ import { brandConfig } from "@/config/brand";
  * - State parameter is required for CSRF protection
  * - An optional RFC 8707 `resource` must name a resource this server
  *   protects (`/mcp/shop`); the issued token is then bound to it (`aud`)
+ * - A client identified by a Client ID Metadata Document is shown as
+ *   unverified: the headline names its `client_id` host, not the name it
+ *   gives itself; the redirect target is shown, with a warning when it is an
+ *   app on this computer or a different domain. Nothing from the document is
+ *   rendered as a link, and the logo is a data URI fetched once by the server.
  */
 
 interface AuthorizeParams {
@@ -86,12 +94,13 @@ export default async function AuthorizePage({
 		errors.push("scope is required and must contain valid scopes (profile, checkout, orders, addresses)");
 	}
 
+	const requestHeaders = await headers();
+
 	// RFC 8707: at most one resource, and only one we protect.
 	let validatedResource: string | null = null;
 	if (Array.isArray(resource)) {
 		errors.push("Only one resource parameter is supported");
 	} else if (resource !== undefined) {
-		const requestHeaders = await headers();
 		const host = requestHeaders.get("host");
 		const proto = requestHeaders.get("x-forwarded-proto") === "https" ? "https" : "http";
 		const origin = publicOriginFor(host ? `${proto}://${host}` : "");
@@ -100,10 +109,17 @@ export default async function AuthorizePage({
 			errors.push("resource is not a protected resource of this server (invalid_target)");
 	}
 
-	// Validate client exists
-	const client = clientId ? getClient(clientId) : null;
-	if (clientId && !client) {
-		errors.push("Unknown client_id");
+	// Validate client exists (registered, else a Client ID Metadata Document)
+	const resolution = clientId
+		? await resolveClient(clientId, { ip: clientIpFromHeaders(requestHeaders) })
+		: null;
+	const client = resolution?.ok ? resolution.client : null;
+	if (resolution && !resolution.ok) {
+		errors.push(
+			resolution.description === "Unknown client"
+				? "Unknown client_id"
+				: `client_id: ${resolution.description}`,
+		);
 	}
 
 	// Validate redirect_uri matches client registration
@@ -136,7 +152,10 @@ export default async function AuthorizePage({
 	// ── Render login + consent form ──
 
 	const scopes = parseScopes(scope!);
-	const clientName = client!.name;
+	const metadataDocument = client!.metadata_document;
+	// For a metadata-document client the confirmed identity is its host; its name is only a claim.
+	const clientName = metadataDocument ? metadataDocument.host : client!.name;
+	const redirect = metadataDocument ? describeRedirect(redirectUri!, metadataDocument.host) : null;
 
 	// Phase B7: when this OAuth client is mapped to a registered agent in the
 	// agent registry, surface the agent's display name + platform badge so the
@@ -155,6 +174,42 @@ export default async function AuthorizePage({
 					<p className="mb-2 text-sm text-muted-foreground">{brandConfig.siteName}</p>
 					<h1 className="text-xl font-semibold">{t("authorize", { client: displayedName })}</h1>
 					<p className="mt-2 text-sm text-muted-foreground">{t("wantsAccess", { client: displayedName })}</p>
+					{metadataDocument ? (
+						<div className="mt-4 space-y-3 rounded-md border border-amber-500/60 bg-amber-50 p-4 text-left text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+							<div className="flex items-center gap-3">
+								{metadataDocument.logo ? (
+									// eslint-disable-next-line @next/next/no-img-element -- data URI fetched and checked server-side; next/image cannot optimise it
+									<img
+										src={metadataDocument.logo}
+										alt=""
+										width={40}
+										height={40}
+										className="h-10 w-10 shrink-0 rounded object-contain"
+									/>
+								) : null}
+								<span className="inline-flex items-center gap-1.5 rounded-full border border-amber-600/50 px-2.5 py-0.5 text-xs font-semibold">
+									<span aria-hidden="true">⚠</span>
+									{t("unverifiedApp")}
+								</span>
+							</div>
+							<p>{t("statedName", { name: client!.name })}</p>
+							<p>{t("publishedBy", { host: metadataDocument.host })}</p>
+							{redirect ? (
+								<div>
+									<p className="text-xs tracking-wide uppercase opacity-80">{t("redirectsTo")}</p>
+									<p className="mt-0.5 font-semibold break-all">
+										{redirect.kind === "web" ? redirect.target : t("deviceApp", { target: redirect.target })}
+									</p>
+									{redirect.kind === "device" ? <p className="mt-2">{t("deviceWarning")}</p> : null}
+									{redirect.kind === "web" && !redirect.sameSiteAsClient ? (
+										<p className="mt-2">
+											{t("otherDomainWarning", { target: redirect.target, host: metadataDocument.host })}
+										</p>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					) : null}
 					{agent ? (
 						<div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 px-3 py-1 text-xs font-medium">
 							<span aria-hidden="true">✓</span>

@@ -9,9 +9,13 @@
  * SEC-13: rate limited like /oauth/token (it authenticates the client, so it
  * would otherwise be an unlimited client_secret oracle), and revocation also
  * drops the server-side Saleor refresh-token binding.
+ *
+ * Public (metadata-document) clients revoke with client_id alone (RFC 7009
+ * §2.1); they must not send a secret. Registered clients authenticate.
  */
 
-import { getClient, verifyClientSecret } from "@/lib/oauth/config";
+import { verifyClientSecret } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
 import { deleteSaleorRefreshToken, revokeRefreshToken, verifyJwt } from "@/lib/oauth/tokens";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
@@ -34,9 +38,9 @@ export async function POST(request: Request) {
 
 	const { token, client_id, client_secret } = body;
 
-	if (!token || !client_id || !client_secret) {
+	if (!token || !client_id) {
 		return Response.json(
-			{ error: "invalid_request", error_description: "token, client_id, and client_secret are required" },
+			{ error: "invalid_request", error_description: "token and client_id are required" },
 			{ status: 400 },
 		);
 	}
@@ -55,8 +59,19 @@ export async function POST(request: Request) {
 	}
 
 	// Validate client
-	const client = getClient(client_id);
-	if (!client || !verifyClientSecret(client, client_secret)) {
+	const resolved = await resolveClient(client_id, { ip });
+	if (!resolved.ok && resolved.error === "temporarily_unavailable") {
+		return Response.json({ error: "temporarily_unavailable" }, { status: 503, headers: NO_STORE_HEADERS });
+	}
+	const client = resolved.ok ? resolved.client : null;
+	const authenticated =
+		client !== null &&
+		(client.token_endpoint_auth_method === "none"
+			? client_secret === undefined
+			: typeof client_secret === "string" &&
+				client_secret !== "" &&
+				verifyClientSecret(client, client_secret));
+	if (!authenticated) {
 		return Response.json({ error: "invalid_client" }, { status: 401, headers: NO_STORE_HEADERS });
 	}
 

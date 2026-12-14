@@ -15,7 +15,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { getClient, validateRedirectUri } from "@/lib/oauth/config";
+import { validateRedirectUri } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
 import { parseScopes, validateScopes } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { createAuthorizationCode } from "@/lib/oauth/codes";
@@ -59,10 +60,15 @@ export async function POST(request: Request) {
 		return errorResponse("Invalid scope");
 	}
 
-	const client = getClient(clientId);
-	if (!client) {
-		return errorResponse("Unknown client");
+	const resolved = await resolveClient(clientId, { ip: clientIp(request) });
+	if (!resolved.ok) {
+		return errorResponse(
+			resolved.error === "temporarily_unavailable"
+				? "Client could not be verified, try again"
+				: "Unknown client",
+		);
 	}
+	const client = resolved.client;
 
 	// Narrow the requested scope to what THIS client is allowed (CWE-863). The
 	// granted (intersected) scope is what gets bound to the code/token.
