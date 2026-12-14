@@ -75,6 +75,15 @@ export interface FulfillmentOption {
 	maxDays?: number;
 }
 
+/** A discount applied to the checkout (voucher or order promotion). */
+export interface AppliedDiscount {
+	/** The code the buyer entered; absent for automatic promotions. */
+	code?: string;
+	title: string;
+	/** Minor units, positive. */
+	amount: number;
+}
+
 export type CheckoutState =
 	| "incomplete" // missing data the agent can supply
 	| "needs_buyer" // must hand off to a human (approval gate, 3DS, sign-in)
@@ -94,6 +103,8 @@ export interface Checkout {
 	billingAddress?: Address;
 	requiresShipping: boolean;
 	fulfillment: { options: FulfillmentOption[]; selectedOptionId?: string };
+	/** Applied order-level discounts; their sum is the `discount` total line. */
+	discounts?: AppliedDiscount[];
 	messages: Message[];
 	links: Link[];
 	policies: Policy[];

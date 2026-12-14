@@ -81,6 +81,8 @@ export const CHECKOUT_FRAGMENT = `
       amount
       currency
     }
+    voucherCode
+    discountName
     shippingAddress {
       firstName
       lastName
@@ -490,6 +492,10 @@ export interface SaleorCheckout {
 	subtotalPrice: { gross: { amount: number; currency: string } };
 	shippingPrice: { gross: { amount: number; currency: string } };
 	discount: { amount: number; currency: string } | null;
+	/** Applied voucher code (Saleor allows one per checkout). Optional: older fixtures omit it. */
+	voucherCode?: string | null;
+	/** Name of the voucher or promotion behind `discount`. */
+	discountName?: string | null;
 	shippingAddress: SaleorCheckoutAddress | null;
 	billingAddress: SaleorCheckoutAddress | null;
 	deliveryMethod: { id: string; name: string } | null;

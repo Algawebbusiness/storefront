@@ -7,6 +7,7 @@
 import type { Cart, CartState } from "@/lib/commerce/model/cart";
 import {
 	type Address,
+	type AppliedDiscount,
 	buildTotals,
 	type Checkout,
 	type CheckoutState,
@@ -153,6 +154,14 @@ function checkoutTotals(
 	});
 }
 
+/** Saleor voucher / order promotion → applied discounts (Saleor reports one aggregate). */
+export function mapSaleorDiscounts(checkout: SaleorCheckout): AppliedDiscount[] {
+	const amount = checkout.discount ? decimalToMinor(checkout.discount).amount : 0;
+	if (amount <= 0) return [];
+	const code = nonEmpty(checkout.voucherCode);
+	return [{ ...(code && { code }), title: nonEmpty(checkout.discountName) ?? code ?? "Discount", amount }];
+}
+
 function continueUrlFor(storefrontUrl: string, checkoutId: string): string {
 	return `${storefrontUrl}/checkout?id=${checkoutId}`;
 }
@@ -177,6 +186,7 @@ export function mapSaleorCheckout(checkout: SaleorCheckout, opts: MapCheckoutOpt
 			options: checkout.shippingMethods.map(mapSaleorShippingMethod),
 			...(checkout.deliveryMethod && { selectedOptionId: checkout.deliveryMethod.id }),
 		},
+		discounts: mapSaleorDiscounts(checkout),
 		messages,
 		links: opts.links ?? [],
 		policies: opts.policies ?? [],
