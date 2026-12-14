@@ -100,7 +100,7 @@ Ve fázi 2 doplnil majitel:
 Bezpečné výchozí volby fáze 2, které zatím nikdo nepotvrdil (podrobnosti v `webmcp.md` §10, `mcp-2026-07-28.md` a `MIGRATION.md`):
 
 - CIMD klient smí dostat jen `profile checkout orders` (bez zápisu do adresáře zákazníka); mění se `OAUTH_CIMD_DEFAULT_SCOPES`.
-- CIMD klient bez mapování na agenta má limity syntetického agenta (1 000 000 nejmenších jednotek měny na relaci, tj. 10 000 Kč nebo 10 000 USD) jako dosud neregistrovaní OAuth klienti.
+- ~~CIMD klient bez mapování na agenta má limity syntetického agenta (1 000 000 nejmenších jednotek měny na relaci).~~ Nahrazeno rozhodnutím níže (2 000 Kč, `OAUTH_UNREGISTERED_SESSION_CAP_MINOR`), hotovo ve fázi 3.
 - Hostingy se sdíleným názvem (raw.githubusercontent.com, jsDelivr, S3 …) se jako `client_id` neberou; logo nad 32 KB se nezobrazí (týká se i VS Code).
 - Košík ve stránce: nejvýš 100 kusů na řádek, limity podle IP a košíku; rozhraní `/api/storefront` běží i při vypnutém WebMCP.
 - Tokeny origin trial jako `<meta>` značky, čtené při sestavení.

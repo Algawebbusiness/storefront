@@ -233,3 +233,11 @@ The profile now claims only what the store serves today and validates against th
 **MCP Apps: `@modelcontextprotocol/ext-apps` 2.1.0**
 
 - No change for hosts or agents: same resources, same `_meta.ui`. The views opt out of the SDK's new WebMCP bridge, so an MCP Apps view never exposes tools of its own.
+
+## Note: UCP 2026-08-25 and spend cap (branch `feat/ucp-2026-08-25`, 2026-12)
+
+**Spending cap of OAuth clients without a registered agent**
+
+- An OAuth client that is not mapped to a registered agent — a CIMD client (https `client_id`) or an `OAUTH_CLIENTS` entry without `OAUTH_CLIENT_AGENT_MAPPING` — may now complete checkouts of at most **200 000 minor units of the channel currency per session** (2 000 CZK; was 1 000 000, i.e. 10 000 CZK). Larger carts are refused before any payment is attempted, like any other spending-cap refusal.
+- **Operators:** `OAUTH_UNREGISTERED_SESSION_CAP_MINOR` sets the cap per store. The unit is the channel currency's minor unit, so a USD store that keeps the default allows 2 000 USD — set it explicitly for non-CZK stores. `0` means such clients cannot pay; an invalid value falls back to the default.
+- Registered agents (registry records, and OAuth clients mapped to one) keep their own `spending_limit`. `AGENT_API_KEYS` callers are unchanged.

@@ -66,6 +66,34 @@ export const SYNTHETIC_LEGACY_AGENT: AgentIdentity = {
 	updated_at: "2026-05-01T00:00:00Z",
 };
 
+/**
+ * Per-session spending cap of an OAuth client that is not mapped to a
+ * registered agent: a registered `OAUTH_CLIENTS` entry without an agent
+ * mapping, or a CIMD client (https `client_id`). Owner decision 14. 12. 2026:
+ * 2 000 CZK, in minor units of the channel currency. A USD store that keeps
+ * the default allows 2 000 USD; set `OAUTH_UNREGISTERED_SESSION_CAP_MINOR`
+ * per store to the amount that fits its currency.
+ */
+export const DEFAULT_UNREGISTERED_OAUTH_SESSION_CAP_MINOR = 200_000;
+
+/**
+ * The per-session cap for unmapped OAuth/CIMD clients, from
+ * `OAUTH_UNREGISTERED_SESSION_CAP_MINOR` (a non-negative integer of minor
+ * units; `0` means such clients cannot pay at all). Anything else falls back
+ * to the default, so a typo never lifts the cap.
+ */
+export function unregisteredOAuthSessionCapMinor(): number {
+	const raw = process.env.OAUTH_UNREGISTERED_SESSION_CAP_MINOR?.trim();
+	if (!raw) return DEFAULT_UNREGISTERED_OAUTH_SESSION_CAP_MINOR;
+	if (!/^\d{1,15}$/.test(raw)) {
+		console.warn(
+			"[auth] OAUTH_UNREGISTERED_SESSION_CAP_MINOR is not a non-negative integer; using the default cap",
+		);
+		return DEFAULT_UNREGISTERED_OAUTH_SESSION_CAP_MINOR;
+	}
+	return Number(raw);
+}
+
 /** Successful authentication: identified agent + consumed body + optional OAuth user context. */
 export interface AgentAuthSuccess {
 	ok: true;
@@ -289,11 +317,17 @@ async function verifyOAuthBearer(
 	// Phase B7: if the token carries an agent_id claim, resolve the real
 	// AgentIdentity from the registry; the granted scope is then the
 	// intersection of the registered agent's scope and the consented scope.
-	// Without a mapping, the agent gets ONLY the consented scope.
+	// Without a mapping, the agent gets ONLY the consented scope and the
+	// per-session cap for unregistered clients (2 000 CZK by default).
 	let agent: AgentIdentity = {
 		...SYNTHETIC_LEGACY_AGENT,
 		id: payload.client_id ?? "oauth-bearer",
+		display_name: "OAuth client without a registered agent",
 		scope: consentedScopes,
+		spending_limit: {
+			...SYNTHETIC_LEGACY_AGENT.spending_limit,
+			per_session_cents: unregisteredOAuthSessionCapMinor(),
+		},
 	};
 	let isLegacy = true;
 	// A token minted before its client was mapped carries no agent_id claim;
