@@ -162,14 +162,13 @@ describe("writeEntry — Payload persistence (PERF-05)", () => {
 		const { logAgentAction: log } = await import("@/lib/protocols/shared/agent-log");
 
 		log({
-			timestamp: new Date().toISOString(),
 			agent_id: "agent-1",
 			action: "cart.read",
 			scope: "cart.create",
-			result: "success",
+			status: "success",
 			status_code: 200,
 			duration_ms: 1,
-		} as AgentActivityEntry);
+		});
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		await new Promise((r) => setTimeout(r, 20));
 
