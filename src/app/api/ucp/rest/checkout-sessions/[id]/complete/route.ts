@@ -10,27 +10,18 @@
  *   }
  * }
  *
- * The route wrapper supplies the cart total to `checkLimits` via
- * `computeAmountCents`, so per-session/day/month spending caps are enforced
- * *before* any Saleor mutation or Stripe charge runs.
+ * Ownership, the approval gate, the atomic spending-cap reservation, the
+ * amount-pinned charge and checkout completion all run in the shared
+ * `completeCheckoutForAgent` core (SEC-06), under the per-checkout lock.
  */
 
-import { buildApprovalUrl, createPendingApproval, requiresApproval } from "@/lib/protocols/shared/approvals";
+import { buildApprovalUrl } from "@/lib/protocols/shared/approvals";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import {
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_COMPLETE_MUTATION,
-	type CheckoutByIdData,
-	type CheckoutCompleteData,
-} from "@/lib/protocols/shared/checkout-queries";
-import { acquireLock, releaseLock } from "@/lib/protocols/shared/idempotency";
-import { recordSpend } from "@/lib/protocols/shared/limits";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
-import { processStripePayment, type StripePaymentMethod } from "@/lib/protocols/shared/payment";
+import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
+import type { StripePaymentMethod } from "@/lib/protocols/shared/payment";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
 
 interface CompleteCheckoutBody {
 	payment: {
@@ -59,18 +50,11 @@ function paymentMethodFromType(type: string): StripePaymentMethod | null {
 	}
 }
 
-async function fetchCheckoutTotalCents(id: string): Promise<number | null> {
-	const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-	if (!result.ok || !result.data.checkout) return null;
-	return Math.round(result.data.checkout.totalPrice.gross.amount * 100);
-}
-
 export const POST = withUcpRoute<CheckoutParams>(
 	{
 		action: "checkout.complete",
 		scope: "checkout.complete",
 		resourceId: (p) => p.id,
-		computeAmountCents: async (_auth, { id }) => fetchCheckoutTotalCents(id),
 	},
 	async (_request, auth, { id }) => {
 		let body: CompleteCheckoutBody;
@@ -98,110 +82,46 @@ export const POST = withUcpRoute<CheckoutParams>(
 			);
 		}
 
-		// Verify checkout exists
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
+		const outcome = await completeCheckoutForAgent({
+			checkoutId: id,
+			auth,
+			paymentToken: body.payment.token,
+			paymentMethod,
+			...(auth.reportAmountCents ? { onAmount: auth.reportAmountCents } : {}),
+		});
+
+		if (outcome.kind === "error") {
 			return signedJsonResponse(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			// SECURITY (IDOR, CWE-639): only the owning agent/customer may complete
-			// (charge) this checkout. 404 to a non-owner so existence isn't leaked.
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: "Checkout session not found" } },
-				{ status: 404 },
+				{
+					error: {
+						code: outcome.code,
+						message: outcome.message,
+						...(outcome.transactionId ? { transaction_id: outcome.transactionId } : {}),
+					},
+				},
+				{ status: outcome.status },
 			);
 		}
 
-		// Phase B6: high-value checkouts require merchant approval before paying.
-		// Reads APPROVAL_THRESHOLD_CENTS env (per-tenant override comes in Phase E).
-		const totalCents = Math.round(fetchResult.data.checkout.totalPrice.gross.amount * 100);
-		if (requiresApproval(totalCents)) {
-			const approval = await createPendingApproval({
-				agent_id: auth.agent.id,
-				...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
-				action: "checkout.complete",
-				resource_id: id,
-				amount_cents: totalCents,
-				reason: `Cart total ${totalCents}¢ exceeds APPROVAL_THRESHOLD_CENTS`,
-			});
+		if (outcome.kind === "pending_approval") {
 			return signedJsonResponse(
 				{
 					status: "pending_approval",
-					approval_id: approval.id,
-					approval_url: buildApprovalUrl(approval.id),
-					approval_expires_at: approval.expires_at,
+					approval_id: outcome.approval.id,
+					approval_url: buildApprovalUrl(outcome.approval.id),
+					approval_expires_at: outcome.approval.expires_at,
 				},
 				{ status: 202 },
 			);
 		}
 
-		// SECURITY (CWE-367): take a per-checkout lock so concurrent POSTs / retries
-		// can't double-charge. Acquired AFTER the approval gate (a 202 must not burn
-		// the lock). Released on failure (retryable); kept on success (rejects dupes).
-		if (!(await acquireLock(`checkout-complete:${id}`))) {
-			return signedJsonResponse(
-				{ error: { code: "conflict", message: "A completion for this checkout is already in progress" } },
-				{ status: 409 },
-			);
-		}
-
-		let completed = false;
-		try {
-			// Process payment
-			const paymentResult = await processStripePayment(id, body.payment.token, paymentMethod);
-			if (!paymentResult.ok) {
-				return signedJsonResponse(
-					{ error: { code: "payment_failed", message: paymentResult.error ?? "Payment processing failed" } },
-					{ status: 400 },
-				);
-			}
-
-			// Complete the checkout
-			const completeResult = await saleorQuery<CheckoutCompleteData>(CHECKOUT_COMPLETE_MUTATION, {
-				checkoutId: id,
-			});
-
-			if (!completeResult.ok) {
-				return signedJsonResponse(
-					{ error: { code: "server_error", message: completeResult.error } },
-					{ status: 500 },
-				);
-			}
-
-			const completeData = completeResult.data.checkoutComplete;
-			if (completeData.errors.length > 0) {
-				return signedJsonResponse(
-					{
-						error: { code: "checkout_error", message: completeData.errors.map((e) => e.message).join("; ") },
-					},
-					{ status: 400 },
-				);
-			}
-
-			// Past the charge + completion → keep the lock so a duplicate submit 409s.
-			completed = true;
-
-			// Record committed spend so per-day/month caps reflect real spend.
-			await recordSpend(auth.agent.id, totalCents);
-
-			const ucpMeta = await buildUcpMeta(auth.profileUrl);
-
-			// Re-fetch checkout for final state (or return order info)
-			const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-			const checkoutData = finalFetch.ok ? finalFetch.data.checkout : null;
-
-			return signedJsonResponse({
-				ucp: ucpMeta,
-				checkout_session: checkoutData
-					? { ...mapCheckoutToProtocol(checkoutData), status: "completed" as const }
-					: { id, status: "completed" as const },
-				order: completeData.order ? { id: completeData.order.id, number: completeData.order.number } : null,
-			});
-		} finally {
-			if (!completed) await releaseLock(`checkout-complete:${id}`);
-		}
+		const ucpMeta = await buildUcpMeta(auth.profileUrl);
+		return signedJsonResponse({
+			ucp: ucpMeta,
+			checkout_session: outcome.checkout
+				? { ...mapCheckoutToProtocol(outcome.checkout), status: "completed" as const }
+				: { id, status: "completed" as const },
+			order: outcome.order,
+		});
 	},
 );

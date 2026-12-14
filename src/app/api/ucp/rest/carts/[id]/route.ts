@@ -9,6 +9,7 @@
  */
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import {
 	CHECKOUT_BY_ID_QUERY,
 	UPDATE_METADATA_MUTATION,
@@ -85,16 +86,13 @@ export const PATCH = withUcpRoute<CartParams>(
 			);
 		}
 
-		// Verify cart exists.
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
+		// Verify the cart exists, belongs to the caller, and isn't being completed.
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found", { forMutation: true });
+		if (!owned.ok) {
 			return signedJsonResponse(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
 			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			return signedJsonResponse({ error: { code: "not_found", message: "Cart not found" } }, { status: 404 });
 		}
 
 		const metadataInput = contextToMetadataInput(body.context, contextValidation.buyerPreferencesJson);
@@ -125,7 +123,7 @@ export const PATCH = withUcpRoute<CartParams>(
 
 		// Re-fetch so the cart response reflects the freshly written context.
 		const refetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		const checkout = refetch.ok && refetch.data.checkout ? refetch.data.checkout : fetchResult.data.checkout;
+		const checkout = refetch.ok && refetch.data.checkout ? refetch.data.checkout : owned.checkout;
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
 		return signedJsonResponse({ ucp: ucpMeta, cart: mapCheckoutToCart(checkout) });

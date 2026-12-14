@@ -19,6 +19,12 @@ export interface PaymentResult {
 	transactionId?: string;
 	status?: string;
 	error?: string;
+	/**
+	 * true when the call to Saleor itself failed (network / upstream error), so
+	 * the charge may or may not have gone through. A gateway refusal (errors
+	 * array) is definite and leaves this unset.
+	 */
+	uncertain?: boolean;
 }
 
 /**
@@ -37,11 +43,17 @@ export type StripePaymentMethod = "spt" | "link_wallet";
  * `transactionInitialize` with the gateway-data shape appropriate for the
  * declared method (SPT or Link wallet), then walks transactionProcess if
  * the gateway needs another round-trip.
+ *
+ * `amount` (the checkout total as Saleor's decimal) pins the charge to the
+ * amount the caller checked against spending caps / the approval threshold
+ * (SEC-06). Without it Saleor charges whatever the checkout total is at the
+ * moment of the call, which a concurrent cart change can inflate.
  */
 export async function processStripePayment(
 	checkoutId: string,
 	token: string,
 	method: StripePaymentMethod = "spt",
+	amount?: number,
 ): Promise<PaymentResult> {
 	const stripeGatewayId = process.env.STRIPE_GATEWAY_ID || "app.saleor.stripe";
 	const gatewayData =
@@ -56,10 +68,11 @@ export async function processStripePayment(
 			id: stripeGatewayId,
 			data: gatewayData,
 		},
+		...(amount !== undefined ? { amount } : {}),
 	});
 
 	if (!initResult.ok) {
-		return { ok: false, error: initResult.error };
+		return { ok: false, error: initResult.error, uncertain: true };
 	}
 
 	const initData = initResult.data.transactionInitialize;
@@ -93,7 +106,7 @@ export async function processStripePayment(
 	});
 
 	if (!processResult.ok) {
-		return { ok: false, error: processResult.error };
+		return { ok: false, error: processResult.error, uncertain: true };
 	}
 
 	const processData = processResult.data.transactionProcess;

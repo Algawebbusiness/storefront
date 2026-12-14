@@ -11,13 +11,25 @@
 
 import { saleorQuery } from "@/mcp-server/saleor-client";
 import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData, type SaleorCheckout } from "./checkout-queries";
+import { checkoutCompletionLockKey, isLocked } from "./idempotency";
 import { ownsCheckout } from "./ownership";
 import type { UcpRouteAuth } from "./route-handler";
 
 export type OwnedCheckoutResult =
 	| { ok: true; checkout: SaleorCheckout }
 	| { ok: false; status: 404; code: "not_found"; message: string }
+	| { ok: false; status: 409; code: "conflict"; message: string }
 	| { ok: false; status: 500; code: "server_error"; message: string };
+
+export interface LoadOwnedCheckoutOptions {
+	/**
+	 * The caller is about to change the checkout (lines, vouchers, addresses,
+	 * delivery, cancel). Refuse with 409 while a completion holds the checkout,
+	 * so the cart can't change between the spending-cap check and the charge
+	 * (SEC-06). Only owners get the 409; others still get the 404.
+	 */
+	forMutation?: boolean;
+}
 
 /**
  * Fetch checkout `id` and assert that `auth` owns it.
@@ -29,12 +41,21 @@ export async function loadOwnedCheckout(
 	id: string,
 	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
 	notFoundMessage = "Checkout not found",
+	options: LoadOwnedCheckoutOptions = {},
 ): Promise<OwnedCheckoutResult> {
 	const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
 	if (!result.ok) return { ok: false, status: 500, code: "server_error", message: result.error };
 	const checkout = result.data.checkout;
 	if (!checkout || !ownsCheckout(checkout, auth)) {
 		return { ok: false, status: 404, code: "not_found", message: notFoundMessage };
+	}
+	if (options.forMutation && (await isLocked(checkoutCompletionLockKey(id)))) {
+		return {
+			ok: false,
+			status: 409,
+			code: "conflict",
+			message: "This checkout is being completed and can no longer be changed",
+		};
 	}
 	return { ok: true, checkout };
 }

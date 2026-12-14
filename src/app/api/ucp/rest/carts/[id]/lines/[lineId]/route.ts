@@ -68,7 +68,7 @@ export const PATCH = withUcpRoute<LineParams>(
 
 		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
 		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
-		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found", { forMutation: true });
 		if (!owned.ok) {
 			return signedJsonResponse(
 				{ error: { code: owned.code, message: owned.message } },
@@ -116,7 +116,7 @@ export const DELETE = withUcpRoute<LineParams>(
 	async (_request, auth, { id, lineId }) => {
 		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
 		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
-		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found", { forMutation: true });
 		if (!owned.ok) {
 			return signedJsonResponse(
 				{ error: { code: owned.code, message: owned.message } },

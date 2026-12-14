@@ -122,9 +122,16 @@ describe("POST /api/ucp/rest/checkout-sessions/[id]/complete (integration)", () 
 	it("blocks completion with 429 when cart total exceeds spending cap (no Stripe call)", async () => {
 		// SYNTHETIC_LEGACY_AGENT.per_session_cents = 10_000_00 cents (10000 USD).
 		// Cart total = 11000 USD ⇒ 11_000_00¢, must trip the cap before payment.
+		// Bound to the caller: the cap is checked after ownership (SEC-06), so an
+		// unbound checkout would now be a 404, not a 429.
 		mockSaleorQuery.mockResolvedValueOnce({
 			ok: true,
-			data: { checkout: fakeCheckout(11000) },
+			data: {
+				checkout: {
+					...fakeCheckout(11000),
+					metadata: [{ key: "ucp.agent_id", value: "legacy-bearer:anonymous" }],
+				},
+			},
 		});
 
 		const res = await completeCheckout(
@@ -151,13 +158,11 @@ describe("POST /api/ucp/rest/checkout-sessions/[id]/complete (integration)", () 
 			metadata: [{ key: "ucp.agent_id", value: "legacy-bearer:anonymous" }],
 		};
 
-		// Order of saleorQuery calls inside the handler:
-		//   1. computeAmountCents → CHECKOUT_BY_ID_QUERY
-		//   2. handler verify-exists fetch → CHECKOUT_BY_ID_QUERY
-		//   3. CHECKOUT_COMPLETE_MUTATION
-		//   4. final fetch → CHECKOUT_BY_ID_QUERY
+		// Order of saleorQuery calls inside the completion core (SEC-06):
+		//   1. ownership + total read under the lock → CHECKOUT_BY_ID_QUERY
+		//   2. CHECKOUT_COMPLETE_MUTATION
+		//   3. final fetch → CHECKOUT_BY_ID_QUERY
 		mockSaleorQuery
-			.mockResolvedValueOnce({ ok: true, data: { checkout: cheap } })
 			.mockResolvedValueOnce({ ok: true, data: { checkout: cheap } })
 			.mockResolvedValueOnce({
 				ok: true,

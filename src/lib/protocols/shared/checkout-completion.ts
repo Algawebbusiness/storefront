@@ -1,0 +1,210 @@
+/**
+ * One completion path for every agent surface that pays for a checkout
+ * (UCP REST, ACP REST, MCP `complete_checkout`) — code review SEC-06.
+ *
+ * Order of operations, all under the per-checkout completion lock:
+ *
+ *   1. lock      — `acquireLock(checkout-complete:<id>)`. Cart-mutating routes
+ *                  refuse (409) while it is held, so the total checked below
+ *                  is the total that gets charged.
+ *   2. load      — one ownership-checked read of the checkout (404 to others).
+ *   3. paid?     — if this checkout was already charged (our durable marker or
+ *                  Saleor's charge/authorize status), skip straight to step 7:
+ *                  a retry after "charged, completion failed" never pays twice.
+ *   4. approval  — over the threshold → pending approval (202), no charge.
+ *   5. reserve   — `reserveSpend` atomically counts the amount against the
+ *                  day/month caps BEFORE the charge (429 when it doesn't fit).
+ *   6. charge    — `processStripePayment` pinned to the checked amount. A
+ *                  definite refusal releases the reservation; an unknown
+ *                  outcome keeps it (the cap errs on the safe side).
+ *   7. complete  — `checkoutComplete`. On failure the lock is released so the
+ *                  agent can retry; the charge + reservation stay.
+ *
+ * On success the lock is kept until its TTL so a duplicate submit gets 409.
+ *
+ * Residual: Saleor's public API lets anyone holding the checkout ID change
+ * it directly, bypassing our lock. The amount pin in step 6 still bounds the
+ * charge; whether Saleor then refuses to complete an under-paid checkout
+ * depends on the channel's "allow unpaid orders" setting (keep it off).
+ */
+
+import { createPendingApproval, requiresApproval, type PendingApproval } from "./approvals";
+import { loadOwnedCheckout } from "./checkout-access";
+import {
+	CHECKOUT_BY_ID_QUERY,
+	CHECKOUT_COMPLETE_MUTATION,
+	type CheckoutByIdData,
+	type CheckoutCompleteData,
+	type SaleorCheckout,
+} from "./checkout-queries";
+import { acquireLock, checkoutCompletionLockKey, releaseLock } from "./idempotency";
+import { releaseSpend, reserveSpend, type SpendReservation } from "./limits";
+import { toMinorUnits } from "./money";
+import { processStripePayment, type StripePaymentMethod } from "./payment";
+import type { UcpRouteAuth } from "./route-handler";
+import { getStore } from "@/lib/store";
+import { saleorQuery } from "@/mcp-server/saleor-client";
+
+/** How long we remember that a checkout was charged (covers manual follow-up). */
+const PAID_MARKER_TTL_S = 7 * 24 * 60 * 60;
+
+export interface CompleteCheckoutInput {
+	checkoutId: string;
+	auth: Pick<UcpRouteAuth, "agent" | "userContext">;
+	paymentToken: string;
+	paymentMethod: StripePaymentMethod;
+	/** Called once the verified total is known (activity log). */
+	onAmount?: (amountCents: number) => void;
+}
+
+export type CompleteCheckoutOutcome =
+	| {
+			kind: "completed";
+			checkout: SaleorCheckout | null;
+			order: { id: string; number: string } | null;
+			amountCents: number;
+	  }
+	| { kind: "pending_approval"; approval: PendingApproval; amountCents: number }
+	| {
+			kind: "error";
+			status: 400 | 404 | 409 | 429 | 500;
+			code: "not_found" | "conflict" | "rate_limited" | "payment_failed" | "checkout_error" | "server_error";
+			message: string;
+			/** Present when the payment went through but completion did not. */
+			transactionId?: string;
+	  };
+
+function paidMarkerKey(checkoutId: string): string {
+	return `checkout-paid:${checkoutId}`;
+}
+
+/** Saleor already holds the full amount (charged, or authorized for capture). */
+function saleorReportsPaid(checkout: SaleorCheckout): boolean {
+	return (
+		checkout.chargeStatus === "FULL" ||
+		checkout.chargeStatus === "OVERCHARGED" ||
+		checkout.authorizeStatus === "FULL"
+	);
+}
+
+export async function completeCheckoutForAgent(
+	input: CompleteCheckoutInput,
+): Promise<CompleteCheckoutOutcome> {
+	const { checkoutId: id, auth } = input;
+	const lockKey = checkoutCompletionLockKey(id);
+
+	if (!(await acquireLock(lockKey))) {
+		// Don't tell a non-owner that someone else is paying for this ID.
+		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found");
+		if (!owned.ok) return { kind: "error", status: owned.status, code: owned.code, message: owned.message };
+		return {
+			kind: "error",
+			status: 409,
+			code: "conflict",
+			message: "A completion for this checkout is already in progress",
+		};
+	}
+
+	let keepLock = false;
+	try {
+		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found");
+		if (!owned.ok) return { kind: "error", status: owned.status, code: owned.code, message: owned.message };
+		const checkout = owned.checkout;
+
+		const totalCents = toMinorUnits(checkout.totalPrice.gross).amount;
+		input.onAmount?.(totalCents);
+
+		const store = getStore();
+		const paidMarker = await store.get(paidMarkerKey(id));
+		const paidCents = paidMarker === null ? null : Number(paidMarker);
+
+		let transactionId: string | undefined;
+		if (paidCents !== null && !saleorReportsPaid(checkout) && totalCents > paidCents) {
+			// We charged this checkout before and it has grown since. Charging the
+			// full total again would double-charge the part already paid.
+			return {
+				kind: "error",
+				status: 409,
+				code: "conflict",
+				message: "This checkout was already paid and its total has changed since; contact the merchant",
+			};
+		}
+
+		const alreadyPaid = paidCents !== null || saleorReportsPaid(checkout);
+		if (!alreadyPaid) {
+			if (requiresApproval(totalCents)) {
+				const approval = await createPendingApproval({
+					agent_id: auth.agent.id,
+					...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
+					action: "checkout.complete",
+					resource_id: id,
+					amount_cents: totalCents,
+					reason: `Cart total ${totalCents}¢ exceeds APPROVAL_THRESHOLD_CENTS`,
+				});
+				return { kind: "pending_approval", approval, amountCents: totalCents };
+			}
+
+			const reserved = await reserveSpend(auth.agent, totalCents);
+			if (!reserved.allowed) {
+				return { kind: "error", status: 429, code: "rate_limited", message: reserved.reason };
+			}
+			const reservation: SpendReservation | null = reserved.reservation;
+
+			// If this throws, the outcome is unknown: the reservation stays and the
+			// lock is released, so a retry re-reads Saleor's charge status first.
+			const payment = await processStripePayment(
+				id,
+				input.paymentToken,
+				input.paymentMethod,
+				checkout.totalPrice.gross.amount,
+			);
+			if (!payment.ok) {
+				if (!payment.uncertain) await releaseSpend(reservation);
+				return {
+					kind: "error",
+					status: 400,
+					code: "payment_failed",
+					message: payment.error ?? "Payment processing failed",
+				};
+			}
+			transactionId = payment.transactionId;
+			await store.set(paidMarkerKey(id), String(totalCents), PAID_MARKER_TTL_S);
+		}
+
+		const completeResult = await saleorQuery<CheckoutCompleteData>(CHECKOUT_COMPLETE_MUTATION, {
+			checkoutId: id,
+		});
+		if (!completeResult.ok) {
+			return {
+				kind: "error",
+				status: 500,
+				code: "server_error",
+				message: completeResult.error,
+				...(transactionId ? { transactionId } : {}),
+			};
+		}
+		const completeData = completeResult.data.checkoutComplete;
+		if (completeData.errors.length > 0) {
+			return {
+				kind: "error",
+				status: 400,
+				code: "checkout_error",
+				message: completeData.errors.map((e) => e.message).join("; "),
+				...(transactionId ? { transactionId } : {}),
+			};
+		}
+
+		keepLock = true;
+		await store.del(paidMarkerKey(id));
+
+		const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
+		return {
+			kind: "completed",
+			checkout: finalFetch.ok ? finalFetch.data.checkout : null,
+			order: completeData.order ? { id: completeData.order.id, number: completeData.order.number } : null,
+			amountCents: totalCents,
+		};
+	} finally {
+		if (!keepLock) await releaseLock(lockKey);
+	}
+}

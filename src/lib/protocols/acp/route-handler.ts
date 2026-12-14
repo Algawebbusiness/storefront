@@ -21,6 +21,7 @@ import { hasScope } from "@/lib/protocols/shared/agent-registry-types";
 import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
 import { checkLimits } from "@/lib/protocols/shared/limits";
 import type {
+	RouteLogContext,
 	UcpRouteAuth as ProtocolRouteAuth,
 	UcpRouteContext,
 	UcpRouteOptions,
@@ -81,16 +82,18 @@ export function withAcpRoute<P = Record<string, never>>(
 
 		const resourceId = options.resourceId?.(params);
 
-		return withAgentActivityLog(
-			{
-				agent_id: verify.agent.id,
-				action: options.action,
-				scope: options.scope,
-				...(resourceId ? { resource_id: resourceId } : {}),
-				...(amountCents !== null ? { amount_cents: amountCents } : {}),
-				...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
-			},
-			() => handler(request, auth, params),
-		);
+		const logContext: RouteLogContext = {
+			agent_id: verify.agent.id,
+			action: options.action,
+			scope: options.scope,
+			...(resourceId ? { resource_id: resourceId } : {}),
+			...(amountCents !== null ? { amount_cents: amountCents } : {}),
+			...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
+		};
+		auth.reportAmountCents = (cents) => {
+			logContext.amount_cents = cents;
+		};
+
+		return withAgentActivityLog(logContext, () => handler(request, auth, params));
 	};
 }

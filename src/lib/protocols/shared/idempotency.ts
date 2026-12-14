@@ -22,3 +22,13 @@ export async function acquireLock(key: string, ttlSeconds: number = DEFAULT_LOCK
 export async function releaseLock(key: string): Promise<void> {
 	await getStore().del(`lock:${key}`);
 }
+
+/** True while `key` is held by an in-flight (or just-succeeded) operation. */
+export async function isLocked(key: string): Promise<boolean> {
+	return (await getStore().get(`lock:${key}`)) !== null;
+}
+
+/** Lock key held while a checkout is being paid + completed. */
+export function checkoutCompletionLockKey(checkoutId: string): string {
+	return `checkout-complete:${checkoutId}`;
+}

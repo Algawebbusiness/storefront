@@ -10,9 +10,10 @@
  * The check returns a discriminated union so the route can early-return 429
  * with a Retry-After header. `null` limit values mean "unlimited".
  *
- * NOTE: `per_session_cents` still caps a single request's amount, not
- * cumulative session spend, and the read-here / record-after-charge sequence is
- * not yet atomic — both are addressed by the reserve/commit work in Block 8.
+ * NOTE: `per_session_cents` caps a single completion's amount (one checkout =
+ * one session), not cumulative spend across sessions. The spend check in
+ * `checkLimits` is a non-atomic early read; money paths enforce the caps with
+ * the atomic `reserveSpend` below (SEC-06).
  */
 
 import type { AgentIdentity } from "./agent-registry-types";
@@ -75,6 +76,9 @@ export async function checkLimits(
 /**
  * Record a committed charge against the agent's day + month spend counters.
  * Call AFTER a successful checkout completion so caps reflect real spend.
+ *
+ * Money paths use `reserveSpend` instead (atomic check-and-count before the
+ * charge); this remains for callers that only need to account after the fact.
  */
 export async function recordSpend(agentId: string, amountCents: number): Promise<void> {
 	if (!(amountCents > 0)) return;
@@ -85,6 +89,80 @@ export async function recordSpend(agentId: string, amountCents: number): Promise
 	await store.expire(dayKey, SPEND_DAY_TTL_S);
 	await store.incrby(monthKey, amountCents);
 	await store.expire(monthKey, SPEND_MONTH_TTL_S);
+}
+
+/** A spend amount counted against the caps before the charge runs. */
+export interface SpendReservation {
+	amountCents: number;
+	/** Keys captured at reserve time so a release across midnight hits the same buckets. */
+	dayKey: string;
+	monthKey: string;
+}
+
+export type SpendReservationResult =
+	{ allowed: true; reservation: SpendReservation | null } | { allowed: false; reason: string };
+
+/**
+ * Atomically count `amountCents` against the agent's day + month caps
+ * (code review SEC-06, CWE-367).
+ *
+ * `checkLimits` + `recordSpend` read the counters, charge, and only then add
+ * the amount, so N concurrent completions of different checkouts all saw the
+ * same "spent so far" and all passed. Here the amount is added FIRST with the
+ * store's atomic `incrby`; the value that comes back already includes every
+ * concurrent reservation, so at most the requests that fit under the cap
+ * succeed. A request that overshoots takes its own amount back out.
+ *
+ * Under contention this errs on the safe side: a request that is being rolled
+ * back can briefly make a concurrent one see a higher total and be refused.
+ *
+ * Release the reservation (`releaseSpend`) when the charge definitely did not
+ * happen; keep it when it did (or when the outcome is unknown).
+ */
+export async function reserveSpend(
+	agent: AgentIdentity,
+	amountCents: number,
+): Promise<SpendReservationResult> {
+	if (!(amountCents > 0)) return { allowed: true, reservation: null };
+
+	const sessionCap = agent.spending_limit.per_session_cents;
+	if (sessionCap !== null && amountCents > sessionCap) {
+		return { allowed: false, reason: `Cart total ${amountCents}¢ exceeds per-session cap ${sessionCap}¢` };
+	}
+
+	const store = getStore();
+	const reservation: SpendReservation = {
+		amountCents,
+		dayKey: `spend:day:${agent.id}:${utcDayKey()}`,
+		monthKey: `spend:month:${agent.id}:${utcMonthKey()}`,
+	};
+
+	const day = await store.incrby(reservation.dayKey, amountCents);
+	await store.expire(reservation.dayKey, SPEND_DAY_TTL_S);
+	const month = await store.incrby(reservation.monthKey, amountCents);
+	await store.expire(reservation.monthKey, SPEND_MONTH_TTL_S);
+
+	const dayCap = agent.spending_limit.per_day_cents;
+	const monthCap = agent.spending_limit.per_month_cents;
+	let reason: string | null = null;
+	if (dayCap !== null && day > dayCap) {
+		reason = `Day spending cap exceeded (${day - amountCents}¢ + ${amountCents}¢ > ${dayCap}¢)`;
+	} else if (monthCap !== null && month > monthCap) {
+		reason = `Month spending cap exceeded (${month - amountCents}¢ + ${amountCents}¢ > ${monthCap}¢)`;
+	}
+	if (reason) {
+		await releaseSpend(reservation);
+		return { allowed: false, reason };
+	}
+	return { allowed: true, reservation };
+}
+
+/** Undo a reservation whose charge did not happen. */
+export async function releaseSpend(reservation: SpendReservation | null): Promise<void> {
+	if (!reservation) return;
+	const store = getStore();
+	await store.incrby(reservation.dayKey, -reservation.amountCents);
+	await store.incrby(reservation.monthKey, -reservation.amountCents);
 }
 
 // ─────────────────────────── windows ────────────────────────────────────────

@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
 import { saleorQuery } from "@/mcp-server/saleor-client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
 import { ownsCheckout } from "@/lib/protocols/shared/ownership";
 import {
@@ -80,19 +81,16 @@ export const PATCH = withAcpRoute<CheckoutParams>(
 			);
 		}
 
-		// Verify checkout exists + ownership
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
+		// Verify the checkout exists, belongs to the caller, and isn't being completed.
+		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found", { forMutation: true });
+		if (!owned.ok) {
 			return NextResponse.json(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
 			);
 		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			return notFound();
-		}
 
-		let checkout: SaleorCheckout = fetchResult.data.checkout;
+		let checkout: SaleorCheckout = owned.checkout;
 
 		if (body.email) {
 			const emailResult = await saleorQuery<CheckoutEmailUpdateData>(CHECKOUT_EMAIL_UPDATE_MUTATION, {

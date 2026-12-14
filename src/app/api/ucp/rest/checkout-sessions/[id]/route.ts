@@ -15,6 +15,7 @@
  */
 
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
 import {
 	CHECKOUT_ADD_PROMO_CODE_MUTATION,
@@ -100,22 +101,16 @@ export const PATCH = withUcpRoute<CheckoutParams>(
 			);
 		}
 
-		// Verify checkout exists first
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
+		// Verify the checkout exists, belongs to the caller, and isn't being completed.
+		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found", { forMutation: true });
+		if (!owned.ok) {
 			return signedJsonResponse(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: "Checkout session not found" } },
-				{ status: 404 },
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
 			);
 		}
 
-		let checkout: SaleorCheckout = fetchResult.data.checkout;
+		let checkout: SaleorCheckout = owned.checkout;
 
 		// Apply updates sequentially (each depends on previous state)
 		if (body.email) {

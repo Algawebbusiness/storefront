@@ -37,7 +37,16 @@ export interface UcpRouteAuth {
 	isLegacy: boolean;
 	profileUrl?: string;
 	userContext?: AgentAuthSuccess["userContext"];
+	/**
+	 * Report the amount this call moves, once the handler has verified it
+	 * (e.g. the checkout total read under the completion lock). It lands in
+	 * the activity log entry for the call.
+	 */
+	reportAmountCents?: (amountCents: number) => void;
 }
+
+/** Activity-log context the wrappers build; `amount_cents` may be filled in by the handler. */
+export type RouteLogContext = Parameters<typeof withAgentActivityLog>[0];
 
 /** Async params shape Next.js 15+ App Router passes to dynamic routes. */
 export interface UcpRouteContext<P> {
@@ -139,17 +148,19 @@ export function withUcpRoute<P = Record<string, never>>(
 
 		const resourceId = options.resourceId?.(params);
 
-		return withAgentActivityLog(
-			{
-				agent_id: verify.agent.id,
-				action: options.action,
-				scope: options.scope,
-				...(resourceId ? { resource_id: resourceId } : {}),
-				...(amountCents !== null ? { amount_cents: amountCents } : {}),
-				...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
-			},
-			() => handler(request, auth, params),
-		);
+		const logContext: RouteLogContext = {
+			agent_id: verify.agent.id,
+			action: options.action,
+			scope: options.scope,
+			...(resourceId ? { resource_id: resourceId } : {}),
+			...(amountCents !== null ? { amount_cents: amountCents } : {}),
+			...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
+		};
+		auth.reportAmountCents = (cents) => {
+			logContext.amount_cents = cents;
+		};
+
+		return withAgentActivityLog(logContext, () => handler(request, auth, params));
 	};
 }
 
