@@ -223,6 +223,44 @@ describe("verifyAgentRequest — signed request path", () => {
 		if (!result.ok) expect(result.reason).toMatch(/timestamp/);
 	});
 
+	it("SEC-12: a nonce stays burned for the whole time its timestamp is acceptable", async () => {
+		setRegistry([makeAgent({ id: "openai-prod", public_key: publicKeyBase64 })]);
+		const start = Date.now();
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(start);
+			// Clock 290 s ahead: the timestamp stays acceptable until start + 590 s.
+			const opts = {
+				body: "{}",
+				agent: "openai-prod",
+				nonce: "future-nonce-1",
+				timestamp: String(Math.floor(start / 1000) + 290),
+			};
+			expect((await verifyAgentRequest(await signedRequest(opts))).ok).toBe(true);
+			vi.setSystemTime(start + 400_000); // past the old 300 s nonce TTL
+			const replay = await verifyAgentRequest(await signedRequest(opts));
+			expect(replay.ok).toBe(false);
+			if (!replay.ok) expect(replay.reason).toMatch(/[Rr]eplay/);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("SEC-12: rejects oversized or malformed nonces and non-integer timestamps", async () => {
+		setRegistry([makeAgent({ id: "openai-prod", public_key: publicKeyBase64 })]);
+		const now = Math.floor(Date.now() / 1000);
+		for (const nonce of ["x".repeat(200), "has space", "comma,nonce", 'quo"te']) {
+			const r = await verifyAgentRequest(await signedRequest({ body: "{}", agent: "openai-prod", nonce }));
+			expect(r.ok, nonce).toBe(false);
+		}
+		for (const timestamp of [`${now}.5`, `${now}e0`, ` ${now}`, `0x${now.toString(16)}`]) {
+			const r = await verifyAgentRequest(
+				await signedRequest({ body: "{}", agent: "openai-prod", timestamp }),
+			);
+			expect(r.ok, timestamp).toBe(false);
+		}
+	});
+
 	it("rejects a signed request missing UCP-Timestamp/UCP-Nonce", async () => {
 		setRegistry([makeAgent({ id: "openai-prod", public_key: publicKeyBase64 })]);
 		const sig = await signPayload("anything");

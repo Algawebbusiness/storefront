@@ -26,6 +26,16 @@ import { matchesAnySecret, timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
 /** Max clock skew (seconds) for a signed request's UCP-Timestamp. */
 const MAX_SIGNATURE_SKEW_S = 300;
+/**
+ * How long a used nonce is remembered (SEC-12). A timestamp is accepted for
+ * `now ± skew`, so one signature stays valid for up to 2 × skew; the nonce
+ * must outlive that (plus margin), or it can be replayed once it expires.
+ */
+const NONCE_TTL_S = 2 * MAX_SIGNATURE_SKEW_S + 60;
+/** Nonce shape: token characters only, bounded length (SEC-12). */
+const NONCE_PATTERN = /^[A-Za-z0-9._~+/=:-]{1,128}$/;
+/** Unix seconds as plain digits — no exponents, signs, hex or whitespace. */
+const TIMESTAMP_PATTERN = /^\d{1,12}$/;
 
 /**
  * Synthetic agent record representing the deprecated AGENT_API_KEYS bearer
@@ -157,7 +167,10 @@ async function verifySignedRequest(
 	if (!timestamp || !nonce) {
 		return { ok: false, status: 401, reason: "Missing UCP-Timestamp or UCP-Nonce header" };
 	}
-	const tsNum = Number(timestamp);
+	if (!NONCE_PATTERN.test(nonce)) {
+		return { ok: false, status: 401, reason: "Malformed UCP-Nonce header" };
+	}
+	const tsNum = TIMESTAMP_PATTERN.test(timestamp) ? Number(timestamp) : Number.NaN;
 	const nowS = Math.floor(Date.now() / 1000);
 	if (!Number.isFinite(tsNum) || Math.abs(nowS - tsNum) > MAX_SIGNATURE_SKEW_S) {
 		return { ok: false, status: 401, reason: "Request timestamp outside allowed window" };
@@ -201,8 +214,9 @@ async function verifySignedRequest(
 		return { ok: false, status: 401, reason: "Invalid signature" };
 	}
 
-	// Reject a replayed nonce (atomic set-if-absent, scoped per agent, TTL = skew).
-	const fresh = await getStore().setnx(`ucp:nonce:${lookup.agent.id}:${nonce}`, "1", MAX_SIGNATURE_SKEW_S);
+	// Reject a replayed nonce (atomic set-if-absent, scoped per agent). The TTL
+	// covers the full validity of the timestamp, not just the skew (SEC-12).
+	const fresh = await getStore().setnx(`ucp:nonce:${lookup.agent.id}:${nonce}`, "1", NONCE_TTL_S);
 	if (!fresh) {
 		return { ok: false, status: 401, reason: "Replayed request nonce" };
 	}

@@ -13,12 +13,12 @@ signature cannot be replayed against another verb/path/resource or reused
 
 ## Required headers
 
-| Header          | Value                                                               |
-| --------------- | ------------------------------------------------------------------- |
-| `UCP-Agent`     | your agent id, or `id="<id>",profile="<url>"`                       |
-| `UCP-Timestamp` | Unix epoch **seconds**. Rejected if > 300 s from server time.       |
-| `UCP-Nonce`     | unique per request (e.g. random 128-bit hex). Replays are rejected. |
-| `UCP-Signature` | `keyid="<kid>",alg="ed25519",sig="<base64(signature)>"`             |
+| Header          | Value                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| `UCP-Agent`     | your agent id, or `id="<id>",profile="<url>"`                                                             |
+| `UCP-Timestamp` | Unix epoch **seconds**, digits only. Rejected if > 300 s from server time.                                |
+| `UCP-Nonce`     | unique per request (e.g. random 128-bit hex), ≤ 128 chars of `[A-Za-z0-9._~+/=:-]`. Replays are rejected. |
+| `UCP-Signature` | `keyid="<kid>",alg="ed25519",sig="<base64(signature)>"`                                                   |
 
 ## Canonical string (what you sign)
 

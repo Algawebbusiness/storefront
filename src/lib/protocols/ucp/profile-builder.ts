@@ -41,7 +41,8 @@ const REQUEST_SIGNING: UcpRequestSigning = {
 	],
 	signature_header_format: 'keyid="<kid>",alg="ed25519",sig="<base64(signature)>"',
 	timestamp: "Unix epoch seconds; rejected if more than max_clock_skew_seconds from server time",
-	nonce: "Unique per request (e.g. a random 128-bit hex). Replayed nonces are rejected.",
+	nonce:
+		"Unique per request (e.g. a random 128-bit hex), at most 128 characters from [A-Za-z0-9._~+/=:-]. Replayed nonces are rejected.",
 	body_hash: "SHA-256 of the raw request body, lowercase hex",
 	max_clock_skew_seconds: 300,
 };
