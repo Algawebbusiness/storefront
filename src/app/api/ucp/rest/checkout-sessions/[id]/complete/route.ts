@@ -121,6 +121,7 @@ export const POST = withUcpRoute<CheckoutParams>(
 		if (requiresApproval(totalCents)) {
 			const approval = await createPendingApproval({
 				agent_id: auth.agent.id,
+				...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
 				action: "checkout.complete",
 				resource_id: id,
 				amount_cents: totalCents,

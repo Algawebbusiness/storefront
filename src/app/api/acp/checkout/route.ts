@@ -19,7 +19,7 @@ import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
 import { saleorQuery, getDefaultChannel } from "@/mcp-server/saleor-client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { agentBindingMetadataItem } from "@/lib/protocols/shared/ownership";
+import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
 import {
 	CHECKOUT_BY_ID_QUERY,
 	CHECKOUT_CREATE_MUTATION,
@@ -96,7 +96,7 @@ export const POST = withAcpRoute(
 		// SECURITY (IDOR, CWE-639): bind the checkout to the creating agent.
 		await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
 			id: checkout.id,
-			input: [agentBindingMetadataItem(auth.agent.id)],
+			input: ownershipBindingMetadata(auth),
 		});
 
 		if (body.email) {

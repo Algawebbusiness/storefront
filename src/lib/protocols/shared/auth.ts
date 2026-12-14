@@ -108,7 +108,7 @@ export async function verifyAgentRequest(request: Request): Promise<AgentAuthOut
 		}
 
 		// ── 3. Legacy bearer fallback (B9 dual-mode) ──
-		return verifyLegacyBearer(token, request, bodyText);
+		return await verifyLegacyBearer(token, request, bodyText);
 	}
 
 	return { ok: false, status: 401, reason: "Missing UCP-Signature or Authorization header" };
@@ -274,7 +274,11 @@ async function verifyOAuthBearer(
 	};
 }
 
-function verifyLegacyBearer(token: string, request: Request, bodyText: string): AgentAuthOutcome {
+async function verifyLegacyBearer(
+	token: string,
+	request: Request,
+	bodyText: string,
+): Promise<AgentAuthOutcome> {
 	const validKeys = getValidApiKeys();
 	const acpKey = process.env.ACP_API_KEY;
 
@@ -298,11 +302,29 @@ function verifyLegacyBearer(token: string, request: Request, bodyText: string): 
 		return { ok: false, status: 401, reason: "Invalid bearer token" };
 	}
 
+	const fingerprint = await legacyKeyFingerprint(token);
 	console.warn(
 		"[auth] DEPRECATED: AGENT_API_KEYS bearer used. Migrate to signed requests (B9). " +
-			`Token suffix: ${token.slice(-4)}`,
+			`Key fingerprint: ${fingerprint}`,
 	);
-	return acceptLegacy(request, bodyText, token.slice(0, 8));
+	return acceptLegacy(request, bodyText, fingerprint);
+}
+
+/**
+ * Stable, non-reversible per-key identifier for a legacy API key (SEC-03).
+ *
+ * Was `token.slice(0, 8)`: two keys sharing a prefix (`sk_live_…`) collapsed
+ * into ONE agent identity — shared cart ownership, rate and spend counters —
+ * and the first 8 characters of the secret landed in Saleor metadata and logs.
+ * A truncated SHA-256 keeps keys apart without revealing any key material.
+ */
+export async function legacyKeyFingerprint(token: string): Promise<string> {
+	return (await sha256Hex(token)).slice(0, 16);
+}
+
+/** Agent id for a legacy API key — shared with the MCP tools' api_key path. */
+export async function legacyAgentIdForToken(token: string): Promise<string> {
+	return `legacy-bearer:${await legacyKeyFingerprint(token)}`;
 }
 
 function acceptLegacy(request: Request, bodyText: string, idSuffix: string): AgentAuthOutcome {

@@ -12,6 +12,7 @@
 import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
 import { signedJsonResponse, signedProtocolDisabled } from "@/lib/protocols/shared/response";
 import { getApprovalStatus } from "@/lib/protocols/shared/approvals";
+import { ownsAgentRecord } from "@/lib/protocols/shared/ownership";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,9 +30,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 	const { id } = await params;
 	const approval = await getApprovalStatus(id);
-	// SECURITY (IDOR, CWE-639): only the agent that created the approval may poll
-	// it. 404 (not 403) to a non-owner so the approval's existence isn't leaked.
-	if (!approval || approval.agent_id !== verify.agent.id) {
+	// SECURITY (IDOR, CWE-639): only the agent (and, for customer-scoped OAuth
+	// callers, the customer — SEC-03) that created the approval may poll it.
+	// 404 (not 403) to a non-owner so the approval's existence isn't leaked.
+	if (!approval || !ownsAgentRecord(approval, verify)) {
 		return signedJsonResponse(
 			{ error: { code: "not_found", message: `Approval ${id} not found` } },
 			{ status: 404 },

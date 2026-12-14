@@ -13,10 +13,12 @@
  *   - The polling endpoint does NOT require OAuth user context — once a
  *     return exists, the agent that created it should be able to read its
  *     status. We enforce ownership instead: the agent_id on the record
- *     must match the caller's `auth.agent.id`.
+ *     must match the caller's `auth.agent.id`, and a customer-scoped (OAuth)
+ *     caller must also match the record's `user_id` (SEC-03).
  */
 
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
+import { ownsAgentRecord } from "@/lib/protocols/shared/ownership";
 import { getReturnRecord } from "@/lib/protocols/shared/return-mapper";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
@@ -41,7 +43,9 @@ export const GET = withUcpRoute<ReturnParams>(
 			);
 		}
 
-		if (record.agent_id !== auth.agent.id) {
+		// SEC-03: same agent AND, for customer-scoped callers, the same customer —
+		// all customers of one OAuth client share `auth.agent.id`.
+		if (!ownsAgentRecord(record, auth)) {
 			return signedJsonResponse(
 				{ error: { code: "forbidden", message: "Return belongs to a different agent" } },
 				{ status: 403 },

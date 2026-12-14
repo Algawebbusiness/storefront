@@ -39,6 +39,8 @@ export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired";
 export interface PendingApproval {
 	id: string;
 	agent_id: string;
+	/** OAuth customer the approval was requested for (SEC-03); absent for agent-level callers. */
+	user_id?: string;
 	action: string;
 	resource_id: string;
 	amount_cents: number | null;
@@ -52,6 +54,7 @@ export interface PendingApproval {
 
 export interface CreateApprovalInput {
 	agent_id: string;
+	user_id?: string;
 	action: string;
 	resource_id: string;
 	amount_cents: number | null;
@@ -84,6 +87,7 @@ export async function createPendingApproval(input: CreateApprovalInput): Promise
 	const approval: PendingApproval = {
 		id,
 		agent_id: input.agent_id,
+		...(input.user_id ? { user_id: input.user_id } : {}),
 		action: input.action,
 		resource_id: input.resource_id,
 		amount_cents: input.amount_cents,

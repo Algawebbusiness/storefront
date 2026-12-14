@@ -42,28 +42,90 @@ export function ownsOrder(
  */
 export const AGENT_BINDING_METADATA_KEY = "ucp.agent_id";
 
-/** Metadata item to persist the binding at checkout/cart creation. */
+/**
+ * Saleor metadata key binding a checkout/cart to the OAuth customer it was
+ * created for (SEC-03). Every customer of one OAuth client shares the same
+ * `agent.id`, so the agent binding alone can't tell customer A's cart from
+ * customer B's: customer-scoped callers must match this binding too.
+ */
+export const USER_BINDING_METADATA_KEY = "ucp.user_id";
+
+/** Metadata item to persist the agent binding at checkout/cart creation. */
 export function agentBindingMetadataItem(agentId: string): { key: string; value: string } {
 	return { key: AGENT_BINDING_METADATA_KEY, value: agentId };
 }
 
 /**
- * True when `auth` owns the checkout/cart. Ownership holds when EITHER:
- *  - the checkout is bound to this agent (`ucp.agent_id` metadata === agent.id), OR
- *  - an OAuth customer's email matches the checkout email.
+ * All ownership-binding metadata items to write when `auth` creates a
+ * checkout/cart: the agent binding always, plus the customer binding when the
+ * caller is customer-scoped (OAuth).
+ */
+export function ownershipBindingMetadata(
+	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+): Array<{ key: string; value: string }> {
+	const items = [agentBindingMetadataItem(auth.agent.id)];
+	const userId = auth.userContext?.userId;
+	if (userId) items.push({ key: USER_BINDING_METADATA_KEY, value: userId });
+	return items;
+}
+
+/**
+ * True when `auth` owns the checkout/cart (SEC-01/SEC-03).
  *
- * Carts created before the binding existed (no metadata key) and no email
- * match → not owned → 404 (fail closed; carts are short-lived).
+ *  1. An agent binding, when present, must equal `auth.agent.id`.
+ *  2. Customer-scoped (OAuth) caller: the customer must match. With a user
+ *     binding that is decisive (`ucp.user_id === userContext.userId`); without
+ *     one (web checkouts, carts created before the user binding existed) the
+ *     verified OAuth email must equal the checkout email. A shared `agent.id`
+ *     alone NEVER grants a customer-scoped caller access.
+ *  3. Agent-level caller (signed request / API key, no customer context): owns
+ *     only checkouts it is bound to (the agent created them).
+ *
+ * Everything else → not owned → callers return 404 (fail closed; carts are
+ * short-lived, so pre-binding carts simply expire).
+ *
+ * Residual: the binding lives in the checkout's PUBLIC metadata, which Saleor
+ * lets anyone holding the checkout ID rewrite. Checkout-ID secrecy remains the
+ * primary control; see docs/CODE_REVIEW_2026-12-13.md (SEC-03 notes).
  */
 export function ownsCheckout(
 	checkout: { email: string | null; metadata: Array<{ key: string; value: string }> },
 	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
 ): boolean {
-	const bound = checkout.metadata.find((m) => m.key === AGENT_BINDING_METADATA_KEY)?.value;
-	if (bound && bound === auth.agent.id) return true;
+	const boundAgent = metadataValue(checkout.metadata, AGENT_BINDING_METADATA_KEY);
+	if (boundAgent && boundAgent !== auth.agent.id) return false;
 
-	const customerEmail = normEmail(auth.userContext?.email);
-	if (customerEmail && normEmail(checkout.email) === customerEmail) return true;
+	const customer = auth.userContext;
+	if (customer) {
+		const boundUser = metadataValue(checkout.metadata, USER_BINDING_METADATA_KEY);
+		if (boundUser) return boundUser === customer.userId;
+		const customerEmail = normEmail(customer.email);
+		return customerEmail !== null && normEmail(checkout.email) === customerEmail;
+	}
 
-	return false;
+	return Boolean(boundAgent);
+}
+
+/**
+ * Ownership of agent-created server-side records (pending approvals, returns)
+ * that carry the creating `agent_id` and, for customer-scoped callers, the
+ * creating `user_id` (SEC-03):
+ *  - the agent must match;
+ *  - a customer-scoped caller must also match the record's `user_id` (records
+ *    without one were not created for this customer → not owned);
+ *  - an agent-level caller (no customer context) reads its own records — the
+ *    documented polling contract for approvals/returns.
+ */
+export function ownsAgentRecord(
+	record: { agent_id: string; user_id?: string | null },
+	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+): boolean {
+	if (record.agent_id !== auth.agent.id) return false;
+	if (auth.userContext) return Boolean(record.user_id) && record.user_id === auth.userContext.userId;
+	return true;
+}
+
+function metadataValue(metadata: Array<{ key: string; value: string }>, key: string): string | undefined {
+	const value = metadata.find((m) => m.key === key)?.value;
+	return value && value.length > 0 ? value : undefined;
 }

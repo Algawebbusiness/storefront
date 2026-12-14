@@ -27,7 +27,7 @@ import {
 	type UpdateMetadataData,
 } from "@/lib/protocols/shared/checkout-queries";
 import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
-import { agentBindingMetadataItem } from "@/lib/protocols/shared/ownership";
+import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import type { UcpContext } from "@/lib/protocols/shared/types";
@@ -110,7 +110,7 @@ export const POST = withUcpRoute({ action: "cart.create", scope: "cart.create" }
 	// a different agent can't drive it by guessing its ID. Also persist agent
 	// context metadata when provided.
 	const contextMetadata = contextToMetadataInput(body.context, contextValidation.buyerPreferencesJson);
-	const metadataInput = [agentBindingMetadataItem(auth.agent.id), ...(contextMetadata ?? [])];
+	const metadataInput = [...ownershipBindingMetadata(auth), ...(contextMetadata ?? [])];
 	{
 		const metaResult = await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
 			id: checkout.id,
