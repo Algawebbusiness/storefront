@@ -311,11 +311,12 @@ Storefront má vestavěnou podporu pro Payload CMS. Stačí nastavit `PAYLOAD_AP
 - `queries.ts` — Query helpers: `getPublishedPosts()`, `getPostBySlug()`, `getPageBySlug()`, `getProductEnrichment()`, `getNavigation()`
 
 **Stránky:**
-| Route | Zdroj dat | Popis |
-|-------|-----------|-------|
-| `/[channel]/blog` | Payload `posts` | Blog listing s paginací |
-| `/[channel]/blog/[slug]` | Payload `posts` | Blog detail s RichText rendererem |
-| `/[channel]/pages/[slug]` | Payload `pages` → Saleor fallback | Statické stránky (Payload má přednost) |
+
+| Route                        | Zdroj dat                             | Popis                                   |
+| ---------------------------- | ------------------------------------- | --------------------------------------- |
+| `/[channel]/blog`            | Payload `posts`                       | Blog listing s paginací                 |
+| `/[channel]/blog/[slug]`     | Payload `posts`                       | Blog detail s RichText rendererem       |
+| `/[channel]/pages/[slug]`    | Payload `pages` → Saleor fallback     | Statické stránky (Payload má přednost)  |
 | `/[channel]/products/[slug]` | Saleor + Payload `product-enrichment` | PDP s obohaceným obsahem (tipy, návody) |
 
 **RichText renderer** (`src/ui/components/payload-rich-text.tsx`):
@@ -664,7 +665,7 @@ next.config.js              — createNextIntlPlugin wrapper
 src/i18n/config.ts          — Locale type ['cs', 'en'], default 'cs'
 src/i18n/request.ts         — getRequestConfig() s cookie-based detection
 src/app/layout.tsx           — async, getLocale() pro dynamický <html lang>
-src/middleware.ts            — Sets NEXT_LOCALE cookie (Accept-Language detection)
+src/i18n/detect.ts           — Accept-Language → locale (no middleware cookie since PERF-01, 2026-12)
 src/config/locale.ts        — Locale mapa cs/en s getLocaleConfig(), default cs-CZ
 src/messages/cs.json        — ~360 řádků českých překladů
 src/messages/en.json        — ~360 řádků anglických překladů
@@ -770,13 +771,14 @@ src/lib/seo/index.ts         — Re-exporty builderů
 ```
 
 **Dostupné buildery (5):**
-| Builder | Schema.org typ | Použito na |
-|---------|---------------|------------|
-| `buildProductJsonLd()` | Product (s Offer/AggregateOffer) | Produktová stránka |
-| `buildBreadcrumbListJsonLd()` | BreadcrumbList | Produkt, kategorie, kolekce |
-| `buildOrganizationJsonLd()` | Organization | Homepage |
-| `buildWebSiteJsonLd(channel)` | WebSite + SearchAction | Homepage |
-| `buildCollectionPageJsonLd()` | CollectionPage + ItemList | Připraveno pro kategorie, kolekce |
+
+| Builder                       | Schema.org typ                   | Použito na                        |
+| ----------------------------- | -------------------------------- | --------------------------------- |
+| `buildProductJsonLd()`        | Product (s Offer/AggregateOffer) | Produktová stránka                |
+| `buildBreadcrumbListJsonLd()` | BreadcrumbList                   | Produkt, kategorie, kolekce       |
+| `buildOrganizationJsonLd()`   | Organization                     | Homepage                          |
+| `buildWebSiteJsonLd(channel)` | WebSite + SearchAction           | Homepage                          |
+| `buildCollectionPageJsonLd()` | CollectionPage + ItemList        | Připraveno pro kategorie, kolekce |
 
 **Pattern pro použití:**
 
@@ -1027,13 +1029,14 @@ AI agenti (ChatGPT, Gemini) se autentizují zákazníkem přes OAuth2 Authorizat
 **Flow:** Agent → `/oauth/authorize` → zákazník se přihlásí → consent → redirect s auth code → `/oauth/token` → JWT access token
 
 **Endpointy:**
-| Endpoint | Metoda | Popis |
-|----------|--------|-------|
-| `/oauth/authorize` | GET (page) | Login + consent screen |
-| `/oauth/consent` | POST | Zpracování přihlášení, generování auth code |
-| `/oauth/token` | POST | Výměna code→token, refresh token rotation |
-| `/oauth/userinfo` | GET | OIDC UserInfo (profil zákazníka) |
-| `/oauth/revoke` | POST | Revokace refresh tokenu |
+
+| Endpoint           | Metoda     | Popis                                       |
+| ------------------ | ---------- | ------------------------------------------- |
+| `/oauth/authorize` | GET (page) | Login + consent screen                      |
+| `/oauth/consent`   | POST       | Zpracování přihlášení, generování auth code |
+| `/oauth/token`     | POST       | Výměna code→token, refresh token rotation   |
+| `/oauth/userinfo`  | GET        | OIDC UserInfo (profil zákazníka)            |
+| `/oauth/revoke`    | POST       | Revokace refresh tokenu                     |
 
 **Knihovna (`src/lib/oauth/`):**
 
@@ -1116,10 +1119,10 @@ OAUTH_REFRESH_TOKEN_TTL=2592000  # Refresh token lifetime (default 30d)
 V `src/config/brand.ts`:
 
 ```ts
-siteName, organizationName, defaultBrand; // Název obchodu
-tagline, description; // Popisky
-logoUrl, contactPhone, contactEmail; // Pro structured data
-social.twitter, social.instagram, social.facebook; // Sociální sítě
+(siteName, organizationName, defaultBrand); // Název obchodu
+(tagline, description); // Popisky
+(logoUrl, contactPhone, contactEmail); // Pro structured data
+(social.twitter, social.instagram, social.facebook); // Sociální sítě
 titleTemplate; // "%s | Název Obchodu"
 ```
 
@@ -1234,8 +1237,8 @@ pnpm run build            # Produkční build
 	"compatibility_flags": ["nodejs_compat"], // REQUIRED — app uses node:crypto
 	"vars": {
 		"SUPABASE_URL": "https://retagzzznvtejlztdqcz.supabase.co",
-		"STORE_TENANT_PREFIX": "<client>" // per-Worker tenant isolation
-	}
+		"STORE_TENANT_PREFIX": "<client>", // per-Worker tenant isolation
+	},
 }
 ```
 

@@ -4,6 +4,7 @@ import "./globals.css";
 import { Suspense, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { DraftModeNotification } from "@/ui/components/draft-mode-notification";
+import { HtmlLangSync } from "@/ui/components/html-lang-sync";
 import { defaultLocale } from "@/i18n/config";
 import { rootMetadata } from "@/lib/seo";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -31,6 +32,7 @@ export default function RootLayout(props: { children: ReactNode }) {
 			<body className="min-h-dvh font-sans" suppressHydrationWarning>
 				<Suspense>
 					<NextIntlClientProvider>
+						<HtmlLangSync />
 						{children}
 						<Suspense>
 							<DraftModeNotification />

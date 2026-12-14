@@ -1,6 +1,7 @@
 import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
-import { defaultLocale, locales, type Locale } from "./config";
+import { locales, type Locale } from "./config";
+import { detectLocale } from "./detect";
 
 export default getRequestConfig(async () => {
 	const cookieStore = await cookies();
@@ -15,10 +16,9 @@ export default getRequestConfig(async () => {
 		};
 	}
 
-	// 2. Check Accept-Language header
-	const acceptLanguage = headerStore.get("accept-language") || "";
-	const prefersCzech = acceptLanguage.toLowerCase().includes("cs");
-	const locale: Locale = prefersCzech ? "cs" : defaultLocale;
+	// 2. Detect from Accept-Language (PERF-01: no middleware cookie any more —
+	//    an explicit choice is stored only when the visitor uses LocaleSwitcher)
+	const locale = detectLocale(headerStore.get("accept-language"));
 
 	return {
 		locale,
