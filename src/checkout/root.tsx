@@ -35,7 +35,8 @@ export const Root = ({ saleorApiUrl }: { saleorApiUrl: string }) => {
 		});
 	};
 
-	const [urqlClient, setUrqlClient] = useState<Client>(makeUrqlClient());
+	// Lazy initialiser: build the client once, not on every render (PERF-04).
+	const [urqlClient, setUrqlClient] = useState<Client>(() => makeUrqlClient());
 	useAuthChange({
 		saleorApiUrl,
 		onSignedOut: () => setUrqlClient(makeUrqlClient()),

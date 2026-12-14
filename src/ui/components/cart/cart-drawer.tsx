@@ -217,6 +217,7 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 														src={line.variant.product.thumbnail.url}
 														alt={line.variant.product.thumbnail.alt ?? line.variant.product.name}
 														fill
+														sizes="80px"
 														className="object-cover transition-transform duration-300 group-hover:scale-105"
 													/>
 												)}

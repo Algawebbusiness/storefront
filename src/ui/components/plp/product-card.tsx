@@ -73,14 +73,16 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 						priority={priority}
 					/>
 
-					{/* Hover Image - desktop only to avoid double-tap on touch */}
+					{/* Hover Image - desktop only to avoid double-tap on touch. PERF-04:
+					    `hidden md:block` (display:none below md) so the lazy image is not
+					    downloaded at all on mobile, not just made transparent. */}
 					{product.hoverImage && (
 						<Image
 							src={product.hoverImage}
 							alt={`${product.name} - alternate view`}
 							fill
 							sizes="(max-width: 1024px) 50vw, 33vw"
-							className="object-cover opacity-0 transition-all duration-500 ease-out md:group-hover:scale-105 md:group-hover:opacity-100"
+							className="hidden object-cover opacity-0 transition-all duration-500 ease-out md:block md:group-hover:scale-105 md:group-hover:opacity-100"
 						/>
 					)}
 

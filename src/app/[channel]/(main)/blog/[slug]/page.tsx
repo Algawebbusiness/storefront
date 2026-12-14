@@ -71,6 +71,7 @@ export default async function BlogPostPage(props: { params: Promise<{ slug: stri
 						src={getPayloadMediaUrl(coverImage.url)}
 						alt={coverImage.alt ?? post.title}
 						fill
+						sizes="(max-width: 768px) 100vw, 768px"
 						className="object-cover"
 						priority
 					/>
