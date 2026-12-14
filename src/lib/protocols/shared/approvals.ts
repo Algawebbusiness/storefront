@@ -64,6 +64,8 @@ export interface CreateApprovalInput {
 	user_id?: string;
 	action: string;
 	resource_id: string;
+	/** See `ApprovalPrincipal.fingerprint`; only used for the lookup index. */
+	fingerprint?: string;
 	amount_cents: number | null;
 	reason: string;
 	ttl_ms?: number;
@@ -77,10 +79,16 @@ export interface ApprovalPrincipal {
 	resource_id: string;
 	agent_id: string;
 	user_id?: string;
+	/**
+	 * What exactly was approved (e.g. a hash of the cart lines). Part of the
+	 * lookup key only: an approval found for one fingerprint never covers
+	 * another, so swapping items for the same total needs a new approval.
+	 */
+	fingerprint?: string;
 }
 
 const resourceIndexKey = (p: ApprovalPrincipal) =>
-	`approval:resource:${p.action}:${p.resource_id}:${p.agent_id}:${p.user_id ?? "-"}`;
+	`approval:resource:${p.action}:${p.resource_id}:${p.agent_id}:${p.user_id ?? "-"}:${p.fingerprint ?? "-"}`;
 const usedKey = (id: string) => `approval:used:${id}`;
 /** An approval can be consumed long after it was granted; keep the marker well past any TTL. */
 const USED_MARKER_TTL_S = 30 * 24 * 60 * 60;

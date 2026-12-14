@@ -124,7 +124,7 @@ describe("POST /api/ucp/rest/checkout-sessions/[id]/complete (integration)", () 
 		// Cart total = 11000 USD ⇒ 11_000_00¢, must trip the cap before payment.
 		// Bound to the caller: the cap is checked after ownership (SEC-06), so an
 		// unbound checkout would now be a 404, not a 429.
-		mockSaleorQuery.mockResolvedValueOnce({
+		mockSaleorQuery.mockResolvedValue({
 			ok: true,
 			data: {
 				checkout: {
@@ -159,10 +159,12 @@ describe("POST /api/ucp/rest/checkout-sessions/[id]/complete (integration)", () 
 		};
 
 		// Order of saleorQuery calls inside the completion core (SEC-06):
-		//   1. ownership + total read under the lock → CHECKOUT_BY_ID_QUERY
-		//   2. CHECKOUT_COMPLETE_MUTATION
-		//   3. final fetch → CHECKOUT_BY_ID_QUERY
+		//   1. ownership read before the lock (canonical id) → CHECKOUT_BY_ID_QUERY
+		//   2. fresh total read under the lock → CHECKOUT_BY_ID_QUERY
+		//   3. CHECKOUT_COMPLETE_MUTATION
+		//   4. final fetch → CHECKOUT_BY_ID_QUERY
 		mockSaleorQuery
+			.mockResolvedValueOnce({ ok: true, data: { checkout: cheap } })
 			.mockResolvedValueOnce({ ok: true, data: { checkout: cheap } })
 			.mockResolvedValueOnce({
 				ok: true,

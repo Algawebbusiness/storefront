@@ -49,7 +49,9 @@ export async function loadOwnedCheckout(
 	if (!checkout || !ownsCheckout(checkout, auth)) {
 		return { ok: false, status: 404, code: "not_found", message: notFoundMessage };
 	}
-	if (options.forMutation && (await isLocked(checkoutCompletionLockKey(id)))) {
+	// Key on Saleor's canonical id: it decodes IDs leniently, so "<id>=" or
+	// ".<id>" load the same checkout as "<id>" (adversarial review H1).
+	if (options.forMutation && (await isLocked(checkoutCompletionLockKey(checkout.id)))) {
 		return {
 			ok: false,
 			status: 409,

@@ -30,6 +30,8 @@ const { POST: completeCheckout } = await import("@/app/api/ucp/rest/checkout-ses
 const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
 const approvals = await import("@/lib/protocols/shared/approvals");
 const { _resetStore } = await import("@/lib/store");
+const { loadOwnedCheckout } = await import("@/lib/protocols/shared/checkout-access");
+const { acquireLock, checkoutCompletionLockKey } = await import("@/lib/protocols/shared/idempotency");
 
 const AGENT: AgentIdentity = {
 	id: "approval-agent",
@@ -45,12 +47,37 @@ const AGENT: AgentIdentity = {
 };
 
 let total = 200;
-function checkout(id: string) {
+type Line = ReturnType<typeof line>;
+let lines: Line[] = [];
+function line(id: string, variantId: string, amount = total) {
 	return {
 		id,
+		quantity: 1,
+		totalPrice: { gross: { amount, currency: "USD" } },
+		unitPrice: { gross: { amount, currency: "USD" } },
+		variant: {
+			id: variantId,
+			name: "Default",
+			sku: null,
+			product: {
+				id: `p-${variantId}`,
+				name: "Thing",
+				slug: "thing",
+				thumbnail: null,
+				media: [],
+				attributes: [],
+			},
+		},
+	};
+}
+/** Saleor decodes global IDs leniently; whatever spelling was asked for, it answers with the canonical id. */
+const canonical = (id: string) => id.replace(/^\.+|=+$/g, "");
+function checkout(id: string) {
+	return {
+		id: canonical(id),
 		email: null,
 		channel: { id: "ch", slug: "default-channel" },
-		lines: [],
+		lines,
 		totalPrice: { gross: { amount: total, currency: "USD" }, tax: { amount: 0, currency: "USD" } },
 		subtotalPrice: { gross: { amount: total, currency: "USD" } },
 		shippingPrice: { gross: { amount: 0, currency: "USD" } },
@@ -66,10 +93,10 @@ function checkout(id: string) {
 	};
 }
 
-function completeReq(id = "co_big") {
+function completeReq(id = "co_big", agent: AgentIdentity = AGENT) {
 	mockVerifyAgentRequest.mockResolvedValueOnce({
 		ok: true,
-		agent: AGENT,
+		agent,
 		bodyText: JSON.stringify({ payment: { type: "com.stripe.shared_payment_token", token: "tok_1" } }),
 		isLegacy: false,
 	});
@@ -87,6 +114,7 @@ async function approvalIdOf(res: Response): Promise<string> {
 describe("QUAL-03: high-value approval gate completes once approved", () => {
 	beforeEach(() => {
 		total = 200; // $200 = 20000¢ > threshold
+		lines = [line("l1", "v1")];
 		mockSaleorQuery.mockReset();
 		mockVerifyAgentRequest.mockReset();
 		mockProcessStripePayment.mockReset();
@@ -152,5 +180,80 @@ describe("QUAL-03: high-value approval gate completes once approved", () => {
 		// Definite decline: the approval was not used up, the retry pays.
 		expect((await completeReq()).status).toBe(200);
 		expect(mockProcessStripePayment).toHaveBeenCalledTimes(2);
+	});
+
+	it("swapping the cart contents for the same total needs a fresh approval", async () => {
+		const id = await approvalIdOf(await completeReq());
+		approvals._setApprovalStatusForTest(id, "approved");
+		lines = [line("l2", "v-expensive-other")];
+
+		const fresh = await approvalIdOf(await completeReq());
+		expect(fresh).not.toBe(id);
+		expect(mockProcessStripePayment).not.toHaveBeenCalled();
+	});
+
+	it("a cart over the per-session cap is refused without asking the merchant first", async () => {
+		const capped: AgentIdentity = {
+			...AGENT,
+			spending_limit: { ...AGENT.spending_limit, per_session_cents: 15_000 },
+		};
+		const res = await completeReq("co_big", capped);
+		expect(res.status).toBe(429);
+		expect(vi.mocked(console.log).mock.calls.some((c) => String(c[0]).includes("[approval] pending"))).toBe(
+			false,
+		);
+	});
+});
+
+describe("H1: checkout ID aliases share one completion", () => {
+	beforeEach(() => {
+		total = 50; // below the approval threshold
+		lines = [];
+		mockSaleorQuery.mockReset();
+		mockVerifyAgentRequest.mockReset();
+		mockProcessStripePayment.mockReset();
+		mockSaleorQuery.mockImplementation(async (query: string, vars: Record<string, unknown>) => {
+			if (query.includes("query ProtocolCheckoutById"))
+				return { ok: true, data: { checkout: checkout(String(vars.id)) } };
+			if (query.includes("checkoutComplete(")) {
+				return { ok: true, data: { checkoutComplete: { order: { id: "ord_x", number: "8" }, errors: [] } } };
+			}
+			throw new Error(`unexpected Saleor call ${query.slice(0, 60)}`);
+		});
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		_resetStore();
+		_resetLimitBuckets();
+		vi.stubEnv("UCP_ENABLED", "true");
+		vi.stubEnv("PAYLOAD_API_URL", "");
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+	});
+
+	it("two spellings of the same checkout cannot be paid concurrently", async () => {
+		let release!: () => void;
+		const gate = new Promise<void>((r) => (release = r));
+		mockProcessStripePayment.mockImplementation(async () => {
+			await gate;
+			return { ok: true, transactionId: "tr", status: "CHARGED" };
+		});
+
+		const a = completeReq("co_x");
+		const b = completeReq("co_x=");
+		await new Promise((r) => setTimeout(r, 20));
+		release();
+		const statuses = (await Promise.all([a, b])).map((r) => r.status).sort();
+		expect(statuses).toEqual([200, 409]);
+		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
+		expect(mockProcessStripePayment.mock.calls[0]![0]).toBe("co_x");
+	});
+
+	it("a cart mutation under an alias is refused while the checkout is being completed", async () => {
+		expect(await acquireLock(checkoutCompletionLockKey("co_x"))).toBe(true);
+		const res = await loadOwnedCheckout(".co_x", { agent: AGENT }, "not found", { forMutation: true });
+		expect(res.ok).toBe(false);
+		expect(res.ok ? 0 : res.status).toBe(409);
 	});
 });

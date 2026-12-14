@@ -2,16 +2,24 @@
  * One completion path for every agent surface that pays for a checkout
  * (UCP REST, ACP REST, MCP `complete_checkout`) — code review SEC-06.
  *
- * Order of operations, all under the per-checkout completion lock:
+ * Order of operations:
  *
- *   1. lock      — `acquireLock(checkout-complete:<id>)`. Cart-mutating routes
- *                  refuse (409) while it is held, so the total checked below
- *                  is the total that gets charged.
- *   2. load      — one ownership-checked read of the checkout (404 to others).
+ *   0. owner?    — ownership-checked read (404 to others, before any lock, so
+ *                  a stranger can't make the owner's checkout look busy). Its
+ *                  `id` is Saleor's canonical id: Saleor decodes global IDs
+ *                  leniently ("<id>=", ".<id>" load the same checkout), so every
+ *                  lock, marker and approval below is keyed on that id.
+ *   1. lock      — `acquireLock(checkout-complete:<canonical id>)`. Cart-mutating
+ *                  routes refuse (409) while it is held, so the total checked
+ *                  below is the total that gets charged.
+ *   2. load      — re-read the checkout under the lock (fresh total).
  *   3. paid?     — if this checkout was already charged (our durable marker or
  *                  Saleor's charge/authorize status), skip straight to step 7:
  *                  a retry after "charged, completion failed" never pays twice.
- *   4. approval  — over the threshold → pending approval (202), no charge.
+ *   4. approval  — over the threshold → pending approval (202), no charge; the
+ *                  per-session cap is checked first (a cart that can never be
+ *                  paid isn't sent to the merchant), and an approval covers
+ *                  exactly the amount + cart lines it was granted for.
  *   5. reserve   — `reserveSpend` atomically counts the amount against the
  *                  day/month caps BEFORE the charge (429 when it doesn't fit).
  *   6. charge    — `processStripePayment` pinned to the checked amount. A
@@ -46,11 +54,12 @@ import {
 	type SaleorCheckout,
 } from "./checkout-queries";
 import { acquireLock, checkoutCompletionLockKey, releaseLock } from "./idempotency";
-import { releaseSpend, reserveSpend, type SpendReservation } from "./limits";
+import { exceedsSessionCap, releaseSpend, reserveSpend, type SpendReservation } from "./limits";
 import { toMinorUnits } from "./money";
 import { recordOrderOwner } from "./order-binding";
 import { processStripePayment, type StripePaymentMethod } from "./payment";
 import type { UcpRouteAuth } from "./route-handler";
+import { sha256Hex } from "./signing";
 import { getStore } from "@/lib/store";
 import { saleorQuery } from "@/mcp-server/saleor-client";
 
@@ -87,6 +96,12 @@ function paidMarkerKey(checkoutId: string): string {
 	return `checkout-paid:${checkoutId}`;
 }
 
+/** Stable digest of what is being bought: variant × quantity, order-independent. */
+async function cartFingerprint(checkout: SaleorCheckout): Promise<string> {
+	const items = checkout.lines.map((l) => `${l.variant.id}*${l.quantity}`).sort();
+	return (await sha256Hex(items.join("|"))).slice(0, 32);
+}
+
 /** Saleor already holds the full amount (charged, or authorized for capture). */
 function saleorReportsPaid(checkout: SaleorCheckout): boolean {
 	return (
@@ -99,13 +114,15 @@ function saleorReportsPaid(checkout: SaleorCheckout): boolean {
 export async function completeCheckoutForAgent(
 	input: CompleteCheckoutInput,
 ): Promise<CompleteCheckoutOutcome> {
-	const { checkoutId: id, auth } = input;
+	const { auth } = input;
+
+	// Ownership first (no lock for strangers), and learn the canonical id.
+	const pre = await loadOwnedCheckout(input.checkoutId, auth, "Checkout session not found");
+	if (!pre.ok) return { kind: "error", status: pre.status, code: pre.code, message: pre.message };
+	const id = pre.checkout.id;
 	const lockKey = checkoutCompletionLockKey(id);
 
 	if (!(await acquireLock(lockKey))) {
-		// Don't tell a non-owner that someone else is paying for this ID.
-		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found");
-		if (!owned.ok) return { kind: "error", status: owned.status, code: owned.code, message: owned.message };
 		return {
 			kind: "error",
 			status: 409,
@@ -143,6 +160,8 @@ export async function completeCheckoutForAgent(
 		if (!alreadyPaid) {
 			let usedApprovalId: string | null = null;
 			if (requiresApproval(totalCents)) {
+				const overSession = exceedsSessionCap(auth.agent, totalCents);
+				if (overSession) return { kind: "error", status: 429, code: "rate_limited", message: overSession };
 				// QUAL-03: re-use the approval already requested for this
 				// agent/customer/checkout instead of opening a new one per retry; an
 				// approval only covers the amount the merchant actually approved.
@@ -151,6 +170,7 @@ export async function completeCheckoutForAgent(
 					resource_id: id,
 					agent_id: auth.agent.id,
 					...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
+					fingerprint: await cartFingerprint(checkout),
 				};
 				const existing = await findApprovalForResource(principal);
 				const sameAmount = existing !== null && existing.amount_cents === totalCents;

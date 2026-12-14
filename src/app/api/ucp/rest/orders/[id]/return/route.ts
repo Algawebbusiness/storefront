@@ -184,7 +184,12 @@ export const POST = withUcpRoute<OrderParams>(
 			);
 		}
 
-		if (!(await acquireLock(`order-return:${id}`))) {
+		// Saleor decodes global IDs leniently ("<id>", "<id>=", ".<id>" all load
+		// the same order), so every lock, marker and index below is keyed on the
+		// canonical id Saleor returned — never on the caller's spelling.
+		const orderId = order.id;
+
+		if (!(await acquireLock(`order-return:${orderId}`))) {
 			return signedJsonResponse(
 				{ error: { code: "conflict", message: "A return for this order is already being processed" } },
 				{ status: 409 },
@@ -194,7 +199,7 @@ export const POST = withUcpRoute<OrderParams>(
 		// SECURITY (CWE-367): hold a per-order lock across eligibility + refund so
 		// concurrent requests can't double-refund the same order.
 		try {
-			const eligibility = checkReturnEligibility(order, lines, await listReturnsForOrder(id));
+			const eligibility = checkReturnEligibility(order, lines, await listReturnsForOrder(orderId));
 			if (!eligibility.ok) {
 				const status =
 					eligibility.code === "unknown_line" || eligibility.code === "invalid_quantity" ? 400 : 409;
@@ -205,7 +210,7 @@ export const POST = withUcpRoute<OrderParams>(
 			}
 
 			const store = getStore();
-			if ((await store.get(refundMarkerKey(id))) !== null) {
+			if ((await store.get(refundMarkerKey(orderId))) !== null) {
 				return signedJsonResponse(
 					{ error: { code: "already_returned", message: "A refund for this order was already initiated" } },
 					{ status: 409 },
@@ -216,7 +221,7 @@ export const POST = withUcpRoute<OrderParams>(
 			if (isFullOrderRefund) {
 				// Atomic claim: only one request (on any instance) may refund this order.
 				const claimed = await store.setnx(
-					refundMarkerKey(id),
+					refundMarkerKey(orderId),
 					JSON.stringify({ agent_id: auth.agent.id, at: new Date().toISOString() }),
 					REFUND_MARKER_TTL_S,
 				);
@@ -228,7 +233,21 @@ export const POST = withUcpRoute<OrderParams>(
 				}
 				// Saleor is the source of truth for refunds made elsewhere (admin,
 				// an expired marker). Keep the marker: the order IS refunded.
-				const state = await fetchSaleorRefundState(order.id);
+				const state = await fetchSaleorRefundState(orderId);
+				if (!state.ok && state.reason !== "unconfigured") {
+					// Can't tell whether Saleor already refunded it: fail closed, and
+					// give the claim back since nothing was refunded here.
+					await store.del(refundMarkerKey(orderId));
+					return signedJsonResponse(
+						{
+							error: {
+								code: "refund_failed",
+								message: "Could not verify the order's refund state; try again later",
+							},
+						},
+						{ status: 502 },
+					);
+				}
 				if (state.ok && state.refundedOrPendingMajorUnits > 0) {
 					return signedJsonResponse(
 						{ error: { code: "already_returned", message: "Order has already been refunded" } },
@@ -238,7 +257,7 @@ export const POST = withUcpRoute<OrderParams>(
 			}
 
 			const input: CreateReturnInput = {
-				order_id: id,
+				order_id: orderId,
 				agent_id: auth.agent.id,
 				user_id: auth.userContext.userId,
 				reason,
@@ -266,12 +285,12 @@ export const POST = withUcpRoute<OrderParams>(
 				} else if (refundResult.reason === "unconfigured") {
 					// No refund happened; keep `pending` and let the merchant finish it
 					// in Saleor admin. Release the claim — nothing was refunded.
-					await store.del(refundMarkerKey(id));
+					await store.del(refundMarkerKey(orderId));
 				} else {
 					console.warn(`[returns] Saleor refund failed for ${record.id}: ${refundResult.reason}`);
 					// A definite refusal can be retried; an uncertain outcome keeps the
 					// claim so nothing refunds twice — the merchant reconciles it.
-					if (!refundResult.uncertain) await store.del(refundMarkerKey(id));
+					if (!refundResult.uncertain) await store.del(refundMarkerKey(orderId));
 					return signedJsonResponse(
 						{
 							error: {

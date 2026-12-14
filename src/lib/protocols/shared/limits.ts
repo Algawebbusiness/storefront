@@ -123,12 +123,13 @@ export async function reserveSpend(
 	agent: AgentIdentity,
 	amountCents: number,
 ): Promise<SpendReservationResult> {
-	if (!(amountCents > 0)) return { allowed: true, reservation: null };
-
-	const sessionCap = agent.spending_limit.per_session_cents;
-	if (sessionCap !== null && amountCents > sessionCap) {
-		return { allowed: false, reason: `Cart total ${amountCents}¢ exceeds per-session cap ${sessionCap}¢` };
+	if (!Number.isFinite(amountCents) || amountCents < 0) {
+		return { allowed: false, reason: "Invalid amount" };
 	}
+	if (amountCents === 0) return { allowed: true, reservation: null };
+
+	const overSession = exceedsSessionCap(agent, amountCents);
+	if (overSession) return { allowed: false, reason: overSession };
 
 	const store = getStore();
 	const reservation: SpendReservation = {
@@ -155,6 +156,19 @@ export async function reserveSpend(
 		return { allowed: false, reason };
 	}
 	return { allowed: true, reservation };
+}
+
+/**
+ * The fixed per-completion cap, checked on its own so a cart that can never be
+ * paid is refused before anything else happens (e.g. before the merchant is
+ * asked to approve it). Returns the refusal reason, or null when it fits.
+ */
+export function exceedsSessionCap(agent: AgentIdentity, amountCents: number): string | null {
+	const sessionCap = agent.spending_limit.per_session_cents;
+	if (sessionCap !== null && amountCents > sessionCap) {
+		return `Cart total ${amountCents}¢ exceeds per-session cap ${sessionCap}¢`;
+	}
+	return null;
 }
 
 /** Undo a reservation whose charge did not happen. */

@@ -68,13 +68,14 @@ const ORDER = {
 let refundCalls = 0;
 let refundBehaviour: "ok" | "decline" | "network" = "ok";
 let saleorAlreadyRefunded = 0;
+let refundStateFails = false;
 
 function op(init: RequestInit | undefined): string {
 	const body = JSON.parse(String(init?.body ?? "{}")) as { query?: string };
 	return /(?:query|mutation)\s+(\w+)/.exec(body.query ?? "")?.[1] ?? "?";
 }
 
-function req(body: unknown) {
+function req(body: unknown, id = "ord_1") {
 	mockVerifyAgentRequest.mockResolvedValueOnce({
 		ok: true,
 		agent: AGENT,
@@ -83,8 +84,10 @@ function req(body: unknown) {
 		userContext: { userId: "u_buyer", email: "buyer@example.com", scope: "orders", saleorToken: "" },
 	});
 	return createReturn(
-		new Request("https://store.example/api/ucp/rest/orders/ord_1/return", { method: "POST" }),
-		{ params: Promise.resolve({ id: "ord_1" }) },
+		new Request(`https://store.example/api/ucp/rest/orders/${encodeURIComponent(id)}/return`, {
+			method: "POST",
+		}),
+		{ params: Promise.resolve({ id }) },
 	);
 }
 
@@ -95,6 +98,7 @@ describe("SEC-07: refunds cannot be doubled", () => {
 		refundCalls = 0;
 		refundBehaviour = "ok";
 		saleorAlreadyRefunded = 0;
+		refundStateFails = false;
 		mockSaleorQuery.mockReset();
 		mockSaleorQuery.mockResolvedValue({ ok: true, data: { order: ORDER } });
 		mockVerifyAgentRequest.mockReset();
@@ -119,6 +123,7 @@ describe("SEC-07: refunds cannot be doubled", () => {
 				});
 			}
 			if (name === "ProtocolOrderRefundState") {
+				if (refundStateFails) return new Response("upstream down", { status: 503 });
 				return Response.json({
 					data: {
 						order: {
@@ -172,6 +177,24 @@ describe("SEC-07: refunds cannot be doubled", () => {
 		refundBehaviour = "ok";
 		expect((await req(FULL)).status).toBe(200);
 		expect(refundCalls).toBe(2);
+	});
+
+	it("an alias of the order ID (Saleor decodes IDs leniently) shares the refund claim", async () => {
+		// Saleor resolves "ord_1", "ord_1=" and ".ord_1" to the same order and
+		// returns its canonical id; every lock/marker must key on that id.
+		expect((await req(FULL, "ord_1")).status).toBe(200);
+		expect((await req(FULL, "ord_1=")).status).toBe(409);
+		expect((await req(FULL, ".ord_1")).status).toBe(409);
+		expect(refundCalls).toBe(1);
+	});
+
+	it("fails closed when Saleor's refund state cannot be read, and the claim is released", async () => {
+		refundStateFails = true;
+		expect((await req(FULL)).status).toBe(502);
+		expect(refundCalls).toBe(0);
+		refundStateFails = false;
+		expect((await req(FULL)).status).toBe(200);
+		expect(refundCalls).toBe(1);
 	});
 
 	it("a partial return cannot ask for more units than were ordered", async () => {
