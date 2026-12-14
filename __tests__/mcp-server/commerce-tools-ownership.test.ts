@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readJsonRpc } from "./jsonrpc-helpers";
 
 const mockSaleorQuery = vi.fn();
 vi.mock("@/mcp-server/saleor-client", () => ({
@@ -120,10 +121,8 @@ async function callTool(name: string, args: Record<string, unknown>, headers: Re
 			}),
 		}),
 	);
-	const body = (await res.json()) as {
-		result?: { content?: Array<{ text: string }>; isError?: boolean };
-		error?: { message: string };
-	};
+	// The legacy-era answer is SSE framed since the createMcpHandler switch.
+	const body = await readJsonRpc(res);
 	return { status: res.status, body, text: body.result?.content?.map((c) => c.text).join("\n") ?? "" };
 }
 

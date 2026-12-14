@@ -17,25 +17,25 @@ připomínka, nic se samo neaktualizuje.
 2. Ověření: `pnpm generate:all && pnpm build:mcp-apps && pnpm exec tsc --noEmit && pnpm lint && pnpm test:run && pnpm build`.
    Lokální `next build` potřebuje dočasné UCP podpisové klíče: `node scripts/generate-signing-keys.mjs`.
 3. U vizuálních knihoven (Tailwind, Radix) porovnat screenshoty před/po.
-4. Smoke test MCP serveru: `initialize`, `tools/list`, `tools/call get_store_info` na `/mcp`.
+4. Smoke test MCP serveru na `next start`, pro **obě** revize: `server/discover` (2026-07-28) a `initialize` (2025-11-25), pak `tools/list` a `tools/call get_store_info` na `/mcp`. Odpověď revize 2025-11-25 chodí jako SSE (`event: message` / `data: …`), revize 2026-07-28 jako JSON. Hotové požadavky jsou v `docs/mcp-apps-readme.md` (sekce Smoke test).
 
 ## Vědomě odložené (stav 2026-12-14)
 
-Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/specs/README.md`](specs/README.md). 
+Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/specs/README.md`](specs/README.md).
 
-| Co | Máme | Nejnovější | Proč čekáme | Kdy znovu zkusit |
-|---|---|---|---|---|
-| TypeScript | 6.0.3 | 7.x | `typescript-eslint` a `eslint-config-next` podporují jen `<6.1` | až typescript-eslint vydá podporu TS 7 |
-| Specifikace MCP | 2025-11-25 | 2026-07-28 (bezstavová) | SDK 2.5 ji umí, ale jen po zapnutí přes `createMcpHandler`; je to změna kódu | viz `docs/specs/mcp-2026-07-28.md` |
-| UCP | vlastní API inspirované 2026-04-08 | 2026-08-25 | nutný přepis na skutečnou shodu se specifikací | viz plán v `docs/specs/` |
-| ACP | vlastní API inspirované 2026-01-30 | 2026-04-17 | protokol vypadá zastavený, doporučeno pozastavit | viz plán v `docs/specs/` |
-| WebMCP | — | návrh W3C | nová funkce, ne aktualizace | viz plán v `docs/specs/` |
+| Co                                   | Máme                                                              | Nejnovější | Proč čekáme                                                                     | Kdy znovu zkusit                                                                                                                            |
+| ------------------------------------ | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript                           | 6.0.3                                                             | 7.x        | `typescript-eslint` a `eslint-config-next` podporují jen `<6.1`                 | až typescript-eslint vydá podporu TS 7                                                                                                      |
+| Specifikace MCP — vypnutí 2025-11-25 | `/mcp` obsluhuje 2026-07-28 **i** 2025-11-25 (`createMcpHandler`) | 2026-07-28 | Starou revizi stále používá většina klientů; souběh nic nestojí (rozhodnutí R6) | Až bude stará revize pod 1 % provozu 90 dní po sobě (řádky `[mcp-telemetry]` v logu, pole `era`) a SDK oznámí konec; pak `legacy: "reject"` |
+| UCP                                  | vlastní API inspirované 2026-04-08                                | 2026-08-25 | nutný přepis na skutečnou shodu se specifikací                                  | viz plán v `docs/specs/`                                                                                                                    |
+| ACP                                  | vlastní API inspirované 2026-01-30                                | 2026-04-17 | protokol vypadá zastavený, doporučeno pozastavit                                | viz plán v `docs/specs/`                                                                                                                    |
+| WebMCP                               | —                                                                 | návrh W3C  | nová funkce, ne aktualizace                                                     | viz plán v `docs/specs/`                                                                                                                    |
 
 Kde se verze protokolů v kódu nastavují:
 
 - UCP: `src/lib/protocols/ucp/capabilities.ts` (`UCP_VERSION`)
 - ACP: `src/lib/protocols/acp/types.ts` (hlavička „Spec version“)
-- MCP: `LATEST_PROTOCOL_VERSION` z `@modelcontextprotocol/server`
+- MCP: obsluhované revize určuje vstupní bod routy (`createMcpHandler` v `src/app/mcp/route.ts`), dokumentuje je `MCP_SERVED_REVISIONS` v `src/mcp-server/index.ts`. Konstanta `LATEST_PROTOCOL_VERSION` ze SDK označuje jen nejnovější revizi starého handshaku (`initialize`), ne nejnovější obsluhovanou revizi.
 
 ## Zdroje pro sledování protokolů
 

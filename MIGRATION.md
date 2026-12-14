@@ -155,3 +155,16 @@ The `fix/security-review-2026-12` branch (see [`docs/CODE_REVIEW_2026-12-13.md`]
 - **Checkout completion** is once-only per checkout. If the payment outcome is unknown, retries return 409 for up to 30 minutes unless Saleor reports the checkout as paid. A high-value approval is single-use and tied to the amount and cart contents.
 - **Full-order refunds** (`original_payment`) are once-only per order. If Saleor's refund state cannot be read, the endpoint returns 502 instead of refunding blind.
 - `/api/auth/set-password` no longer sets cookies or returns the Saleor token in its JSON body; the UI already redirects to sign-in.
+
+---
+
+## Note: MCP dual-era + shared commerce core (branch `feat/mcp-dual-era-channel-core-impl`, 2026-12)
+
+Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators and operators can see:
+
+**MCP protocol revisions (`/mcp`)**
+
+- `/mcp` now serves MCP **2026-07-28** (stateless: `server/discover`, per-request `_meta` envelope, `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers) **and 2025-11-25** (`initialize`) from the same URL. Existing 2025-era clients need no change.
+- 2025-era responses are now framed as a single-event SSE stream (`content-type: text/event-stream`, `event: message` / `data: {…}`) instead of a bare JSON body. Both framings are valid Streamable HTTP; MCP SDK clients accept either. Hand-written `curl`/scripted clients that did `JSON.parse(body)` must read the `data:` line (see `docs/mcp-apps-readme.md` §5.1). 2026-07-28 responses are plain JSON.
+- `GET` and `DELETE` on `/mcp` (2025 session operations) answer `405` in stateless mode.
+- Each MCP request logs one `[mcp-telemetry]` line (era, method, tool, HTTP status; no client identifiers). `MCP_TELEMETRY=off` disables it.
