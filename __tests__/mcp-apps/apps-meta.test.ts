@@ -321,8 +321,8 @@ describe("F6 cart-preview mapper — model vs full payload split (threat-model �
 		const entry = calls.find((c) => c.name === "update_cart_line")!;
 		const schema = entry.config.inputSchema as Record<string, unknown>;
 		const keys = Object.keys(schema);
-		// IDs + quantity + optional api_key only — no email/phone/address fields
-		expect(new Set(keys)).toEqual(new Set(["checkout_id", "line_id", "quantity", "api_key"]));
+		// IDs + quantity only — no credentials, no email/phone/address fields
+		expect(new Set(keys)).toEqual(new Set(["checkout_id", "line_id", "quantity"]));
 		expect(keys).not.toContain("email");
 		expect(keys).not.toContain("shipping_address");
 		expect(keys).not.toContain("billing_address");

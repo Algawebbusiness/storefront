@@ -35,6 +35,7 @@ const config = {
 	// to plain text responses on production.
 	outputFileTracingIncludes: {
 		"/mcp": ["./src/mcp-apps/dist/**/*"],
+		"/mcp/shop": ["./src/mcp-apps/dist/**/*"],
 		"/api/mcp/**": ["./src/mcp-apps/dist/**/*"],
 	},
 

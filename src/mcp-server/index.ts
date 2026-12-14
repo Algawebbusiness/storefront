@@ -11,33 +11,26 @@ import { registerCheckoutTools } from "./tools/checkout";
 import { registerCartPreviewTools } from "./tools/cart-preview";
 import { registerCheckoutSummaryTools } from "./tools/checkout-summary";
 import { registerOrderReceiptTools } from "./tools/order-receipt";
-import type { McpRequestContext } from "./caller";
+import type { McpShopContext } from "./caller";
 
 /**
- * MCP server for the Saleor storefront.
+ * MCP servers for the Saleor storefront. Two endpoints, split by trust level
+ * (code review SEC-04, `docs/specs/mcp-2026-07-28.md` §4.3):
  *
- * Exposes 12 tools for AI agents: 7 public read-only tools for
- * browsing/searching, and 5 authenticated checkout tools for purchasing.
+ * `/mcp` — public, no credentials read. Catalog tools only:
+ * - search_products, list_categories, get_category_products
+ * - get_product_detail, compare_products, get_collections, get_store_info
+ * plus the product MCP Apps views.
  *
- * Read-only tools (no auth):
- * - search_products — text search across products
- * - list_categories — category tree with product counts
- * - get_category_products — products in a specific category
- * - get_product_detail — full product details with variants
- * - compare_products — side-by-side product comparison
- * - get_collections — list all collections
- * - get_store_info — store name, contact, policies
- *
- * Commerce tools (cart/checkout/order) resolve the calling agent from the
- * `/mcp` transport credentials or the `api_key` argument (see `caller.ts`)
- * and enforce ownership, scope, limits and the shared completion core.
- *
- * Checkout tools:
- * - create_checkout — create checkout with line items
- * - get_checkout — get checkout state
- * - update_checkout — update email, addresses, shipping, promo
- * - complete_checkout — process payment and finalize order
- * - cancel_checkout — cancel a checkout session
+ * `/mcp/shop` — authenticated at the HTTP layer (OAuth bearer, signed request
+ * or registry/legacy API key as bearer). Everything on `/mcp` plus:
+ * - create_checkout, get_checkout (+ app-only get_checkout_full),
+ *   cancel_checkout; app-only update_checkout and complete_checkout
+ * - get_cart (+ app-only get_cart_full), app-only update_cart_line
+ * - get_order (+ app-only get_order_full)
+ * Every one of them runs through `runMcpTool` → `runGuarded` with the
+ * Principal of the verified caller; ownership and the money path are the
+ * same code as the UCP/ACP REST routes.
  */
 
 /**
@@ -93,23 +86,55 @@ export function publicServerOptions(): ServerOptions {
 		},
 	};
 }
-export function createMcpServer(ctx: McpRequestContext = {}): McpServer {
-	const server = new McpServer(MCP_SERVER_INFO, publicServerOptions());
+/**
+ * Options for the authenticated server. Its lists are the same for every
+ * caller too, but they are only ever served behind credentials: mark them
+ * private so no shared cache keeps them, and do not ask for reuse.
+ */
+export function shopServerOptions(): ServerOptions {
+	return {
+		capabilities: CAPABILITIES,
+		cacheHints: {
+			"server/discover": { ttlMs: 0, cacheScope: "private" },
+			"tools/list": { ttlMs: 0, cacheScope: "private" },
+			"resources/list": { ttlMs: 0, cacheScope: "private" },
+			"resources/templates/list": { ttlMs: 0, cacheScope: "private" },
+			"resources/read": { ttlMs: 0, cacheScope: "private" },
+		},
+	};
+}
 
+/** MCP Apps views served on the public endpoint: the catalog ones. */
+export const PUBLIC_VIEWS = ["productCard", "productList", "productDetail"] as const;
+
+function registerCatalogTools(server: McpServer): void {
 	registerSearchTools(server);
 	registerCategoryTools(server);
 	registerProductTools(server);
 	registerCollectionTools(server);
 	registerStoreInfoTools(server);
+}
+
+/** The public catalog server behind `/mcp`. Never sees credentials. */
+export function createPublicServer(): McpServer {
+	const server = new McpServer(MCP_SERVER_INFO, publicServerOptions());
+	registerCatalogTools(server);
+	registerAllAppResources(server, PUBLIC_VIEWS);
+	return server;
+}
+
+/**
+ * The commerce server behind `/mcp/shop`, built per request around the
+ * verified caller. Without a caller every commerce tool refuses (defense in
+ * depth; the route never builds one without).
+ */
+export function createShopServer(ctx: McpShopContext): McpServer {
+	const server = new McpServer(MCP_SERVER_INFO, shopServerOptions());
+	registerCatalogTools(server);
 	registerCheckoutTools(server, ctx);
 	registerCartPreviewTools(server, ctx);
 	registerCheckoutSummaryTools(server, ctx);
 	registerOrderReceiptTools(server, ctx);
-
-	// Phase F2: expose ui:// resources for MCP Apps-aware hosts. Tools
-	// reference them via `_meta.ui.resourceUri` in F4+; hosts without
-	// MCP Apps support simply ignore unknown resources.
 	registerAllAppResources(server);
-
 	return server;
 }

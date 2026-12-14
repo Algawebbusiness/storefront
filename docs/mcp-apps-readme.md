@@ -181,7 +181,19 @@ curl -s $BASE/mcp $H \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 curl -s $BASE/mcp $H -H 'mcp-protocol-version: 2025-11-25' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_store_info","arguments":{}}}'
+
+# /mcp/shop (carts, checkout, orders) needs credentials at the HTTP layer:
+# without them → 401 + WWW-Authenticate: Bearer … resource_metadata="…/mcp/shop".
+curl -si $BASE/mcp/shop $H -H 'mcp-protocol-version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_cart","arguments":{"checkout_id":"x"}}}' | head -5
+# With an agent key (AGENT_API_KEYS) or OAuth access token:
+curl -s $BASE/mcp/shop $H -H "authorization: Bearer $AGENT_KEY" -H 'mcp-protocol-version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/list"}'
 ```
+
+`/mcp` lists only the catalog tools and the product views; the cart,
+checkout-summary and order-receipt views and their tools are served on
+`/mcp/shop` (`docs/specs/mcp-2026-07-28.md` §4.3).
 
 Each request also writes one `[mcp-telemetry]` log line with the era
 (`modern` / `legacy`), method and tool — that is the data for deciding when

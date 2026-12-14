@@ -17,7 +17,7 @@ připomínka, nic se samo neaktualizuje.
 2. Ověření: `pnpm generate:all && pnpm build:mcp-apps && pnpm exec tsc --noEmit && pnpm lint && pnpm test:run && pnpm build`.
    Lokální `next build` potřebuje dočasné UCP podpisové klíče: `node scripts/generate-signing-keys.mjs`.
 3. U vizuálních knihoven (Tailwind, Radix) porovnat screenshoty před/po.
-4. Smoke test MCP serveru na `next start`, pro **obě** revize: `server/discover` (2026-07-28) a `initialize` (2025-11-25), pak `tools/list` a `tools/call get_store_info` na `/mcp`. Odpověď revize 2025-11-25 chodí jako SSE (`event: message` / `data: …`), revize 2026-07-28 jako JSON. Hotové požadavky jsou v `docs/mcp-apps-readme.md` (sekce Smoke test).
+4. Smoke test MCP serveru na `next start`, pro **obě** revize: `server/discover` (2026-07-28) a `initialize` (2025-11-25), pak `tools/list` a `tools/call get_store_info` na `/mcp`; nakonec volání nákupního nástroje na `/mcp/shop` bez tokenu musí vrátit `401` s hlavičkou `WWW-Authenticate` (`resource_metadata=…/mcp/shop`). Odpověď revize 2025-11-25 chodí jako SSE (`event: message` / `data: …`), revize 2026-07-28 jako JSON. Hotové požadavky jsou v `docs/mcp-apps-readme.md` (sekce Smoke test).
 
 ## Vědomě odložené (stav 2026-12-14)
 
@@ -35,7 +35,7 @@ Kde se verze protokolů v kódu nastavují:
 
 - UCP: `src/lib/protocols/ucp/capabilities.ts` (`UCP_VERSION`)
 - ACP: `src/lib/protocols/acp/types.ts` (hlavička „Spec version“)
-- MCP: obsluhované revize určuje vstupní bod routy (`createMcpHandler` v `src/app/mcp/route.ts`), dokumentuje je `MCP_SERVED_REVISIONS` v `src/mcp-server/index.ts`. Konstanta `LATEST_PROTOCOL_VERSION` ze SDK označuje jen nejnovější revizi starého handshaku (`initialize`), ne nejnovější obsluhovanou revizi.
+- MCP: obsluhované revize určuje vstupní bod routy (`createMcpHandler` v `src/app/mcp/route.ts` a `src/app/mcp/shop/route.ts`), dokumentuje je `MCP_SERVED_REVISIONS` v `src/mcp-server/index.ts`. Konstanta `LATEST_PROTOCOL_VERSION` ze SDK označuje jen nejnovější revizi starého handshaku (`initialize`), ne nejnovější obsluhovanou revizi.
 
 ## Zdroje pro sledování protokolů
 

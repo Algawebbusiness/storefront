@@ -70,24 +70,6 @@ export function ownershipBindingMetadata(
 }
 
 /**
- * Shared identity of credential-less MCP callers behind a trusted transport
- * (dev/test, or `MCP_TRUST_TRANSPORT=true`) — see `src/mcp-server/caller.ts`.
- * REST routes never produce it.
- */
-export const TRUSTED_TRANSPORT_AGENT_ID = "mcp:trusted-transport";
-
-/**
- * Behind a trusted transport the operator vouches for every caller, and MCP
- * Apps iframes relay tool calls without the `api_key` the model used. Such a
- * keyless caller may therefore act for the shared `AGENT_API_KEYS` agents
- * (`legacy-bearer:*`), whose keys add no identity it lacks — but never for a
- * registry agent or an OAuth customer.
- */
-function trustedTransportActsFor(callerAgentId: string, boundAgentId: string): boolean {
-	return callerAgentId === TRUSTED_TRANSPORT_AGENT_ID && boundAgentId.startsWith("legacy-bearer:");
-}
-
-/**
  * True when `auth` owns the checkout/cart (SEC-01/SEC-03).
  *
  *  1. An agent binding, when present, must equal `auth.agent.id`.
@@ -97,9 +79,7 @@ function trustedTransportActsFor(callerAgentId: string, boundAgentId: string): b
  *     verified OAuth email must equal the checkout email. A shared `agent.id`
  *     alone NEVER grants a customer-scoped caller access.
  *  3. Agent-level caller (signed request / API key, no customer context): owns
- *     only checkouts it is bound to (the agent created them). Exception: the
- *     keyless trusted-transport MCP caller also acts for `legacy-bearer:*`
- *     bindings (see `trustedTransportActsFor`).
+ *     only checkouts it is bound to (the agent created them).
  *
  * Everything else → not owned → callers return 404 (fail closed; carts are
  * short-lived, so pre-binding carts simply expire).
@@ -113,7 +93,7 @@ export function ownsCheckout(
 	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
 ): boolean {
 	const boundAgent = metadataValue(checkout.metadata, AGENT_BINDING_METADATA_KEY);
-	if (boundAgent && boundAgent !== auth.agent.id && !trustedTransportActsFor(auth.agent.id, boundAgent)) {
+	if (boundAgent && boundAgent !== auth.agent.id) {
 		return false;
 	}
 
@@ -142,9 +122,7 @@ export function ownsAgentRecord(
 	record: { agent_id: string; user_id?: string | null },
 	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
 ): boolean {
-	if (record.agent_id !== auth.agent.id) {
-		return !record.user_id && trustedTransportActsFor(auth.agent.id, record.agent_id);
-	}
+	if (record.agent_id !== auth.agent.id) return false;
 	if (auth.userContext) return Boolean(record.user_id) && record.user_id === auth.userContext.userId;
 	return true;
 }

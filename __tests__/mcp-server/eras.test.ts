@@ -160,7 +160,7 @@ describe("MCP eras on /mcp", () => {
 		it("reads a ui:// view", async () => {
 			const { body } = await rpc("legacy", {
 				method: "resources/read",
-				params: { uri: "ui://saleor/cart-preview.html" },
+				params: { uri: "ui://saleor/product-detail.html" },
 			});
 			const contents = (body.result as { contents: Array<Record<string, unknown>> }).contents;
 			expect(contents[0]?.mimeType).toBe("text/html;profile=mcp-app");

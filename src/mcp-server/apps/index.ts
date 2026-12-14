@@ -28,8 +28,9 @@ import { APP_RESOURCES, type AppResource, type AppResourceKey } from "./registry
 import { loadThemedView } from "./serve-html";
 import { logAppView } from "./telemetry";
 
-export function registerAllAppResources(server: McpServer): void {
+export function registerAllAppResources(server: McpServer, only?: readonly AppResourceKey[]): void {
 	for (const [key, resource] of Object.entries(APP_RESOURCES) as Array<[AppResourceKey, AppResource]>) {
+		if (only && !only.includes(key)) continue;
 		registerAppResource(
 			server,
 			resource.name,
@@ -41,7 +42,7 @@ export function registerAllAppResources(server: McpServer): void {
 			},
 			async (uri) => {
 				// Phase F9 telemetry — fire-and-forget log entry for adoption tracking.
-				// Per stateless `/mcp` route, agent identity isn't available here,
+				// Resource reads carry no tool identity (and /mcp has none at all),
 				// so we log with `agentId: undefined` (→ "anonymous").
 				logAppView(key);
 				const text = await loadThemedView(resource.bundle);

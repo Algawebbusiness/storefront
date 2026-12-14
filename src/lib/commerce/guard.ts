@@ -51,6 +51,8 @@ export interface GuardContext {
 	principal: Principal;
 	/** Report the amount the call actually moved (e.g. total read under the lock). */
 	reportAmountCents: (amountCents: number) => void;
+	/** Report the resource the call created or resolved (e.g. a new checkout id). */
+	reportResourceId: (resourceId: string) => void;
 }
 
 export type GuardOutcome<T> =
@@ -99,6 +101,9 @@ export async function runGuarded<T>(
 		principal,
 		reportAmountCents: (cents) => {
 			entry.amount_cents = cents;
+		},
+		reportResourceId: (id) => {
+			entry.resource_id = id;
 		},
 	};
 
