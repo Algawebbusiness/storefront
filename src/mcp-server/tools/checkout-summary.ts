@@ -21,18 +21,28 @@ import {
 } from "../apps/checkout-summary-mapper";
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "../saleor-client";
-import { isMcpApiKeyAuthorized } from "./api-key-auth";
-import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData } from "@/lib/protocols/shared/checkout-queries";
+import { getDefaultChannel } from "../saleor-client";
+import { guardMcpTool, mcpError, type McpRequestContext } from "../caller";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 
 const RESOURCE_URI = APP_RESOURCES.checkoutSummary.uri;
 const KIND = "checkout-summary";
 
-function validateOptionalApiKey(apiKey: string | undefined) {
-	if (isMcpApiKeyAuthorized(apiKey)) return null;
-	return {
-		content: [{ type: "text" as const, text: JSON.stringify({ error: "Invalid or missing api_key" }) }],
-	};
+/** Authenticate the caller and load a checkout it owns (SEC-04). */
+async function loadCallerCheckout(ctx: McpRequestContext, apiKey: string | undefined, checkoutId: string) {
+	const guard = await guardMcpTool(ctx, apiKey, "checkout.create");
+	if (!guard.ok) return { ok: false as const, result: guard.result };
+	const owned = await loadOwnedCheckout(checkoutId, guard.caller, "Checkout not found");
+	if (!owned.ok) {
+		return {
+			ok: false as const,
+			result:
+				owned.status === 404
+					? { content: [{ type: "text" as const, text: "Checkout not found" }] }
+					: mcpError(owned.code, owned.message),
+		};
+	}
+	return { ok: true as const, checkout: owned.checkout };
 }
 
 const inputSchema = {
@@ -46,7 +56,7 @@ const inputSchema = {
 	channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
 };
 
-export function registerCheckoutSummaryTools(server: McpServer) {
+export function registerCheckoutSummaryTools(server: McpServer, ctx: McpRequestContext = {}) {
 	registerToolPair(server, {
 		resourceUri: RESOURCE_URI,
 		model: {
@@ -66,20 +76,10 @@ export function registerCheckoutSummaryTools(server: McpServer) {
 				api_key?: string;
 				channel?: string;
 			}) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerCheckout(ctx, api_key, checkout_id);
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, {
-					id: checkout_id,
-				});
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.checkout) {
-					return { content: [{ type: "text" as const, text: "Checkout not found" }] };
-				}
-
-				const payload = mapCheckoutToCheckoutSummary(result.data.checkout);
+				const payload = mapCheckoutToCheckoutSummary(loaded.checkout);
 				return {
 					content: [
 						{
@@ -107,20 +107,10 @@ export function registerCheckoutSummaryTools(server: McpServer) {
 				api_key?: string;
 				channel?: string;
 			}) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerCheckout(ctx, api_key, checkout_id);
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, {
-					id: checkout_id,
-				});
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.checkout) {
-					return { content: [{ type: "text" as const, text: "Checkout not found" }] };
-				}
-
-				const payload = mapCheckoutToCheckoutSummaryFull(result.data.checkout);
+				const payload = mapCheckoutToCheckoutSummaryFull(loaded.checkout);
 				return {
 					content: [
 						{

@@ -1,8 +1,10 @@
 /**
  * MCP checkout tools for AI agent purchasing via the UCP protocol.
  *
- * These are authenticated tools — agents pass an api_key parameter
- * (since MCP transport has no HTTP headers).
+ * Authenticated tools (SEC-04): the caller is resolved from the `/mcp`
+ * transport credentials or the `api_key` argument (`../caller.ts`), and every
+ * checkout ID goes through the same ownership guard and completion core as
+ * the UCP/ACP REST routes.
  */
 
 import { registerAppTool } from "../apps/feature-flag";
@@ -22,7 +24,7 @@ import {
 	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
 	CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
 	CHECKOUT_ADD_PROMO_CODE_MUTATION,
-	CHECKOUT_COMPLETE_MUTATION,
+	UPDATE_METADATA_MUTATION,
 	type CheckoutCreateData,
 	type CheckoutByIdData,
 	type CheckoutEmailUpdateData,
@@ -30,25 +32,14 @@ import {
 	type CheckoutBillingAddressUpdateData,
 	type CheckoutDeliveryMethodUpdateData,
 	type CheckoutAddPromoCodeData,
-	type CheckoutCompleteData,
+	type UpdateMetadataData,
 } from "@/lib/protocols/shared/checkout-queries";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
+import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
-import { processStripePayment } from "@/lib/protocols/shared/payment";
-import { isMcpApiKeyAuthorized } from "./api-key-auth";
-
-/**
- * Validate api_key for checkout tools. Delegates to the shared, fail-closed
- * `isMcpApiKeyAuthorized` (the old "undefined ⇒ trust transport" default is now
- * honored only in dev/test or with `MCP_TRUST_TRANSPORT=true`, since `/mcp` is
- * a public transport — see `api-key-auth.ts`).
- */
-const validateApiKey = isMcpApiKeyAuthorized;
-
-function authError() {
-	return {
-		content: [{ type: "text" as const, text: JSON.stringify({ error: "Invalid or missing api_key" }) }],
-	};
-}
+import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
+import { buildApprovalUrl } from "@/lib/protocols/shared/approvals";
+import { guardMcpTool, logMcpToolCall, mcpError, type McpRequestContext } from "../caller";
 
 /** Zod schema for an address input */
 const addressSchema = z.object({
@@ -65,7 +56,7 @@ const addressSchema = z.object({
 	phone: z.string().optional(),
 });
 
-export function registerCheckoutTools(server: McpServer) {
+export function registerCheckoutTools(server: McpServer, ctx: McpRequestContext = {}) {
 	// ---------------------------------------------------------------
 	// create_checkout — wired to ui://saleor/cart-preview.html (F6).
 	//
@@ -110,9 +101,10 @@ export function registerCheckoutTools(server: McpServer) {
 			},
 		},
 		async ({ api_key, line_items, email, channel }) => {
-			if (!validateApiKey(api_key)) {
-				return authError();
-			}
+			const startedAt = Date.now();
+			const guard = await guardMcpTool(ctx, api_key, "checkout.create");
+			if (!guard.ok) return guard.result;
+			const { caller } = guard;
 
 			// Create checkout with lines
 			const createResult = await saleorQuery<CheckoutCreateData>(CHECKOUT_CREATE_MUTATION, {
@@ -146,6 +138,30 @@ export function registerCheckoutTools(server: McpServer) {
 			if (!checkout) {
 				return { content: [{ type: "text" as const, text: "Error: No checkout returned" }] };
 			}
+
+			// Bind the checkout to the caller (SEC-04) — without the binding no one,
+			// including the caller, could use it through the ownership guard.
+			const bind = await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
+				id: checkout.id,
+				input: ownershipBindingMetadata(caller),
+			});
+			if (!bind.ok || bind.data.updateMetadata.errors.length > 0) {
+				logMcpToolCall(caller, {
+					action: "checkout.create",
+					scope: "checkout.create",
+					resourceId: checkout.id,
+					statusCode: 500,
+					startedAt,
+				});
+				return mcpError("server_error", "Checkout created but could not be bound to the agent; retry");
+			}
+			logMcpToolCall(caller, {
+				action: "checkout.create",
+				scope: "checkout.create",
+				resourceId: checkout.id,
+				statusCode: 201,
+				startedAt,
+			});
 
 			const payload = mapCheckoutToCartPreview(checkout);
 			return {
@@ -200,8 +216,21 @@ export function registerCheckoutTools(server: McpServer) {
 			delivery_method_id,
 			promo_code,
 		}) => {
-			if (!validateApiKey(api_key)) {
-				return authError();
+			const startedAt = Date.now();
+			const guard = await guardMcpTool(ctx, api_key, "checkout.create");
+			if (!guard.ok) return guard.result;
+			const { caller } = guard;
+
+			const owned = await loadOwnedCheckout(checkout_id, caller, "Checkout not found", { forMutation: true });
+			if (!owned.ok) {
+				logMcpToolCall(caller, {
+					action: "checkout.update",
+					scope: "checkout.create",
+					resourceId: checkout_id,
+					statusCode: owned.status,
+					startedAt,
+				});
+				return mcpError(owned.code, owned.message);
 			}
 
 			// Apply each update sequentially (order matters: address before delivery method)
@@ -286,6 +315,14 @@ export function registerCheckoutTools(server: McpServer) {
 				return { content: [{ type: "text" as const, text: "Checkout not found" }] };
 			}
 
+			logMcpToolCall(caller, {
+				action: "checkout.update",
+				scope: "checkout.create",
+				resourceId: checkout_id,
+				statusCode: allErrors.length > 0 ? 207 : 200,
+				startedAt,
+			});
+
 			const summary = mapCheckoutToCheckoutSummary(result.data.checkout);
 			const payload =
 				allErrors.length > 0
@@ -343,39 +380,53 @@ export function registerCheckoutTools(server: McpServer) {
 			},
 		},
 		async ({ api_key, checkout_id, payment_token, payment_gateway_id: _payment_gateway_id }) => {
-			if (!validateApiKey(api_key)) {
-				return authError();
-			}
+			const startedAt = Date.now();
+			const guard = await guardMcpTool(ctx, api_key, "checkout.complete");
+			if (!guard.ok) return guard.result;
+			const { caller } = guard;
 
-			// Step 1: Process payment
-			const paymentResult = await processStripePayment(checkout_id, payment_token);
-
-			if (!paymentResult.ok) {
-				return {
-					content: [
-						{
-							type: "text" as const,
-							text: JSON.stringify({ error: `Payment failed: ${paymentResult.error}` }, null, 2),
-						},
-					],
-				};
-			}
-
-			// Step 2: Complete the checkout
-			const completeResult = await saleorQuery<CheckoutCompleteData>(CHECKOUT_COMPLETE_MUTATION, {
+			// Same path as the UCP/ACP complete routes (SEC-04/SEC-06): ownership,
+			// approval gate, atomic spending-cap reservation, amount-pinned charge,
+			// completion lock, no second charge on retry.
+			let amountCents: number | undefined;
+			const outcome = await completeCheckoutForAgent({
 				checkoutId: checkout_id,
+				auth: caller,
+				paymentToken: payment_token,
+				paymentMethod: "spt",
+				onAmount: (cents) => {
+					amountCents = cents;
+				},
 			});
+			const log = (statusCode: number) =>
+				logMcpToolCall(caller, {
+					action: "checkout.complete",
+					scope: "checkout.complete",
+					resourceId: checkout_id,
+					statusCode,
+					startedAt,
+					...(amountCents !== undefined ? { amountCents } : {}),
+				});
 
-			if (!completeResult.ok) {
+			if (outcome.kind === "error") {
+				log(outcome.status);
+				return mcpError(outcome.code, outcome.message, {
+					...(outcome.transactionId ? { transaction_id: outcome.transactionId } : {}),
+				});
+			}
+
+			if (outcome.kind === "pending_approval") {
+				log(202);
 				return {
 					content: [
 						{
 							type: "text" as const,
 							text: JSON.stringify(
 								{
-									error: `Checkout completion failed: ${completeResult.error}`,
-									payment_status: paymentResult.status,
-									transaction_id: paymentResult.transactionId,
+									status: "pending_approval",
+									approval_id: outcome.approval.id,
+									approval_url: buildApprovalUrl(outcome.approval.id),
+									approval_expires_at: outcome.approval.expires_at,
 								},
 								null,
 								2,
@@ -385,50 +436,15 @@ export function registerCheckoutTools(server: McpServer) {
 				};
 			}
 
-			const { order, errors } = completeResult.data.checkoutComplete;
-
-			if (errors.length > 0) {
-				return {
-					content: [
-						{
-							type: "text" as const,
-							text: JSON.stringify(
-								{
-									error: "Checkout completion errors",
-									details: errors.map((e) => e.message),
-									payment_status: paymentResult.status,
-									transaction_id: paymentResult.transactionId,
-								},
-								null,
-								2,
-							),
-						},
-					],
-				};
-			}
-
+			log(200);
+			const order = outcome.order;
 			if (!order) {
-				return {
-					content: [
-						{
-							type: "text" as const,
-							text: JSON.stringify(
-								{
-									error: "No order returned after completion",
-									payment_status: paymentResult.status,
-									transaction_id: paymentResult.transactionId,
-								},
-								null,
-								2,
-							),
-						},
-					],
-				};
+				return mcpError("server_error", "Checkout completed but no order was returned");
 			}
 
-			// Step 3: Fetch the freshly-created order so we can render a
-			// real receipt. `checkoutComplete` only echoes back {id, number,
-			// status} — not enough for `OrderReceiptPayload`'s 7 fields.
+			// Fetch the freshly-created order so we can render a real receipt.
+			// `checkoutComplete` only echoes back {id, number, status} — not
+			// enough for `OrderReceiptPayload`'s 7 fields.
 			const orderResult = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: order.id });
 			if (orderResult.ok && orderResult.data.order) {
 				const payload = mapOrderToOrderReceipt(orderResult.data.order);
@@ -485,9 +501,11 @@ export function registerCheckoutTools(server: McpServer) {
 			}),
 		},
 		async ({ api_key, checkout_id }) => {
-			if (!validateApiKey(api_key)) {
-				return authError();
-			}
+			const guard = await guardMcpTool(ctx, api_key, "checkout.create");
+			if (!guard.ok) return guard.result;
+
+			const owned = await loadOwnedCheckout(checkout_id, guard.caller, "Checkout not found");
+			if (!owned.ok) return mcpError(owned.code, owned.message);
 
 			// Saleor doesn't have a native checkout cancel mutation.
 			// Checkouts auto-expire. We return cancelled status for protocol compliance.

@@ -22,6 +22,7 @@ import { buildSigningString, sha256Hex, verifyDetached } from "./signing";
 import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
 import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
 import { getStore } from "@/lib/store";
+import { matchesAnySecret, timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
 /** Max clock skew (seconds) for a signed request's UCP-Timestamp. */
 const MAX_SIGNATURE_SKEW_S = 300;
@@ -295,7 +296,7 @@ async function verifyLegacyBearer(
 	const validKeys = getValidApiKeys();
 	const acpKey = process.env.ACP_API_KEY;
 
-	if (acpKey && token === acpKey) {
+	if (acpKey && timingSafeEqualStr(token, acpKey)) {
 		console.warn("[auth] DEPRECATED: ACP_API_KEY bearer used. Migrate to signed requests (B9).");
 		return acceptLegacy(request, bodyText, "acp");
 	}
@@ -311,7 +312,7 @@ async function verifyLegacyBearer(
 		return acceptLegacy(request, bodyText, "anonymous");
 	}
 
-	if (!validKeys.has(token)) {
+	if (!matchesAnySecret(token, validKeys)) {
 		return { ok: false, status: 401, reason: "Invalid bearer token" };
 	}
 

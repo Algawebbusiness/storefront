@@ -13,7 +13,9 @@
  *   - When `AGENT_API_KEYS` is configured, a supplied key must match.
  *   - When it is NOT configured, the same dev/opt-in rule as `undefined`.
  */
-function transportTrusted(): boolean {
+import { matchesAnySecret } from "@/lib/timing-safe-equal";
+
+export function transportTrusted(): boolean {
 	return process.env.NODE_ENV !== "production" || process.env.MCP_TRUST_TRANSPORT === "true";
 }
 
@@ -29,5 +31,5 @@ export function isMcpApiKeyAuthorized(apiKey: string | undefined): boolean {
 			.filter(Boolean),
 	);
 	if (validKeys.size === 0) return transportTrusted();
-	return validKeys.has(apiKey);
+	return matchesAnySecret(apiKey, validKeys);
 }

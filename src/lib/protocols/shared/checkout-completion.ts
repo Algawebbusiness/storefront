@@ -40,6 +40,7 @@ import {
 import { acquireLock, checkoutCompletionLockKey, releaseLock } from "./idempotency";
 import { releaseSpend, reserveSpend, type SpendReservation } from "./limits";
 import { toMinorUnits } from "./money";
+import { recordOrderOwner } from "./order-binding";
 import { processStripePayment, type StripePaymentMethod } from "./payment";
 import type { UcpRouteAuth } from "./route-handler";
 import { getStore } from "@/lib/store";
@@ -61,7 +62,7 @@ export type CompleteCheckoutOutcome =
 	| {
 			kind: "completed";
 			checkout: SaleorCheckout | null;
-			order: { id: string; number: string } | null;
+			order: { id: string; number: string; status: string } | null;
 			amountCents: number;
 	  }
 	| { kind: "pending_approval"; approval: PendingApproval; amountCents: number }
@@ -196,12 +197,15 @@ export async function completeCheckoutForAgent(
 
 		keepLock = true;
 		await store.del(paidMarkerKey(id));
+		if (completeData.order) await recordOrderOwner(completeData.order.id, auth);
 
 		const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
 		return {
 			kind: "completed",
 			checkout: finalFetch.ok ? finalFetch.data.checkout : null,
-			order: completeData.order ? { id: completeData.order.id, number: completeData.order.number } : null,
+			order: completeData.order
+				? { id: completeData.order.id, number: completeData.order.number, status: completeData.order.status }
+				: null,
 			amountCents: totalCents,
 		};
 	} finally {

@@ -18,17 +18,34 @@ import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "../apps/orde
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
 import { saleorQuery } from "../saleor-client";
-import { isMcpApiKeyAuthorized } from "./api-key-auth";
+import { guardMcpTool, type McpRequestContext } from "../caller";
+import { callerOwnsOrder } from "@/lib/protocols/shared/order-binding";
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
 
 const RESOURCE_URI = APP_RESOURCES.orderReceipt.uri;
 const KIND = "order-receipt";
 
-function validateOptionalApiKey(apiKey: string | undefined) {
-	if (isMcpApiKeyAuthorized(apiKey)) return null;
-	return {
-		content: [{ type: "text" as const, text: JSON.stringify({ error: "Invalid or missing api_key" }) }],
-	};
+const ORDER_NOT_FOUND = { content: [{ type: "text" as const, text: "Order not found" }] };
+
+/**
+ * Authenticate the caller and load an order it may read (SEC-04): the OAuth
+ * customer who placed it, or the agent that completed it. Anyone else gets
+ * the same "not found" as for a missing order.
+ */
+async function loadCallerOrder(ctx: McpRequestContext, apiKey: string | undefined, orderId: string) {
+	const guard = await guardMcpTool(ctx, apiKey, "order.read");
+	if (!guard.ok) return { ok: false as const, result: guard.result };
+	const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: orderId });
+	if (!result.ok) {
+		return {
+			ok: false as const,
+			result: { content: [{ type: "text" as const, text: `Error: ${result.error}` }] },
+		};
+	}
+	const order = result.data.order;
+	if (!order || !(await callerOwnsOrder(order, guard.caller)))
+		return { ok: false as const, result: ORDER_NOT_FOUND };
+	return { ok: true as const, order };
 }
 
 const inputSchema = {
@@ -41,7 +58,7 @@ const inputSchema = {
 		),
 };
 
-export function registerOrderReceiptTools(server: McpServer) {
+export function registerOrderReceiptTools(server: McpServer, ctx: McpRequestContext = {}) {
 	registerToolPair(server, {
 		resourceUri: RESOURCE_URI,
 		model: {
@@ -53,18 +70,10 @@ export function registerOrderReceiptTools(server: McpServer) {
 				inputSchema,
 			},
 			handler: async ({ order_id, api_key }: { order_id: string; api_key?: string }) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerOrder(ctx, api_key, order_id);
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: order_id });
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.order) {
-					return { content: [{ type: "text" as const, text: "Order not found" }] };
-				}
-
-				const payload = mapOrderToOrderReceipt(result.data.order);
+				const payload = mapOrderToOrderReceipt(loaded.order);
 				return {
 					content: [
 						{
@@ -84,18 +93,10 @@ export function registerOrderReceiptTools(server: McpServer) {
 				inputSchema,
 			},
 			handler: async ({ order_id, api_key }: { order_id: string; api_key?: string }) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerOrder(ctx, api_key, order_id);
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: order_id });
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.order) {
-					return { content: [{ type: "text" as const, text: "Order not found" }] };
-				}
-
-				const payload = mapOrderToOrderReceiptFull(result.data.order);
+				const payload = mapOrderToOrderReceiptFull(loaded.order);
 				return {
 					content: [
 						{

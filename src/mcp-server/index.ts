@@ -9,6 +9,7 @@ import { registerCheckoutTools } from "./tools/checkout";
 import { registerCartPreviewTools } from "./tools/cart-preview";
 import { registerCheckoutSummaryTools } from "./tools/checkout-summary";
 import { registerOrderReceiptTools } from "./tools/order-receipt";
+import type { McpRequestContext } from "./caller";
 
 /**
  * MCP server for the Saleor storefront.
@@ -25,14 +26,18 @@ import { registerOrderReceiptTools } from "./tools/order-receipt";
  * - get_collections — list all collections
  * - get_store_info — store name, contact, policies
  *
- * Checkout tools (require api_key parameter):
+ * Commerce tools (cart/checkout/order) resolve the calling agent from the
+ * `/mcp` transport credentials or the `api_key` argument (see `caller.ts`)
+ * and enforce ownership, scope, limits and the shared completion core.
+ *
+ * Checkout tools:
  * - create_checkout — create checkout with line items
  * - get_checkout — get checkout state
  * - update_checkout — update email, addresses, shipping, promo
  * - complete_checkout — process payment and finalize order
  * - cancel_checkout — cancel a checkout session
  */
-export function createMcpServer(): McpServer {
+export function createMcpServer(ctx: McpRequestContext = {}): McpServer {
 	const server = new McpServer({
 		name: "saleor-storefront",
 		version: "1.0.0",
@@ -43,10 +48,10 @@ export function createMcpServer(): McpServer {
 	registerProductTools(server);
 	registerCollectionTools(server);
 	registerStoreInfoTools(server);
-	registerCheckoutTools(server);
-	registerCartPreviewTools(server);
-	registerCheckoutSummaryTools(server);
-	registerOrderReceiptTools(server);
+	registerCheckoutTools(server, ctx);
+	registerCartPreviewTools(server, ctx);
+	registerCheckoutSummaryTools(server, ctx);
+	registerOrderReceiptTools(server, ctx);
 
 	// Phase F2: expose ui:// resources for MCP Apps-aware hosts. Tools
 	// reference them via `_meta.ui.resourceUri` in F4+; hosts without

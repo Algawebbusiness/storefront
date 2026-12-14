@@ -18,13 +18,11 @@
  *     `checkoutLinesDelete`. Returns the refreshed `CartPreviewPayload`
  *     so the iframe re-renders against authoritative totals.
  *
- * Auth: all three accept `api_key` as **optional**. When supplied, it's
- * validated against `AGENT_API_KEYS` (the legacy MCP transport contract).
- * When omitted, the call must already be authenticated upstream — the
- * iframe never has the agent key (security boundary, threat-model §3);
- * the host preserves agent identity on the HTTP hop and `verifyAgentRequest`
- * has already cleared it before this tool runs. F7 will move the rest
- * of `tools/checkout.ts` to the same pattern.
+ * Auth: `api_key` is optional. The caller is resolved from the `/mcp`
+ * transport credentials, the `api_key` argument, or the trusted-transport
+ * rule (`../caller.ts`) — the iframe never has the agent key (threat-model
+ * §3). Every checkout ID then goes through the shared ownership guard
+ * (`loadOwnedCheckout`, SEC-04): another agent's cart is "not found".
  */
 
 import { registerAppTool } from "../apps/feature-flag";
@@ -35,34 +33,42 @@ import { mapCheckoutToCartPreview, mapCheckoutToCartPreviewFull } from "../apps/
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
 import { saleorQuery, getDefaultChannel } from "../saleor-client";
-import { isMcpApiKeyAuthorized } from "./api-key-auth";
+import { guardMcpTool, mcpError, type McpRequestContext } from "../caller";
+import type { AgentScope } from "@/lib/protocols/shared/agent-registry-types";
+import { loadOwnedCheckout, type LoadOwnedCheckoutOptions } from "@/lib/protocols/shared/checkout-access";
 import {
-	CHECKOUT_BY_ID_QUERY,
 	CHECKOUT_LINES_UPDATE_MUTATION,
 	CHECKOUT_LINES_DELETE_MUTATION,
-	type CheckoutByIdData,
 	type CheckoutLinesUpdateData,
 	type CheckoutLinesDeleteData,
+	type SaleorCheckout,
 } from "@/lib/protocols/shared/checkout-queries";
 
 const RESOURCE_URI = APP_RESOURCES.cartPreview.uri;
 const KIND = "cart-preview";
 
-/**
- * Validate `api_key` via the shared fail-closed `isMcpApiKeyAuthorized`.
- * Returns `null` when auth passes; a tool error payload when it fails.
- */
-function validateOptionalApiKey(apiKey: string | undefined): null | {
-	content: [{ type: "text"; text: string }];
-} {
-	if (isMcpApiKeyAuthorized(apiKey)) return null;
-	return {
-		content: [{ type: "text", text: JSON.stringify({ error: "Invalid or missing api_key" }) }],
-	};
-}
-
 function notFoundResponse() {
 	return { content: [{ type: "text" as const, text: "Cart not found" }] };
+}
+
+/** Authenticate the caller and load a cart it owns (SEC-04). */
+async function loadCallerCart(
+	ctx: McpRequestContext,
+	apiKey: string | undefined,
+	checkoutId: string,
+	scope: AgentScope,
+	options: LoadOwnedCheckoutOptions = {},
+) {
+	const guard = await guardMcpTool(ctx, apiKey, scope);
+	if (!guard.ok) return { ok: false as const, result: guard.result };
+	const owned = await loadOwnedCheckout(checkoutId, guard.caller, "Cart not found", options);
+	if (!owned.ok) {
+		return {
+			ok: false as const,
+			result: owned.status === 404 ? notFoundResponse() : mcpError(owned.code, owned.message),
+		};
+	}
+	return { ok: true as const, checkout: owned.checkout satisfies SaleorCheckout };
 }
 
 /** Shared zod fields — keeps the get_cart pair in lockstep. */
@@ -77,7 +83,7 @@ const getCartInput = {
 	channel: z.string().default(getDefaultChannel()).describe("Sales channel slug"),
 };
 
-export function registerCartPreviewTools(server: McpServer) {
+export function registerCartPreviewTools(server: McpServer, ctx: McpRequestContext = {}) {
 	// ───────────────────────────────────────────────────────────────
 	// get_cart  +  get_cart_full   (paired)
 	// ───────────────────────────────────────────────────────────────
@@ -100,18 +106,10 @@ export function registerCartPreviewTools(server: McpServer) {
 				api_key?: string;
 				channel?: string;
 			}) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerCart(ctx, api_key, checkout_id, "cart.create");
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, {
-					id: checkout_id,
-				});
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.checkout) return notFoundResponse();
-
-				const payload = mapCheckoutToCartPreview(result.data.checkout);
+				const payload = mapCheckoutToCartPreview(loaded.checkout);
 				return {
 					content: [
 						{
@@ -139,18 +137,10 @@ export function registerCartPreviewTools(server: McpServer) {
 				api_key?: string;
 				channel?: string;
 			}) => {
-				const authFail = validateOptionalApiKey(api_key);
-				if (authFail) return authFail;
+				const loaded = await loadCallerCart(ctx, api_key, checkout_id, "cart.create");
+				if (!loaded.ok) return loaded.result;
 
-				const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, {
-					id: checkout_id,
-				});
-				if (!result.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
-				}
-				if (!result.data.checkout) return notFoundResponse();
-
-				const payload = mapCheckoutToCartPreviewFull(result.data.checkout);
+				const payload = mapCheckoutToCartPreviewFull(loaded.checkout);
 				return {
 					content: [
 						{
@@ -193,8 +183,8 @@ export function registerCartPreviewTools(server: McpServer) {
 			},
 		},
 		async ({ checkout_id, line_id, quantity, api_key }) => {
-			const authFail = validateOptionalApiKey(api_key);
-			if (authFail) return authFail;
+			const loaded = await loadCallerCart(ctx, api_key, checkout_id, "cart.update", { forMutation: true });
+			if (!loaded.ok) return loaded.result;
 
 			if (quantity === 0) {
 				const r = await saleorQuery<CheckoutLinesDeleteData>(CHECKOUT_LINES_DELETE_MUTATION, {
