@@ -107,6 +107,12 @@ Bezpečné výchozí volby fáze 2, které zatím nikdo nepotvrdil (podrobnosti 
 
 Ostatní (R2, R3, R5, R6, R10–R12) zatím platí doporučení z textu níže, dokud je majitel nezmění.
 
+Doplněno 14. 12. 2026 po fázi 2:
+
+- **Limit útraty neregistrovaných OAuth/CIMD klientů:** 2 000 Kč na relaci (v minimálních jednotkách měny kanálu, konfigurovatelné per obchod). Registrovaní agenti mají dál své limity.
+- **UCP — stávající klienti:** dnešní vlastní UCP rozhraní nikdo reálně nepoužívá → R1 a R11 bez přechodného období (nové rozhraní i podpisy RFC 9421 nahradí staré rovnou).
+- **Otevřená rozhodnutí z fází 1–2** (veřejné `/mcp` jen katalog, povinné `aud` na `/mcp/shop`, profil UCP 2026-08-25 až s M3, výchozí práva CIMD `profile checkout orders`, logo do 32 KB): platí doporučení agenta.
+
 ## Rozhodnutí, která potřebuji od majitele
 
 Čísla odpovídají odkazům „decision D…" v anglických specifikacích (R1 = D1 atd.).
