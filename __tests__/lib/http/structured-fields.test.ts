@@ -11,7 +11,7 @@ import {
 	Token,
 	type InnerList,
 	type Item,
-} from "@/lib/channels/ucp/structured-fields";
+} from "@/lib/http/structured-fields";
 
 describe("RFC 8941 dictionary parsing", () => {
 	it("parses the UCP-Agent shape", () => {

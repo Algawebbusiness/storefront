@@ -13,7 +13,7 @@
  *     operation: the operation's root capability plus the extensions of it.
  */
 import { CAPABILITY_DEFS, ADVERTISED_CAPABILITIES, parentsOf, type CapabilityMap } from "./registry";
-import { parseDictionary, StructuredFieldError } from "./structured-fields";
+import { parseDictionary, StructuredFieldError } from "@/lib/http/structured-fields";
 import { UCP_PUBLISHED_VERSIONS, isPublishedUcpVersion, type UcpVersion } from "./versions";
 import type { PlatformProfile } from "./platform-profile";
 

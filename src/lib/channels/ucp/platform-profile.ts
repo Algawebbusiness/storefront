@@ -18,7 +18,9 @@
  * verifier runs on the same loopback interface (local development); never
  * set the flag on a deployment reachable from the internet.
  */
+import type { SignerKeyResolver, UcpAuthContext } from "@/lib/commerce/identity/authenticate";
 import { OutboundUrlBlockedError, safeFetch } from "@/lib/commerce/identity/outbound-fetch";
+import { parseUcpAgentHeader } from "./negotiate";
 import { UCP_VERSION_PATTERN } from "./versions";
 
 /** A public key as published in a profile's `keys[]` / `signing_keys[]` (RFC 7517 JWK). */
@@ -297,6 +299,26 @@ export async function resolvePlatformProfile(
 	}
 	const { result, ttlS } = await fetchProfile(checked.url);
 	return remember(key, result, ttlS);
+}
+
+/**
+ * RFC 9421 signer keys for `verifyAgentRequest`: the merged `keys[]` /
+ * `signing_keys[]` of the platform profile, through the same cache, budget
+ * and SSRF-safe fetch as negotiation (one fetch serves both).
+ */
+export const resolveSignerKeys: SignerKeyResolver = async (profileUrl, options) => {
+	const result = await resolvePlatformProfile(profileUrl, options);
+	return result.ok ? { ok: true, keys: result.profile.keys } : result;
+};
+
+/**
+ * The UCP auth context for a request whose `UCP-Agent` header parses (RFC
+ * 9421 signatures + identity binding), else undefined. For the routes that do
+ * not run through `withUcpOperation`.
+ */
+export function ucpAuthContextFor(request: Request): UcpAuthContext | undefined {
+	const header = parseUcpAgentHeader(request.headers.get("ucp-agent"));
+	return header.ok ? { profileUrl: header.profileUrl, resolveKeys: resolveSignerKeys } : undefined;
 }
 
 /** Test helper: forget cached profiles, refresh timestamps and the fetch budget. */

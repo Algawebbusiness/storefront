@@ -19,38 +19,33 @@ The 180-day clock starts from **the day this storefront version is deployed to y
 
 ## What does "signed requests" mean?
 
-Each request from an agent now carries two extra HTTP headers:
+> **Updated for UCP M5 (2026-12):** signed requests are RFC 9421 HTTP message signatures, and agents are identified by their UCP profile origin. The custom `UCP-Signature` / `UCP-Timestamp` / `UCP-Nonce` scheme described in earlier versions of this file is gone. Full contract: [`docs/agent-request-signing.md`](./docs/agent-request-signing.md).
+
+Each request to a UCP endpoint carries the agent's profile URL and an RFC 9421 signature:
 
 ```
-UCP-Agent: openai-chatgpt-prod
-UCP-Signature: keyid="agent-key-2026-05",alg="ed25519",sig="<base64-64-bytes>"
+UCP-Agent: profile="https://agent.example.com/.well-known/ucp"
+Signature-Input: sig1=("@method" "@authority" "@path" "ucp-agent" "content-digest" "content-type");created=1765720800;keyid="platform-2026"
+Signature: sig1=:<base64>:
+Content-Digest: sha-256=:<base64>:
 ```
 
 The storefront:
 
-1. Looks up the agent ID (`openai-chatgpt-prod`) in the **agent registry** — either Payload CMS (when deployed) or the `AGENT_REGISTRY_JSON` env var.
-2. Reads the agent's stored `public_key` (raw 32-byte ed25519, base64-encoded).
-3. Verifies the `UCP-Signature` against the **raw request body**.
+1. Looks up the agent whose `profile_origin` equals the origin of the `UCP-Agent` profile URL in the **agent registry** — either Payload CMS (when deployed) or the `AGENT_REGISTRY_JSON` env var. Unknown origins get `403 profile_not_trusted` before anything is fetched.
+2. Fetches the agent's profile and takes the signing key named by `keyid` from its `keys[]` (2026-08-25) or `signing_keys[]` (2026-04-08); ES256 required, ES384 and Ed25519 accepted.
+3. Verifies the signature over method, authority, path, query, the agent headers and the body digest.
 4. Enforces the agent's `scope`, `spending_limit`, and `rate_limit` from the registry.
 5. Logs the call to `agent-activity` (Payload) or stdout.
 6. If above `APPROVAL_THRESHOLD_CENTS`, creates a pending approval and returns 202 instead of paying.
 
 ## 5-step migration
 
-### Step 1 — Get the agent's public key
+### Step 1 — Get the agent's profile origin
 
-The agent platform (OpenAI, Google, Anthropic, Microsoft, or your own) generates an ed25519 keypair and shares the **public key** with you. The format is base64 of the raw 32 bytes — same shape as `signing_keys[].public_key` in your `/.well-known/ucp` profile (Phase A1).
+The agent platform (OpenAI, Google, Anthropic, Microsoft, or your own) publishes its UCP profile, with its public signing keys, at `https://<platform>/.well-known/ucp`. You only need the **origin** (`https://<platform>`) — no key exchange: keys are read from the profile, so the platform can rotate them without you.
 
-If you're running a custom agent and need to generate keys yourself, use the storefront's helper:
-
-```bash
-node scripts/generate-signing-keys.mjs
-# UCP_SIGNING_PRIVATE_KEY="..."
-# UCP_SIGNING_PUBLIC_KEY="..."
-# UCP_SIGNING_KEY_ID="..."
-```
-
-The agent keeps `UCP_SIGNING_PRIVATE_KEY` secret. You only need `UCP_SIGNING_PUBLIC_KEY`.
+A custom agent needs its own https origin serving a UCP profile with an ES256 key in `keys[]` (or `signing_keys[]` for 2026-04-08). `node scripts/generate-signing-keys.mjs` prints an ES256 JWK you can adapt.
 
 ### Step 2 — Decide on storage: Payload or env
 
@@ -69,7 +64,7 @@ AGENT_REGISTRY_JSON=[
     "display_name": "ChatGPT (production)",
     "platform": "openai",
     "status": "active",
-    "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "profile_origin": "https://chatgpt.com",
     "scope": ["catalog.read","cart.create","cart.update","checkout.create","checkout.complete"],
     "spending_limit": { "per_session_cents": 50000, "per_day_cents": null, "per_month_cents": null },
     "rate_limit": { "requests_per_minute": 60, "sessions_per_day": 1000 },
@@ -204,6 +199,7 @@ The profile now claims only what the store serves today and validates against th
 - **Capabilities:** only spec-defined IDs are advertised: `dev.ucp.shopping.checkout`, `.fulfillment`, `.discount`, `.cart`. `dev.ucp.shopping.catalog`, `.returns` and `.loyalty` are gone from the profile **and from the `ucp.capabilities` block of every UCP REST response** (negotiation reads the same list). The catalog, returns and loyalty routes themselves are unchanged.
 - **`signing_keys[]` entries are Ed25519 JWKs** (`kid`, `kty: "OKP"`, `crv: "Ed25519"`, `x` = raw key base64url, `use: "sig"`, `alg: "EdDSA"`). The pre-M1 members `algorithm: "ed25519"` and `public_key` (standard base64) are still included as extra JWK members, so existing response verifiers keep working; they will be removed with M5 (RFC 9421 signatures). Switch to `x`.
 - `request_signing` is unchanged and stays until M5.
+- **Superseded by M5 below:** `algorithm`, `public_key` and `request_signing` are gone.
 - **Caching:** the response carries a strong `ETag` (SHA-256 of the body) next to `Cache-Control: public, max-age=3600`; send `If-None-Match` to get `304 Not Modified`. The `ETag` changes whenever the profile changes (e.g. a signing-key rotation).
 
 ## Note: WebMCP, CIMD and ext-apps 2.1 (branch `feat/webmcp-cimd`, 2026-12)
@@ -241,3 +237,14 @@ The profile now claims only what the store serves today and validates against th
 - An OAuth client that is not mapped to a registered agent — a CIMD client (https `client_id`) or an `OAUTH_CLIENTS` entry without `OAUTH_CLIENT_AGENT_MAPPING` — may now complete checkouts of at most **200 000 minor units of the channel currency per session** (2 000 CZK; was 1 000 000, i.e. 10 000 CZK). Larger carts are refused before any payment is attempted, like any other spending-cap refusal.
 - **Operators:** `OAUTH_UNREGISTERED_SESSION_CAP_MINOR` sets the cap per store. The unit is the channel currency's minor unit, so a USD store that keeps the default allows 2 000 USD — set it explicitly for non-CZK stores. `0` means such clients cannot pay; an invalid value falls back to the default.
 - Registered agents (registry records, and OAuth clients mapped to one) keep their own `spending_limit`. `AGENT_API_KEYS` callers are unchanged.
+
+**Signatures: RFC 9421 replaces the custom scheme (M5) — breaking**
+
+- **Agents → store:** `UCP-Signature`, `UCP-Timestamp` and `UCP-Nonce` are no longer read; a request that sends only them is treated as unauthenticated (`401`). Sign with RFC 9421 instead (`Signature-Input`, `Signature`, `Content-Digest`), covering `@method`, `@authority`, `@path`, `@query` when there is a query, `content-digest` and `content-type` when there is a body, and `idempotency-key`, `ucp-agent`, `signature-agent` when sent. Keys come from the agent's own profile (`UCP-Agent: profile="…"`). Replay protection is the signed `Idempotency-Key`. Contract and reference code: `docs/agent-request-signing.md`.
+- HTTP message signatures are accepted on UCP endpoints (`/api/ucp/rest/*`, and `/mcp/shop` when the request is signed) only. ACP accepts OAuth and API keys, as before.
+- **Registry:** agents are matched by the new `profile_origin` field (https origin of their profile URL). `public_key` is deprecated and ignored. Add `profile_origin` to each signed agent in Payload or `AGENT_REGISTRY_JSON`; a signature from an unregistered origin gets `403 profile_not_trusted`.
+- **Open onboarding (opt-in):** `UCP_OPEN_ONBOARDING=true` lets an unregistered origin through as `anonymous-ucp:<origin>` with catalog and cart scopes only, no spending, 30 requests/min. Checkout completion can never be granted to it.
+- **OAuth on UCP:** a buyer token used on a UCP endpoint must belong to the platform named in `UCP-Agent`: the mapped agent's `profile_origin`, or a CIMD client's `client_id` origin, must equal the profile origin. Registered OAuth clients without an agent mapping get `403` on UCP. `AGENT_API_KEYS` stay accepted and unbound (B9 timeline).
+- **Store → agents:** responses carry RFC 9421 `Signature-Input`/`Signature` over `@status` (+ `content-digest`, `content-type`), signed with the store's **ES256** key. `UCP-Signature` is gone. Checkout completion is always signed; other mutating operations by default (`UCP_SIGN_RESPONSES=mutating`; `all` or `required` = completion only). Agent webhooks are signed the same way over `@method @authority @path` + `ucp-agent content-digest content-type`.
+- **Profile:** `keys[]` / `signing_keys[]` now list the ES256 key first (`kty: "EC"`, `crv: "P-256"`, `alg: "ES256"`); an Ed25519 key, if configured, is published after it but not used to sign. The extra members `algorithm` and `public_key` and the `request_signing` block are removed.
+- **Operators:** set `UCP_SIGNING_KEY_ES256` (private P-256 JWK as JSON; `node scripts/generate-signing-keys.mjs`). It is **required in production**; dev and test generate an ephemeral key. `UCP_SIGNING_PRIVATE_KEY`/`_PUBLIC_KEY`/`_KEY_ID` (Ed25519) are now optional and only published. `@authority` is checked against `NEXT_PUBLIC_STOREFRONT_URL`, so it must be the public origin agents call.

@@ -108,20 +108,21 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 		]);
 	});
 
-	it("publishes the Ed25519 signing key as an OKP JWK", async () => {
+	it("publishes the ES256 response-signing key as a public EC JWK", async () => {
 		const profile = await profileFor(version);
 		expect(profile.keys).toHaveLength(1);
 		const key = profile.keys[0]!;
-		expect(key).toMatchObject({ kty: "OKP", crv: "Ed25519", use: "sig", alg: "EdDSA" });
-		// RFC 8037: x is the raw 32-byte key, base64url without padding (43 chars).
+		expect(key).toMatchObject({ kty: "EC", crv: "P-256", use: "sig", alg: "ES256" });
+		// RFC 7518 §6.2: x and y are 32-byte coordinates, base64url without padding.
 		expect(key.x).toMatch(/^[A-Za-z0-9_-]{43}$/);
-		expect(Buffer.from(key.x, "base64url").equals(Buffer.from(key.public_key, "base64"))).toBe(true);
+		expect(key.y).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(key).not.toHaveProperty("d");
 		expect(key.kid.length).toBeGreaterThan(0);
 	});
 
-	it("still publishes the custom request_signing contract (removed with M5)", async () => {
+	it("no longer publishes the custom request_signing contract (RFC 9421 since M5)", async () => {
 		const profile = await profileFor(version);
-		expect(profile.request_signing).toMatchObject({ algorithm: "ed25519", max_clock_skew_seconds: 300 });
+		expect(profile).not.toHaveProperty("request_signing");
 	});
 
 	it("never publishes the agent allow-list", async () => {
@@ -156,13 +157,13 @@ describe("root and leaf", () => {
 		expect(root.ucp.supported_versions).toEqual({
 			"2026-04-08": "https://shop.example/.well-known/ucp/2026-04-08",
 		});
-		expect(Object.keys(root).sort()).toEqual(["keys", "request_signing", "ucp"]);
+		expect(Object.keys(root).sort()).toEqual(["keys", "ucp"]);
 	});
 
 	it("the leaf has no supported_versions and mirrors signing_keys in keys", async () => {
 		const leaf = await profileFor("2026-04-08");
 		expect(leaf.ucp).not.toHaveProperty("supported_versions");
-		expect(Object.keys(leaf).sort()).toEqual(["keys", "request_signing", "signing_keys", "ucp"]);
+		expect(Object.keys(leaf).sort()).toEqual(["keys", "signing_keys", "ucp"]);
 		expect(leaf.keys).toEqual(leaf.signing_keys);
 	});
 });

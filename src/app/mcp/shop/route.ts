@@ -6,8 +6,10 @@ import {
 } from "@modelcontextprotocol/server";
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
 import { createShopServer } from "@/lib/channels/mcp";
+import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
 import {
 	hasAgentCredentials,
+	hasHttpSignature,
 	jsonRpcError,
 	rebuildRequest,
 	serveMcp,
@@ -21,7 +23,8 @@ import {
  *
  * Authentication happens here, at the HTTP layer, before the MCP handler
  * runs (code review SEC-04): an OAuth bearer from our authorization server,
- * a signed UCP request, or a registry/legacy API key as bearer, all verified
+ * an RFC 9421-signed request from a registered UCP platform (key from the
+ * `UCP-Agent` profile), or a legacy API key as bearer, all verified
  * by the same `verifyAgentRequest` as the UCP/ACP REST routes. Without valid
  * credentials the answer is `401` with
  * `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/shop"`
@@ -52,11 +55,17 @@ async function handleShopRequest(request: Request): Promise<Response> {
 	const startedAt = Date.now();
 	if (!hasAgentCredentials(request)) return challenge(request, "Agent credentials required");
 
-	const verify = await verifyAgentRequest(request, { expectedResource: shopResourceUrl(request).href });
+	// Signature path only when the request is signed: an OAuth MCP host that
+	// happens to send UCP-Agent is not subject to the UCP identity binding.
+	const ucp = hasHttpSignature(request) ? ucpAuthContextFor(request) : undefined;
+	const verify = await verifyAgentRequest(request, {
+		expectedResource: shopResourceUrl(request).href,
+		...(ucp && { ucp }),
+	});
 	if (!verify.ok) {
-		return verify.status === 403
-			? jsonRpcError(403, -32001, verify.reason)
-			: challenge(request, verify.reason);
+		if (verify.status === 403) return jsonRpcError(403, -32001, verify.reason);
+		if (verify.status === 401) return challenge(request, verify.reason);
+		return jsonRpcError(verify.status, -32000, verify.reason);
 	}
 
 	return serveMcp(handler, rebuildRequest(request, verify.bodyText), {

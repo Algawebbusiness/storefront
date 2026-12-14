@@ -11,6 +11,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyAgent } from "@/lib/channels/shared/agent-webhooks";
+import { publishedSigningKeys } from "@/lib/channels/shared/signing";
+import { verifyMessage } from "@/lib/http/http-signatures";
 
 const fetchSpy = vi.fn<(url: string, init?: unknown) => Promise<Response>>();
 vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({
@@ -49,11 +51,22 @@ describe("notifyAgent", () => {
 		expect(out.attempts).toBe(1);
 		expect(fetchSpy).toHaveBeenCalledOnce();
 		const call = fetchSpy.mock.calls[0]!;
-		const init = call[1] as { method: string; headers: Record<string, string> };
+		const init = call[1] as { method: string; headers: Record<string, string>; body: string };
 		const headers = init.headers;
-		expect(headers["UCP-Event-Type"]).toBe("return.refunded");
-		expect(headers["UCP-Signature"]).toMatch(/^keyid=".+",alg="ed25519",sig=".+"$/);
+		expect(headers["ucp-event-type"]).toBe("return.refunded");
+		expect(headers["ucp-agent"]).toMatch(/^profile="https?:\/\/.+\/\.well-known\/ucp"$/);
+		expect(headers["ucp-signature"]).toBeUndefined();
 		expect(init.method).toBe("POST");
+		// RFC 9421: verifiable with the key from our published keys[].
+		const verified = await verifyMessage(
+			{ kind: "request", method: "POST", url: call[0], headers: new Headers(headers) },
+			{
+				keys: await publishedSigningKeys(),
+				body: init.body,
+				required: ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"],
+			},
+		);
+		expect(verified.ok).toBe(true);
 
 		// Audit log line emitted
 		const auditLine = logSpy.mock.calls.find(

@@ -1359,6 +1359,8 @@ S = small (config/1-file, ~minutes) · M = medium (a few files + logic) · L = l
 
 ### BLOCK 5 — ed25519 signature scheme · size: **L** · (nonce store ties to Block 9)
 
+> **Superseded (UCP M5, branch `feat/ucp-2026-08-25`, 2026-12):** the custom scheme below was replaced by RFC 9421 HTTP message signatures (ES256, `Content-Digest`, profile-origin identity binding). Replay protection now comes from the signed `Idempotency-Key`; there is no nonce store. Contract: `docs/agent-request-signing.md`.
+
 - [x] [HIGH] Canonical signed-request scheme. New `buildSigningString({method, pathWithQuery, timestamp, nonce, bodyHashHex})` + `sha256Hex` in `signing.ts`. `verifySignedRequest` now: requires `UCP-Timestamp` (±300s skew) + `UCP-Nonce`; verifies the ed25519 sig over the canonical string (binds method/path/query/timestamp/nonce/body-hash, so a captured sig can't be replayed to another verb/path/resource and bodiless GETs no longer all sign `""`); rejects replayed nonces via `store.setnx` (new KvStore primitive, per-agent, TTL=skew); and reads the body STRICTLY (read failure → 401, was fail-open `""`). CWE-347. +3 anti-replay tests; auth.test signed cases rewritten to the canonical scheme; 561/561; tsc 0.
   - **Breaking protocol change — now SPECCED (resolved):** published machine-readable in the UCP profile (`GET /.well-known/ucp` → `request_signing`: required headers, canonical-string template, ed25519, 300s skew) + human spec `docs/agent-request-signing.md` (Web Crypto reference impl + curl pitfalls). New `UcpRequestSigning` type + profile field + a profile test locking the contract. Integrators discover signing from `/.well-known/ucp` — no out-of-band coordination. Outbound agent-webhook signing (server→agent, body-only) unchanged.
 

@@ -5,9 +5,12 @@
  *   1. `UCP_ENABLED` — 404 when off.
  *   2. Body read with a size cap (413) and a JSON content type (415).
  *   3. `UCP-Agent` — RFC 8941 dictionary with a `profile` string (400).
- *   4. Authentication — `verifyAgentRequest` (signature / OAuth / API key);
- *      401 with `WWW-Authenticate: Bearer realm="ucp"`, 403 for a suspended or
- *      revoked agent.
+ *   4. Authentication — `verifyAgentRequest` with the UCP context: RFC 9421
+ *      signature (keys from the platform profile, agent from its origin) /
+ *      OAuth / API key, plus the `UCP-Agent` identity binding. Signature and
+ *      profile failures carry their spec codes (`signature_invalid`,
+ *      `digest_mismatch`, `profile_not_trusted`, …); other failures are 401
+ *      with `WWW-Authenticate: Bearer realm="ucp"`, or 403.
  *   5. Platform profile resolution and version negotiation
  *      (400 / 424 / 422 / 422, 503 when the discovery budget is spent).
  *   6. The operation's root capability must be in the intersection, else a
@@ -22,13 +25,18 @@
  * must return the stored result, not be re-checked against a spending cap
  * the first call already consumed.
  *
- * Response signing (RFC 9421) is added in M5; until then replies are plain
- * JSON with `Cache-Control: no-store`.
+ * Replies are JSON with `Cache-Control: no-store`. They are signed per
+ * RFC 9421 (`@status`, `content-digest`, `content-type`) according to
+ * {@link UcpOperation.signResponse} and `UCP_SIGN_RESPONSES`: by default
+ * every mutating operation, never catalog reads, always `complete_checkout`.
+ * A body whose `Content-Digest` does not match is refused (400
+ * `digest_mismatch`) even when the request is not signed.
  */
 import { runGuarded, type GuardContext } from "@/lib/commerce/guard";
 import {
 	verifyAgentRequest,
 	SYNTHETIC_LEGACY_AGENT,
+	type AgentAuthFailure,
 	type AgentAuthSuccess,
 } from "@/lib/commerce/identity/authenticate";
 import type { CommerceCaller } from "@/lib/commerce/identity/caller";
@@ -36,12 +44,15 @@ import { withIdempotencyKey } from "@/lib/commerce/identity/idempotency";
 import { toPrincipal } from "@/lib/commerce/identity/principal";
 import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry-types";
 import type { Principal } from "@/lib/commerce/model/principal";
+import { contentDigestMatches } from "@/lib/http/http-signatures";
+import { signResponseHeaders } from "../shared/signing";
 import { businessErrorReply, errorMessage, transportError, type UcpReply } from "./errors";
 import { isActive, negotiate, parseUcpAgentHeader, responseCapabilities, type Negotiated } from "./negotiate";
 import {
 	CONFORMANCE_AGENT_ID,
 	conformanceModeEnabled,
 	resolvePlatformProfile,
+	resolveSignerKeys,
 	validateProfileUrl,
 } from "./platform-profile";
 import type { CapabilityMap } from "./registry";
@@ -73,6 +84,12 @@ export interface UcpOperation<P> {
 	computeAmountCents?: (ctx: UcpPreGuardContext<P>) => Promise<number | null> | number | null;
 	/** `false` when the body carries a credential (payment instruments). */
 	logRequestBody?: boolean;
+	/**
+	 * `"always"`: sign every reply whatever `UCP_SIGN_RESPONSES` says
+	 * (`complete_checkout`). Otherwise mutating operations are signed unless
+	 * `UCP_SIGN_RESPONSES=required`, and all of them with `=all`.
+	 */
+	signResponse?: "always";
 	maxBodyBytes?: number;
 	/** Fallback web experience for negotiation failures. */
 	continueUrl?: (params: P) => string;
@@ -130,7 +147,8 @@ export async function readBodyCapped(request: Request, maxBytes: number): Promis
 		bytes.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
-	return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+	// Keep a BOM: the text must re-encode to the exact bytes Content-Digest covers.
+	return new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(bytes);
 }
 
 /**
@@ -183,14 +201,34 @@ function isJsonContentType(value: string | null): boolean {
 	return type === "application/json" || (type.startsWith("application/") && type.endsWith("+json"));
 }
 
-/** Serialize a reply. */
-export function replyToResponse(reply: UcpReply, requestId?: string): Response {
+/** Whether replies of `op` are signed (`UCP_SIGN_RESPONSES`: `mutating` default, `all`, `required`). */
+export function signsResponses(op: Pick<UcpOperation<unknown>, "mutating" | "signResponse">): boolean {
+	if (op.signResponse === "always") return true;
+	const policy = process.env.UCP_SIGN_RESPONSES?.trim().toLowerCase();
+	if (policy === "all") return true;
+	if (policy === "required") return false;
+	return op.mutating === true;
+}
+
+/** Serialize a reply; with `sign`, add `Content-Digest` and an RFC 9421 signature. */
+export async function replyToResponse(reply: UcpReply, requestId?: string, sign = false): Promise<Response> {
 	const headers = new Headers(reply.headers);
 	headers.set("Cache-Control", "no-store");
 	if (requestId) headers.set("Request-Id", requestId);
-	if (reply.body === undefined) return new Response(null, { status: reply.status, headers });
-	headers.set("Content-Type", "application/json");
-	return new Response(JSON.stringify(reply.body), { status: reply.status, headers });
+	const body = reply.body === undefined ? "" : JSON.stringify(reply.body);
+	if (body) headers.set("Content-Type", "application/json");
+	if (sign) {
+		try {
+			await signResponseHeaders(reply.status, body, headers);
+		} catch (err) {
+			// Never lose a reply (e.g. a completed order) over a signing failure.
+			console.error(
+				"[ucp] response signing failed; replying unsigned:",
+				err instanceof Error ? err.message : err,
+			);
+		}
+	}
+	return new Response(body || null, { status: reply.status, headers });
 }
 
 /** Wrap a UCP REST operation. Use as the export of a route file. */
@@ -202,7 +240,7 @@ export function withUcpOperation<P = Record<string, never>>(
 		const rawRequestId = request.headers.get("request-id");
 		const requestId = rawRequestId && REQUEST_ID_PATTERN.test(rawRequestId) ? rawRequestId : undefined;
 		const reply = await handle(op, handler, request, routeCtx);
-		return replyToResponse(reply, requestId);
+		return replyToResponse(reply, requestId, process.env.UCP_ENABLED === "true" && signsResponses(op));
 	};
 }
 
@@ -232,24 +270,27 @@ async function handle<P>(
 			return transportError("unsupported_media_type", "Request bodies must be application/json.");
 		}
 	}
+	const digest = request.headers.get("content-digest");
+	if (digest !== null && !(await contentDigestMatches(digest, bodyText))) {
+		return transportError("digest_mismatch", "The Content-Digest header does not match the request body.");
+	}
 
 	// 3. UCP-Agent.
 	const agentHeader = parseUcpAgentHeader(request.headers.get("ucp-agent"));
 	if (!agentHeader.ok) return transportError("invalid_profile_url", agentHeader.content, { continueUrl });
 
 	// 4. Authentication.
-	const verified = await verifyAgentRequest(withBody(request, bodyText));
+	const verified = await verifyAgentRequest(withBody(request, bodyText), {
+		ucp: { profileUrl: agentHeader.profileUrl, resolveKeys: resolveSignerKeys },
+	});
 	let auth: AgentAuthSuccess;
 	if (verified.ok) {
 		auth = { ...verified, profileUrl: agentHeader.profileUrl };
 	} else {
-		const anonymous =
-			verified.status === 401 ? conformanceIdentity(request, bodyText, agentHeader.profileUrl) : null;
-		if (!anonymous) {
-			return verified.status === 403
-				? transportError("forbidden", verified.reason)
-				: transportError("unauthorized", verified.reason);
-		}
+		const unauthenticated =
+			verified.status === 401 && (verified.code === undefined || verified.code === "signature_missing");
+		const anonymous = unauthenticated ? conformanceIdentity(request, bodyText, agentHeader.profileUrl) : null;
+		if (!anonymous) return authFailureReply(verified, continueUrl);
 		auth = anonymous;
 	}
 
@@ -385,6 +426,23 @@ async function handle<P>(
 					retryAfterS: 5,
 				},
 			);
+	}
+}
+
+function authFailureReply(failure: AgentAuthFailure, continueUrl: string): UcpReply {
+	switch (failure.code) {
+		case undefined:
+			return failure.status === 403
+				? transportError("forbidden", failure.reason)
+				: transportError("unauthorized", failure.reason);
+		case "service_unavailable":
+			return transportError("service_unavailable", failure.reason, { retryAfterS: 60 });
+		case "invalid_profile_url":
+		case "profile_unreachable":
+		case "profile_malformed":
+			return transportError(failure.code, failure.reason, { continueUrl });
+		default:
+			return transportError(failure.code, failure.reason);
 	}
 }
 

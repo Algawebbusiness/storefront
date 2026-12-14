@@ -205,6 +205,7 @@ Doplněno 14. 12. 2026 po fázi 2:
   dnes registrované agenty je to nekompatibilní změna.
 - **Doporučení:** odstranit bez přechodného období; potřebuji potvrzení, že žádní takoví
   agenti neexistují. Každý obchod dostane nový podpisový klíč.
+- **Stav:** potvrzeno a provedeno v UCP M5 (větev `feat/ucp-2026-08-25`).
 
 ### R12 — Přenos do odvozených projektů
 

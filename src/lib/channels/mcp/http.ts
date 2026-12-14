@@ -23,11 +23,20 @@ export function jsonRpcError(status: number, code: number, message: string, head
 	return Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status, headers });
 }
 
-/** True when the request carries agent credentials (Bearer, or a UCP signature pair). */
+/** True when the request carries an RFC 9421 signature with a `UCP-Agent` profile to resolve its key. */
+export function hasHttpSignature(request: Request): boolean {
+	return Boolean(
+		request.headers.get("Signature-Input") &&
+		request.headers.get("Signature") &&
+		request.headers.get("UCP-Agent"),
+	);
+}
+
+/** True when the request carries agent credentials (Bearer, or a signed UCP request). */
 export function hasAgentCredentials(request: Request): boolean {
 	const auth = request.headers.get("Authorization");
 	if (auth?.startsWith("Bearer ")) return true;
-	return Boolean(request.headers.get("UCP-Signature") && request.headers.get("UCP-Agent"));
+	return hasHttpSignature(request);
 }
 
 /** Verified identity → SDK `AuthInfo`. The raw credential never leaves the route. */

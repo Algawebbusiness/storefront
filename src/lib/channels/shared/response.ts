@@ -1,37 +1,27 @@
 /**
- * Signed JSON response helpers for UCP/ACP endpoints (Phase A3).
+ * Signed JSON responses for the agent endpoints that still use the
+ * pre-2026-08-25 route wrapper (`withUcpRoute`: orders, returns, payment
+ * mandates, approvals).
  *
- * Every response from `/api/ucp/rest/*` (and ACP for consistency) carries a
- * `UCP-Signature` header so agents can verify authenticity against the public
- * key published in `/.well-known/ucp`.
- *
- * Header format (RFC 9421-inspired since the UCP 2026-04-08 spec doesn't
- * pin a wire format):
- *
- *   UCP-Signature: keyid="<kid>",alg="ed25519",sig="<base64>"
+ * Signed per RFC 9421 with the store's ES256 key (`./signing`): a
+ * `Content-Digest` over the body and a signature over `@status`,
+ * `content-digest` and `content-type`. Platforms verify against the key with
+ * the same `kid` in `/.well-known/ucp` `keys[]`.
  *
  * Do NOT use these helpers for cacheable public responses (sitemap, llms.txt,
  * `/.well-known/ucp` itself). Sign only agent-facing endpoints.
  */
 
-import { getSigningKey, signPayload } from "./signing";
+import { signResponseHeaders } from "./signing";
 
-/** Header name used to carry the response signature. */
-export const SIGNATURE_HEADER = "UCP-Signature";
-
-/**
- * Serialize `data` as JSON, sign the body with the active ed25519 key, and
- * return a Response with the signature header attached.
- */
+/** Serialize `data` as JSON and sign the response. */
 export async function signedJsonResponse<T>(data: T, init?: ResponseInit): Promise<Response> {
 	const body = JSON.stringify(data);
-	const [signature, { keyId }] = await Promise.all([signPayload(body), getSigningKey()]);
-
+	const status = init?.status ?? 200;
 	const headers = new Headers(init?.headers);
 	headers.set("Content-Type", "application/json");
-	headers.set(SIGNATURE_HEADER, formatSignatureHeader(keyId, signature));
-
-	return new Response(body, { ...init, headers });
+	await signResponseHeaders(status, body, headers);
+	return new Response(body, { ...init, status, headers });
 }
 
 /** Signed 401 response (replacement for `unauthorizedResponse` on UCP/ACP routes). */
@@ -46,8 +36,4 @@ export async function signedProtocolDisabled(protocol: string): Promise<Response
 		{ error: { code: "not_found", message: `${protocol} is not enabled on this store` } },
 		{ status: 404 },
 	);
-}
-
-function formatSignatureHeader(keyId: string, signature: string): string {
-	return `keyid="${keyId}",alg="ed25519",sig="${signature}"`;
 }

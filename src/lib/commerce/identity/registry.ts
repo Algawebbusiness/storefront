@@ -19,12 +19,13 @@
  */
 
 import { payloadFetch } from "@/lib/payload/client";
-import type {
-	AgentIdentity,
-	AgentLookup,
-	AgentRateLimit,
-	AgentScope,
-	AgentSpendingLimit,
+import {
+	normalizeProfileOrigin,
+	type AgentIdentity,
+	type AgentLookup,
+	type AgentRateLimit,
+	type AgentScope,
+	type AgentSpendingLimit,
 } from "@/lib/commerce/identity/registry-types";
 
 const CACHE_TTL_SECONDS = 300;
@@ -39,6 +40,22 @@ let envRegistryParseError: string | null = null;
 export async function lookupAgent(id: string): Promise<AgentLookup> {
 	const fromPayload = await tryPayload(id);
 	const candidate = fromPayload ?? findInEnvRegistry(id);
+	if (!candidate) return { found: false, reason: "unknown" };
+	if (candidate.status === "suspended") return { found: false, reason: "suspended" };
+	if (candidate.status === "revoked") return { found: false, reason: "revoked" };
+	return { found: true, agent: candidate };
+}
+
+/**
+ * Look up the agent bound to a platform profile origin (`profile_origin`).
+ * `origin` must already be in `URL.origin` form. Same "unknown / suspended /
+ * revoked" distinction as {@link lookupAgent}; with several records on one
+ * origin the first is used (the operator should not configure that).
+ */
+export async function lookupAgentByProfileOrigin(origin: string): Promise<AgentLookup> {
+	const fromPayload = await tryPayloadByOrigin(origin);
+	const candidate =
+		fromPayload ?? getEnvRegistry().find((a) => normalizeProfileOrigin(a.profile_origin) === origin) ?? null;
 	if (!candidate) return { found: false, reason: "unknown" };
 	if (candidate.status === "suspended") return { found: false, reason: "suspended" };
 	if (candidate.status === "revoked") return { found: false, reason: "revoked" };
@@ -90,6 +107,18 @@ async function tryPayload(id: string): Promise<AgentIdentity | null> {
 	);
 	const doc = result?.docs[0];
 	return doc ? normalizePayloadDoc(doc) : null;
+}
+
+async function tryPayloadByOrigin(origin: string): Promise<AgentIdentity | null> {
+	const result = await payloadFetch<PayloadListResponse<PayloadAgentDoc>>(
+		`/agents?where[profile_origin][equals]=${encodeURIComponent(origin)}&limit=1`,
+		CACHE_TTL_SECONDS,
+	);
+	const doc = result?.docs[0];
+	if (!doc) return null;
+	const agent = normalizePayloadDoc(doc);
+	// The CMS compares strings; only an exact normalized match binds.
+	return normalizeProfileOrigin(agent.profile_origin) === origin ? agent : null;
 }
 
 async function tryPayloadList(): Promise<AgentIdentity[] | null> {
@@ -151,7 +180,6 @@ function coerceAgentIdentity(raw: unknown): AgentIdentity[] {
 	const display_name = typeof r.display_name === "string" ? r.display_name : null;
 	const platform = isPlatform(r.platform) ? r.platform : null;
 	const status = isStatus(r.status) ? r.status : null;
-	const public_key = typeof r.public_key === "string" ? r.public_key : null;
 	const scope = Array.isArray(r.scope) ? r.scope.filter(isScope) : null;
 	const spending_limit = coerceSpendingLimit(r.spending_limit);
 	const rate_limit = coerceRateLimit(r.rate_limit);
@@ -163,7 +191,6 @@ function coerceAgentIdentity(raw: unknown): AgentIdentity[] {
 		display_name === null ||
 		platform === null ||
 		status === null ||
-		public_key === null ||
 		scope === null ||
 		spending_limit === null ||
 		rate_limit === null ||
@@ -179,13 +206,18 @@ function coerceAgentIdentity(raw: unknown): AgentIdentity[] {
 		display_name,
 		platform,
 		status,
-		public_key,
 		scope,
 		spending_limit,
 		rate_limit,
 		created_at,
 		updated_at,
 	};
+	if (r.profile_origin !== undefined) {
+		const origin = normalizeProfileOrigin(r.profile_origin);
+		if (origin) agent.profile_origin = origin;
+		else console.warn(`[agent-registry] ignoring invalid profile_origin on env entry: id=${id}`);
+	}
+	if (typeof r.public_key === "string") agent.public_key = r.public_key;
 	if (typeof r.contact_email === "string") agent.contact_email = r.contact_email;
 	if (typeof r.notes === "string") agent.notes = r.notes;
 	return [agent];

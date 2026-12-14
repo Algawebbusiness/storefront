@@ -84,13 +84,23 @@ export interface AgentIdentity {
 	platform: AgentPlatform;
 	status: AgentStatus;
 	/**
-	 * Base64-encoded raw 32-byte ed25519 public key. Same format as the
-	 * `signing_keys[].public_key` we publish in our own profile (A3).
+	 * Origin of the platform's UCP profile, e.g. `https://platform.example`:
+	 * the agent's identity binding (UCP overview, "Identity Binding").
 	 *
-	 * Empty string allowed only for `SYNTHETIC_LEGACY_AGENT` (B9), which
-	 * represents the deprecated `AGENT_API_KEYS` bearer flow.
+	 *  - A request signed (RFC 9421) with a key from a profile on this origin
+	 *    acts as this agent.
+	 *  - An OAuth caller bound to this agent may only present a `UCP-Agent`
+	 *    profile on this origin.
+	 *
+	 * Without it the agent cannot be used on the UCP endpoints.
 	 */
-	public_key: string;
+	profile_origin?: string;
+	/**
+	 * @deprecated Unused since UCP M5: platforms publish their signing keys
+	 * in their own profile (`keys[]`), resolved via `profile_origin`. Kept
+	 * optional so existing registry records still load.
+	 */
+	public_key?: string;
 	scope: AgentScope[];
 	spending_limit: AgentSpendingLimit;
 	rate_limit: AgentRateLimit;
@@ -107,6 +117,24 @@ export interface AgentIdentity {
  */
 export type AgentLookup =
 	{ found: true; agent: AgentIdentity } | { found: false; reason: "unknown" | "suspended" | "revoked" };
+
+/**
+ * Normalize a configured profile origin: an absolute https URL with no path,
+ * query, fragment or credentials (a trailing `/` is tolerated). Returns the
+ * `URL.origin` form, or null when the value is not an origin.
+ */
+export function normalizeProfileOrigin(raw: unknown): string | null {
+	if (typeof raw !== "string" || raw.length === 0 || raw.length > 2048) return null;
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== "https:" || url.username || url.password) return null;
+	if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) return null;
+	return url.origin;
+}
 
 /** Predicate: does this agent currently hold the given scope? */
 export function hasScope(agent: AgentIdentity, scope: AgentScope): boolean {

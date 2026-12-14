@@ -92,44 +92,10 @@ export interface UcpPaymentHandler {
 }
 
 /**
- * Public signing key as an RFC 8037 OKP JWK (Ed25519), per the 2026-04-08
- * `signing_key` schema. `algorithm` / `public_key` are the pre-M1 members,
- * kept as permitted extra JWK members so existing verifiers keep working;
- * removed with M5.
+ * Public signing key as published in `keys[]` (`jwk_public_key`): the ES256
+ * key that signs responses and webhooks (RFC 9421), plus an optional Ed25519 key.
  */
-export interface UcpSigningKey {
-	kid: string;
-	kty: "OKP";
-	crv: "Ed25519";
-	/** Raw 32-byte public key, base64url (no padding). */
-	x: string;
-	use: "sig";
-	alg: "EdDSA";
-	/** @deprecated pre-M1 member; read `kty`/`crv`/`alg` instead. */
-	algorithm: "ed25519";
-	/** @deprecated pre-M1 member (standard base64 of the raw key); read `x` instead. */
-	public_key: string;
-}
-
-/**
- * How an agent must sign requests to this storefront (discovery for the B3
- * signed-request scheme). Published in the UCP profile so integrators can
- * implement it without out-of-band docs.
- */
-export interface UcpRequestSigning {
-	algorithm: "ed25519";
-	/** Headers every signed request must carry. */
-	required_headers: string[];
-	/** The exact string that is signed, with `\n` between the listed fields. */
-	canonical_string: string;
-	canonical_string_fields: string[];
-	/** Format of the `UCP-Signature` header value. */
-	signature_header_format: string;
-	timestamp: string;
-	nonce: string;
-	body_hash: string;
-	max_clock_skew_seconds: number;
-}
+export type { PublicSigningJwk as UcpSigningKey } from "../shared/signing";
 
 /** UCP response wrapper — every UCP response includes this metadata */
 export interface UcpResponseMeta {

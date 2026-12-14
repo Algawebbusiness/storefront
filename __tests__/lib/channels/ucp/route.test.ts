@@ -446,3 +446,171 @@ describe("readBodyCapped", () => {
 		await expect(readBodyCapped(request, 10)).rejects.toThrow();
 	});
 });
+
+// ── RFC 9421 (M5) ─────────────────────────────────────────────────────────────
+
+describe("withUcpOperation — RFC 9421 signatures", () => {
+	async function platformKey(kid = "platform-2026") {
+		const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+			"sign",
+			"verify",
+		])) as CryptoKeyPair;
+		const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+		return { privateKey: pair.privateKey, publicJwk: { kid, kty: "EC", crv: "P-256", x: jwk.x!, y: jwk.y! } };
+	}
+
+	async function signed(
+		key: Awaited<ReturnType<typeof platformKey>>,
+		body: string,
+		extra: Record<string, string> = {},
+	) {
+		const { contentDigestHeader, signMessage } = await import("@/lib/http/http-signatures");
+		const url = "https://shop.example/api/ucp/rest/checkout-sessions";
+		const headers = new Headers({
+			"UCP-Agent": `profile="${PROFILE_URL}"`,
+			"Content-Type": "application/json",
+			"Content-Digest": await contentDigestHeader(body),
+			...extra,
+		});
+		const components = ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"];
+		if (headers.has("idempotency-key")) components.push("idempotency-key");
+		const sig = await signMessage(
+			{ kind: "request", method: "POST", url, headers },
+			{
+				components,
+				keyid: key.publicJwk.kid,
+				created: Math.floor(Date.now() / 1000),
+				sign: async (data) =>
+					new Uint8Array(
+						await crypto.subtle.sign(
+							{ name: "ECDSA", hash: "SHA-256" },
+							key.privateKey,
+							data as BufferSource,
+						),
+					),
+			},
+		);
+		headers.set("Signature-Input", sig.signatureInput);
+		headers.set("Signature", sig.signature);
+		return new Request(url, { method: "POST", headers, body });
+	}
+
+	function registerPlatform() {
+		vi.stubEnv("PAYLOAD_API_URL", "");
+		vi.stubEnv(
+			"AGENT_REGISTRY_JSON",
+			JSON.stringify([
+				{
+					id: "platform-agent",
+					display_name: "Platform",
+					platform: "custom",
+					status: "active",
+					profile_origin: "https://platform.example",
+					scope: ["checkout.create"],
+					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
+					rate_limit: { requests_per_minute: 60, sessions_per_day: 100 },
+					created_at: "2026-12-01T00:00:00Z",
+					updated_at: "2026-12-01T00:00:00Z",
+				},
+			]),
+		);
+	}
+
+	beforeEach(async () => {
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "https://shop.example");
+		const { _resetEnvRegistryCache } = await import("@/lib/commerce/identity/registry");
+		_resetEnvRegistryCache();
+	});
+
+	it("authenticates a signed request with the key from the platform profile (one profile fetch)", async () => {
+		registerPlatform();
+		const key = await platformKey();
+		serveProfile({ ...platformProfile(), keys: [key.publicJwk] });
+		const handler = vi.fn(async (ctx: { caller: { agent: { id: string } }; version: string }) => ({
+			status: 201,
+			body: { ucp: { version: ctx.version }, agent: ctx.caller.agent.id },
+		}));
+		const res = await withUcpOperation(CREATE, handler)(await signed(key, "{}"));
+		expect(res.status).toBe(201);
+		expect(await res.json()).toMatchObject({ agent: "platform-agent" });
+		expect(safeFetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("rejects a forged signature with signature_invalid before the handler runs", async () => {
+		registerPlatform();
+		const key = await platformKey();
+		const forger = await platformKey();
+		serveProfile({ ...platformProfile(), keys: [key.publicJwk] });
+		const handler = okHandler();
+		const res = await withUcpOperation(CREATE, handler)(await signed(forger, "{}"));
+		expect(res.status).toBe(401);
+		expect(await res.json()).toMatchObject({ code: "signature_invalid" });
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it("an unregistered platform gets 403 profile_not_trusted without a profile fetch", async () => {
+		vi.stubEnv("AGENT_REGISTRY_JSON", "[]");
+		vi.stubEnv("PAYLOAD_API_URL", "");
+		const key = await platformKey();
+		const res = await withUcpOperation(CREATE, okHandler())(await signed(key, "{}"));
+		expect(res.status).toBe(403);
+		expect(await res.json()).toMatchObject({ code: "profile_not_trusted" });
+		expect(safeFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("refuses an unsigned body whose Content-Digest does not match (400 digest_mismatch)", async () => {
+		const handler = okHandler();
+		const res = await withUcpOperation(
+			CREATE,
+			handler,
+		)(
+			req({
+				body: '{"a":1}',
+				headers: { "Content-Digest": "sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:" },
+			}),
+		);
+		expect(res.status).toBe(400);
+		expect(await res.json()).toMatchObject({ code: "digest_mismatch" });
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it("signs mutating replies, not catalog reads, and always signs signResponse=always", async () => {
+		const { publishedSigningKeys } = await import("@/lib/channels/shared/signing");
+		const { verifyMessage } = await import("@/lib/http/http-signatures");
+		const mutating = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const body = await mutating.clone().text();
+		expect(
+			(
+				await verifyMessage(
+					{ kind: "response", status: mutating.status, headers: mutating.headers },
+					{
+						keys: await publishedSigningKeys(),
+						body,
+						required: ["@status", "content-digest", "content-type"],
+					},
+				)
+			).ok,
+		).toBe(true);
+
+		const read: UcpOperation<Record<string, never>> = {
+			...CREATE,
+			operation: "search_catalog",
+			mutating: false,
+		};
+		const catalog = await withUcpOperation(read, okHandler())(req({ body: "{}" }));
+		expect(catalog.headers.get("Signature")).toBeNull();
+
+		vi.stubEnv("UCP_SIGN_RESPONSES", "required");
+		const quiet = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		expect(quiet.headers.get("Signature")).toBeNull();
+		const always = await withUcpOperation(
+			{ ...CREATE, signResponse: "always" },
+			okHandler(),
+		)(req({ body: "{}" }));
+		expect(always.headers.get("Signature")).toMatch(/^sig1=:/);
+
+		vi.stubEnv("UCP_SIGN_RESPONSES", "all");
+		const all = await withUcpOperation(read, okHandler())(req({ body: "{}" }));
+		expect(all.headers.get("Signature")).toMatch(/^sig1=:/);
+	});
+});

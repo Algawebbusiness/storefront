@@ -79,12 +79,20 @@ export const Agents: CollectionConfig = {
 			],
 		},
 		{
-			name: "public_key",
-			type: "textarea",
-			required: true,
+			name: "profile_origin",
+			type: "text",
+			index: true,
 			admin: {
 				description:
-					"Base64-encoded raw 32-byte ed25519 public key. Used to verify UCP-Signature on incoming requests.",
+					"Origin of the platform's UCP profile, e.g. https://platform.example. Requests signed (RFC 9421) with a key from that profile act as this agent; required to use the UCP endpoints.",
+			},
+		},
+		{
+			name: "public_key",
+			type: "textarea",
+			admin: {
+				description:
+					"Deprecated and ignored since UCP 2026-08-25: platforms publish signing keys in their own profile.",
 			},
 		},
 		{

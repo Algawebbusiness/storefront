@@ -6,7 +6,7 @@
  * *how* they're guarded:
  *
  *   1. `UCP_ENABLED` feature flag — 404 when off.
- *   2. `verifyAgentRequest` — signed request / OAuth / legacy bearer.
+ *   2. `verifyAgentRequest` — RFC 9421 signature / OAuth / legacy bearer.
  *   3-5. `runGuarded` (`@/lib/commerce/guard`) — scope (403), limits (429
  *      with `Retry-After`), activity log. The same chain ACP and MCP use.
  *
@@ -25,6 +25,7 @@ import type { withAgentActivityLog } from "@/lib/commerce/identity/activity-log"
 import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
 import { toPrincipal } from "@/lib/commerce/identity/principal";
 import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry-types";
+import { ucpAuthContextFor } from "../ucp/platform-profile";
 import { signedJsonResponse, signedProtocolDisabled, signedUnauthorized } from "./response";
 
 /**
@@ -108,8 +109,15 @@ export function withUcpRoute<P = Record<string, never>>(
 ): (request: Request, ctx?: UcpRouteContext<P>) => Promise<Response> {
 	return async (request, ctx) => {
 		if (process.env.UCP_ENABLED !== "true") return signedProtocolDisabled("UCP");
-		const verify = await verifyAgentRequest(request);
+		const ucp = ucpAuthContextFor(request);
+		const verify = await verifyAgentRequest(request, ucp ? { ucp } : {});
 		if (!verify.ok) {
+			if (verify.code) {
+				return signedJsonResponse(
+					{ error: { code: verify.code, message: verify.reason } },
+					{ status: verify.status },
+				);
+			}
 			return verify.status === 403 ? signedForbidden(verify.reason) : signedUnauthorized(verify.reason);
 		}
 		const params = ctx?.params ? await ctx.params : ({} as P);

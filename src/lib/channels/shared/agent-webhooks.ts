@@ -7,9 +7,16 @@
  *
  *   POST <webhook_url>
  *   Content-Type: application/json
- *   UCP-Signature: keyid="…",alg="ed25519",sig="<base64>"
+ *   UCP-Agent: profile="<store>/.well-known/ucp"
  *   UCP-Event-Type: <event.type>
+ *   Content-Digest: sha-256=:<base64>:
+ *   Signature-Input: sig1=("@method" "@authority" "@path" "ucp-agent" "content-digest" "content-type");created=…;keyid="<kid>"
+ *   Signature: sig1=:<base64>:
  *   { ...event JSON... }
+ *
+ * Signed per RFC 9421 with the store's ES256 key; the receiver verifies
+ * against `keys[]` of the business profile named in `UCP-Agent`
+ * (signatures.md, "When Signatures Apply": webhooks MUST be signed).
  *
  * Delivery is best-effort with exponential backoff (2^attempt seconds).
  * Failures are logged via `[agent-log]` and `[agent-webhook]` so an external
@@ -17,11 +24,11 @@
  * abort the originating webhook handler / cron / route.
  *
  * Edge runtime: this module uses `globalThis.crypto.subtle` indirectly via
- * `signPayload`, and `fetch` is global. No `node:crypto` imports.
+ * `signRequestHeaders`, and `fetch` is global. No `node:crypto` imports.
  */
 
 import { logAgentAction } from "@/lib/commerce/identity/activity-log";
-import { getSigningKey, signPayload } from "./signing";
+import { signRequestHeaders } from "./signing";
 import { OutboundUrlBlockedError, safeFetch } from "@/lib/commerce/identity/outbound-fetch";
 import { validateOutboundWebhookUrl, webhookHostAllowlist } from "@/lib/commerce/identity/url-guard";
 
@@ -47,8 +54,8 @@ export interface NotifyResult {
 /**
  * Send `event` to `webhook_url` with up to `MAX_ATTEMPTS` tries, backing off
  * exponentially (2s, 4s, 8s, 16s, 32s by default). Each attempt:
- *   - signs the JSON body with our ed25519 key,
- *   - attaches `UCP-Signature` (RFC-9421 inspired) and `UCP-Event-Type`,
+ *   - signs the request per RFC 9421 with our ES256 key,
+ *   - attaches `UCP-Agent` (our profile) and `UCP-Event-Type`,
  *   - treats any 2xx as success.
  *
  * Final outcome is logged to `agent-activity` for auditability.
@@ -80,8 +87,16 @@ export async function notifyAgent(
 		emitted_at: event.emitted_at ?? new Date().toISOString(),
 	};
 	const body = JSON.stringify(enriched);
-	const [signature, { keyId }] = await Promise.all([signPayload(body), getSigningKey()]);
-	const sigHeader = `keyid="${keyId}",alg="ed25519",sig="${signature}"`;
+	const headers = await signRequestHeaders(
+		"POST",
+		webhook_url,
+		body,
+		new Headers({
+			"Content-Type": "application/json",
+			"UCP-Agent": `profile="${storeProfileUrl()}"`,
+			"UCP-Event-Type": enriched.type,
+		}),
+	);
 
 	let lastStatus: number | undefined;
 	let lastError: string | undefined;
@@ -96,11 +111,7 @@ export async function notifyAgent(
 			// bounced to an internal target.
 			const res = await safeFetch(webhook_url, {
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					"UCP-Signature": sigHeader,
-					"UCP-Event-Type": enriched.type,
-				},
+				headers: Object.fromEntries(headers),
 				body,
 				allowlist: webhookHostAllowlist(),
 				timeoutMs: 10_000,
@@ -133,6 +144,11 @@ export async function notifyAgent(
 }
 
 const MAX_ATTEMPTS = 5;
+
+/** The business profile receivers resolve our signing keys from. */
+function storeProfileUrl(): string {
+	return `${(process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000").replace(/\/+$/, "")}/.well-known/ucp`;
+}
 
 function backoffMs(attempt: number): number {
 	return Math.pow(2, attempt) * 1000;

@@ -2,14 +2,14 @@
  * QUAL-04 — small correctness fixes, one assertion group per point.
  *  1. Sitelinks SearchAction must target the parameter /search actually reads.
  *  2. OrderReceipt must not print a made-up "$0.00" when the total is unknown.
- *  4. parseSignatureHeader must keep base64 "=" padding in the signature.
+ *  4. Signature parsing must keep base64 "=" padding in the signature (now RFC 9421).
  *  6. robots.txt must block the channel-scoped private routes and /oauth/.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { buildWebSiteJsonLd } from "@/lib/seo/json-ld";
-import { parseSignatureHeader } from "@/lib/commerce/identity/request-signing";
+import { parseSignatures } from "@/lib/http/http-signatures";
 import robots from "@/app/robots";
 import { OrderReceipt } from "@/mcp-apps/src/components/OrderReceipt";
 
@@ -43,10 +43,11 @@ describe("QUAL-04 point 2 — OrderReceipt with an unknown total", () => {
 	});
 });
 
-describe("QUAL-04 point 4 — parseSignatureHeader", () => {
+describe("QUAL-04 point 4 — signature parsing", () => {
 	it("keeps the trailing base64 padding of the signature", () => {
-		const parsed = parseSignatureHeader('keyid="k1",alg="ed25519",sig="AbC+/x=="');
-		expect(parsed).toEqual({ keyId: "k1", alg: "ed25519", sig: "AbC+/x==" });
+		const [parsed] = parseSignatures('sig1=("@method");keyid="k1"', "sig1=:AbC+/w==:");
+		expect(Array.from(parsed!.signature)).toEqual([0x01, 0xb0, 0xbe, 0xff]);
+		expect(parsed!.params.get("keyid")).toBe("k1");
 	});
 });
 

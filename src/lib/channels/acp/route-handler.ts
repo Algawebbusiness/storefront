@@ -7,12 +7,13 @@
  * the guard chain (audit Block 4). This wrapper runs the same chain as UCP:
  *
  *   1. `ACP_ENABLED` feature flag — 404 when off.
- *   2. `verifyAgentRequest` — signed / OAuth / (fail-closed) legacy bearer.
+ *   2. `verifyAgentRequest` — OAuth / (fail-closed) legacy bearer. HTTP
+ *      message signatures are accepted on UCP endpoints only.
  *   3. `runGuarded` (`@/lib/commerce/guard`) — scope (403), spending cap and
  *      rate limits (429), activity log. Same chain as UCP and MCP.
  *
  * Difference from `withUcpRoute`: ACP responses are plain JSON (no
- * UCP-Signature envelope / `ucp` meta).
+ * RFC 9421 signature / `ucp` meta).
  */
 
 import { runGuarded } from "@/lib/commerce/guard";

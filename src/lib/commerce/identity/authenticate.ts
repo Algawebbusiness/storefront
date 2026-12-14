@@ -1,48 +1,33 @@
 /**
- * Agent authentication for ACP/UCP protocol endpoints.
+ * Agent authentication for the agent endpoints (UCP, ACP, MCP shop).
  *
- * Two paths:
- *   1. Signed request (Phase B3, preferred): UCP-Signature + UCP-Agent headers
- *      → look up agent in registry → verify ed25519 signature over raw body.
- *   2. Legacy bearer (Phase B9 dual-mode, deprecated): Authorization: Bearer
- *      <token-from-AGENT_API_KEYS>. Maps to SYNTHETIC_LEGACY_AGENT.
- *   3. OAuth2 JWT (orthogonal): Authorization: Bearer eyJ...
- *      → customer-scoped, returns userContext for Saleor mutations.
+ * Accepted credentials, in this order (docs/specs/ucp-2026-08-25.md §4.4):
+ *   1. RFC 9421 HTTP Message Signature (UCP endpoints only, `options.ucp`):
+ *      the key comes from the platform profile named in `UCP-Agent`, and the
+ *      profile's origin selects the registry agent (`profile_origin`). Unknown
+ *      origins only with `UCP_OPEN_ONBOARDING=true` (`anonymous-ucp`).
+ *      An OAuth bearer sent alongside adds the buyer's context.
+ *   2. OAuth2 access token (`Authorization: Bearer eyJ…`) — customer-scoped.
+ *   3. `Authorization: Bearer <AGENT_API_KEYS entry>` — deprecated (B9).
+ *
+ * Identity binding (UCP overview): on UCP endpoints an OAuth caller bound to
+ * a registry agent must present a `UCP-Agent` profile on that agent's
+ * `profile_origin`; a CIMD client must present one on its `client_id`
+ * origin. A signature binds by construction.
  *
  * All routes use the single async `verifyAgentRequest` entry point (returns
- * AgentIdentity + consumed body + optional OAuth userContext). The legacy
- * synchronous `validateAgentApiKey`/`validateOAuthToken` wrappers were removed
- * once every ACP/UCP route was migrated (Block 4).
+ * AgentIdentity + consumed body + optional OAuth userContext).
  */
 
-import { lookupAgent } from "@/lib/commerce/identity/registry";
+import { lookupAgent, lookupAgentByProfileOrigin } from "@/lib/commerce/identity/registry";
 import type { AuthMethod } from "@/lib/commerce/model/principal";
-import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
-import {
-	buildSigningString,
-	parseSignatureHeader,
-	sha256Hex,
-	verifyDetached,
-} from "@/lib/commerce/identity/request-signing";
+import type { AgentIdentity, AgentLookup, AgentScope } from "@/lib/commerce/identity/registry-types";
+import { verifyMessage, type Jwk, type SignatureFailure } from "@/lib/http/http-signatures";
 import { getAgentForOauthClient } from "@/lib/oauth/config";
 import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
 import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
-import { sameResource } from "@/lib/oauth/discovery";
-import { getStore } from "@/lib/store";
+import { publicOrigin, sameResource } from "@/lib/oauth/discovery";
 import { matchesAnySecret, timingSafeEqualStr } from "@/lib/timing-safe-equal";
-
-/** Max clock skew (seconds) for a signed request's UCP-Timestamp. */
-const MAX_SIGNATURE_SKEW_S = 300;
-/**
- * How long a used nonce is remembered (SEC-12). A timestamp is accepted for
- * `now ± skew`, so one signature stays valid for up to 2 × skew; the nonce
- * must outlive that (plus margin), or it can be replayed once it expires.
- */
-const NONCE_TTL_S = 2 * MAX_SIGNATURE_SKEW_S + 60;
-/** Nonce shape: token characters only, bounded length (SEC-12). */
-const NONCE_PATTERN = /^[A-Za-z0-9._~+/=:-]{1,128}$/;
-/** Unix seconds as plain digits — no exponents, signs, hex or whitespace. */
-const TIMESTAMP_PATTERN = /^\d{1,12}$/;
 
 /**
  * Synthetic agent record representing the deprecated AGENT_API_KEYS bearer
@@ -58,7 +43,6 @@ export const SYNTHETIC_LEGACY_AGENT: AgentIdentity = {
 	display_name: "Legacy bearer auth (AGENT_API_KEYS)",
 	platform: "custom",
 	status: "active",
-	public_key: "",
 	scope: ["catalog.read", "cart.create", "cart.update", "checkout.create", "checkout.complete", "order.read"],
 	spending_limit: { per_session_cents: 10_000_00, per_day_cents: null, per_month_cents: null },
 	rate_limit: { requests_per_minute: 30, sessions_per_day: 1000 },
@@ -94,6 +78,39 @@ export function unregisteredOAuthSessionCapMinor(): number {
 	return Number(raw);
 }
 
+/** Registry id of the operator-editable record for open onboarding (`UCP_OPEN_ONBOARDING`). */
+export const ANONYMOUS_UCP_AGENT_ID = "anonymous-ucp";
+
+/**
+ * Built-in `anonymous-ucp` record, used when the registry has none: catalog
+ * and cart only, no checkout, no spending. Each unknown platform gets its own
+ * identity (`anonymous-ucp:<origin>`) so carts, rate and spend counters are
+ * never shared between platforms.
+ */
+const DEFAULT_ANONYMOUS_UCP_AGENT: AgentIdentity = {
+	id: ANONYMOUS_UCP_AGENT_ID,
+	display_name: "Unregistered UCP platform (open onboarding)",
+	platform: "custom",
+	status: "active",
+	scope: ["catalog.read", "cart.create", "cart.update"],
+	spending_limit: { per_session_cents: 0, per_day_cents: 0, per_month_cents: 0 },
+	rate_limit: { requests_per_minute: 30, sessions_per_day: 200 },
+	created_at: "2026-12-14T00:00:00Z",
+	updated_at: "2026-12-14T00:00:00Z",
+};
+
+/** Scopes an open-onboarding platform can never hold, whatever its record says. */
+const ANONYMOUS_FORBIDDEN_SCOPES: readonly AgentScope[] = [
+	"checkout.complete",
+	"order.return",
+	"customer.read",
+	"customer.update",
+];
+
+function openOnboardingEnabled(): boolean {
+	return process.env.UCP_OPEN_ONBOARDING === "true";
+}
+
 /** Successful authentication: identified agent + consumed body + optional OAuth user context. */
 export interface AgentAuthSuccess {
 	ok: true;
@@ -115,11 +132,50 @@ export interface AgentAuthSuccess {
 	};
 }
 
+/**
+ * Spec error codes for a failed authentication (UCP signatures.md, "Error
+ * Handling"; overview, negotiation errors). Absent for plain 401/403.
+ */
+export type AgentAuthFailureCode =
+	| SignatureFailure
+	| "profile_not_trusted"
+	| "invalid_profile_url"
+	| "profile_unreachable"
+	| "profile_malformed"
+	| "service_unavailable";
+
 /** Failed authentication: status code + machine-readable reason. */
 export interface AgentAuthFailure {
 	ok: false;
-	status: 401 | 403;
+	status: 400 | 401 | 403 | 422 | 424 | 503;
 	reason: string;
+	code?: AgentAuthFailureCode;
+}
+
+/** A platform profile's key list, or why it could not be resolved. */
+export type SignerKeySet =
+	| { ok: true; keys: readonly Jwk[] }
+	| {
+			ok: false;
+			code: "invalid_profile_url" | "profile_unreachable" | "profile_malformed" | "busy";
+			detail: string;
+	  };
+
+/**
+ * Resolves the key list of the platform profile at `profileUrl` (the channel
+ * supplies it: SSRF-safe fetch, cache, discovery budget). `forceRefresh` is
+ * asked once when a signature names an unknown `kid`.
+ */
+export type SignerKeyResolver = (
+	profileUrl: string,
+	options: { forceRefresh?: boolean },
+) => Promise<SignerKeySet>;
+
+/** UCP context: enables RFC 9421 signatures and the `UCP-Agent` identity binding. */
+export interface UcpAuthContext {
+	/** Platform profile URL from the request's (already parsed) `UCP-Agent` header. */
+	profileUrl: string;
+	resolveKeys: SignerKeyResolver;
 }
 
 export type AgentAuthOutcome = AgentAuthSuccess | AgentAuthFailure;
@@ -133,13 +189,16 @@ export interface VerifyAgentRequestOptions {
 	 * Signed requests and API-key bearers are not audience-bound.
 	 */
 	expectedResource?: string;
+	/** Set by UCP endpoints: accept RFC 9421 signatures and enforce the identity binding. */
+	ucp?: UcpAuthContext;
 }
 
 /**
- * Authenticate an incoming UCP/ACP request.
+ * Authenticate an incoming agent request.
  *
  * Order of checks:
- *   1. UCP-Signature header → look up agent, verify ed25519 over raw body.
+ *   1. RFC 9421 signature (`Signature-Input` / `Signature`) when `options.ucp`
+ *      is set — elsewhere signature headers are ignored.
  *   2. Authorization: Bearer eyJ... → OAuth2 JWT → customer-scoped access.
  *   3. Authorization: Bearer <token> in AGENT_API_KEYS → SYNTHETIC_LEGACY_AGENT.
  *   4. Otherwise → 401.
@@ -151,12 +210,11 @@ export async function verifyAgentRequest(
 	request: Request,
 	options: VerifyAgentRequestOptions = {},
 ): Promise<AgentAuthOutcome> {
-	const signatureHeader = request.headers.get("UCP-Signature");
-	const agentIdHeader = request.headers.get("UCP-Agent");
+	const signed = request.headers.has("signature-input") || request.headers.has("signature");
 
-	// ── 1. Signed request path (B3 preferred) ──
-	if (signatureHeader && agentIdHeader) {
-		return verifySignedRequest(request, signatureHeader, agentIdHeader);
+	// ── 1. RFC 9421 signature (UCP endpoints) ──
+	if (signed && options.ucp) {
+		return verifySignedRequest(request, options.ucp, options.expectedResource);
 	}
 
 	const authHeader = request.headers.get("Authorization");
@@ -166,14 +224,20 @@ export async function verifyAgentRequest(
 
 		// ── 2. OAuth2 JWT (orthogonal customer-scoped path) ──
 		if (token.startsWith("eyJ")) {
-			return verifyOAuthBearer(token, request, bodyText, options.expectedResource);
+			return verifyOAuthBearer(token, request, bodyText, options);
 		}
 
 		// ── 3. Legacy bearer fallback (B9 dual-mode) ──
 		return await verifyLegacyBearer(token, request, bodyText);
 	}
 
-	return { ok: false, status: 401, reason: "Missing UCP-Signature or Authorization header" };
+	return {
+		ok: false,
+		status: 401,
+		reason: signed
+			? "HTTP message signatures are accepted on UCP endpoints only; send an Authorization header"
+			: "Missing Signature or Authorization header",
+	};
 }
 
 /** Create a 401 Unauthorized response */
@@ -199,50 +263,85 @@ export function protocolDisabledResponse(protocol: string): Response {
 // Internals
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** HTTP status of each signature / profile failure code. */
+const FAILURE_STATUS: Record<AgentAuthFailureCode, AgentAuthFailure["status"]> = {
+	signature_missing: 401,
+	signature_invalid: 401,
+	key_not_found: 401,
+	digest_mismatch: 400,
+	algorithm_unsupported: 400,
+	profile_not_trusted: 403,
+	invalid_profile_url: 400,
+	profile_unreachable: 424,
+	profile_malformed: 422,
+	service_unavailable: 503,
+};
+
+function fail(code: AgentAuthFailureCode, reason: string): AgentAuthFailure {
+	return { ok: false, status: FAILURE_STATUS[code], reason, code };
+}
+
+function inactiveAgentFailure(
+	reason: Exclude<Extract<AgentLookup, { found: false }>["reason"], "unknown">,
+): AgentAuthFailure {
+	return { ok: false, status: 403, reason: reason === "suspended" ? "Agent suspended" : "Agent revoked" };
+}
+
+/** Origin of a profile URL, or null. */
+function originOf(url: string): string | null {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The registry agent a platform origin acts as: the record whose
+ * `profile_origin` is that origin, else (open onboarding only) a per-origin
+ * copy of the `anonymous-ucp` record.
+ */
+async function agentForOrigin(
+	origin: string,
+): Promise<{ ok: true; agent: AgentIdentity } | AgentAuthFailure> {
+	const bound = await lookupAgentByProfileOrigin(origin);
+	if (bound.found) return { ok: true, agent: bound.agent };
+	if (bound.reason !== "unknown") return inactiveAgentFailure(bound.reason);
+	if (!openOnboardingEnabled()) {
+		return fail("profile_not_trusted", "This platform profile is not registered with this store");
+	}
+	const record = await lookupAgent(ANONYMOUS_UCP_AGENT_ID);
+	if (!record.found && record.reason !== "unknown") {
+		return fail("profile_not_trusted", "Open onboarding is disabled on this store");
+	}
+	const base = record.found ? record.agent : DEFAULT_ANONYMOUS_UCP_AGENT;
+	return {
+		ok: true,
+		agent: {
+			...base,
+			id: `${ANONYMOUS_UCP_AGENT_ID}:${origin}`,
+			scope: base.scope.filter((s) => !ANONYMOUS_FORBIDDEN_SCOPES.includes(s)),
+		},
+	};
+}
+
+/** Components a UCP request signature must cover (signatures.md, IRA step 5). */
+function requiredRequestComponents(request: Request, url: URL, bodyText: string): string[] {
+	const required = ["@method", "@authority", "@path"];
+	if (url.search) required.push("@query");
+	if (bodyText.length > 0) required.push("content-digest", "content-type");
+	for (const header of ["idempotency-key", "ucp-agent", "signature-agent"]) {
+		if (request.headers.has(header)) required.push(header);
+	}
+	return required;
+}
+
 async function verifySignedRequest(
 	request: Request,
-	signatureHeader: string,
-	agentIdHeader: string,
+	ucp: UcpAuthContext,
+	expectedResource: string | undefined,
 ): Promise<AgentAuthOutcome> {
-	const parsed = parseSignatureHeader(signatureHeader);
-	if (!parsed) {
-		return { ok: false, status: 401, reason: "Malformed UCP-Signature header" };
-	}
-	if (parsed.alg !== "ed25519") {
-		return { ok: false, status: 401, reason: `Unsupported signature algorithm: ${parsed.alg}` };
-	}
-
-	// ── Anti-replay inputs (CWE-347): timestamp + per-request nonce ──
-	const timestamp = request.headers.get("UCP-Timestamp");
-	const nonce = request.headers.get("UCP-Nonce");
-	if (!timestamp || !nonce) {
-		return { ok: false, status: 401, reason: "Missing UCP-Timestamp or UCP-Nonce header" };
-	}
-	if (!NONCE_PATTERN.test(nonce)) {
-		return { ok: false, status: 401, reason: "Malformed UCP-Nonce header" };
-	}
-	const tsNum = TIMESTAMP_PATTERN.test(timestamp) ? Number(timestamp) : Number.NaN;
-	const nowS = Math.floor(Date.now() / 1000);
-	if (!Number.isFinite(tsNum) || Math.abs(nowS - tsNum) > MAX_SIGNATURE_SKEW_S) {
-		return { ok: false, status: 401, reason: "Request timestamp outside allowed window" };
-	}
-
-	// UCP-Agent may be a bare ID or a structured value ("id=...,profile=...").
-	const agentId = extractAgentId(agentIdHeader);
-	const profileUrl = extractProfileUrl(agentIdHeader);
-
-	const lookup = await lookupAgent(agentId);
-	if (!lookup.found) {
-		const reason =
-			lookup.reason === "unknown"
-				? "Unknown agent"
-				: lookup.reason === "suspended"
-					? "Agent suspended"
-					: "Agent revoked";
-		return { ok: false, status: lookup.reason === "unknown" ? 401 : 403, reason };
-	}
-
-	// Read the body strictly — a read failure must NOT fail open (was "" before).
+	// Read the body strictly — a read failure must not fail open.
 	let bodyText: string;
 	try {
 		bodyText = await request.text();
@@ -250,44 +349,84 @@ async function verifySignedRequest(
 		return { ok: false, status: 401, reason: "Could not read request body" };
 	}
 
-	// Verify the signature over the canonical request string (method + path +
-	// query + timestamp + nonce + body hash), not the bare body.
-	const url = new URL(request.url);
-	const signingString = buildSigningString({
-		method: request.method,
-		pathWithQuery: url.pathname + url.search,
-		timestamp,
-		nonce,
-		bodyHashHex: await sha256Hex(bodyText),
-	});
-	const valid = await verifyDetached(signingString, parsed.sig, lookup.agent.public_key);
-	if (!valid) {
-		return { ok: false, status: 401, reason: "Invalid signature" };
-	}
+	// Authorization comes from the registry record bound to the profile origin,
+	// checked BEFORE fetching anything: an unregistered origin costs no
+	// outbound request unless open onboarding is on.
+	const origin = originOf(ucp.profileUrl);
+	if (!origin) return fail("invalid_profile_url", "The UCP-Agent profile URL is not an absolute URL");
+	const bound = await agentForOrigin(origin);
+	if (!bound.ok) return bound;
 
-	// Reject a replayed nonce (atomic set-if-absent, scoped per agent). The TTL
-	// covers the full validity of the timestamp, not just the skew (SEC-12).
-	const fresh = await getStore().setnx(`ucp:nonce:${lookup.agent.id}:${nonce}`, "1", NONCE_TTL_S);
-	if (!fresh) {
-		return { ok: false, status: 401, reason: "Replayed request nonce" };
-	}
+	const keySet = await ucp.resolveKeys(ucp.profileUrl, {});
+	if (!keySet.ok) return keySetFailure(keySet);
 
-	return {
+	// @authority is the store's public origin, not whatever Host reached us,
+	// so a signature for another store is never accepted here.
+	const received = new URL(request.url);
+	const url = new URL(received.pathname + received.search, publicOrigin(request));
+	const message = { kind: "request" as const, method: request.method, url, headers: request.headers };
+	const options = { body: bodyText, required: requiredRequestComponents(request, url, bodyText) };
+
+	let result = await verifyMessage(message, { ...options, keys: keySet.keys });
+	if (!result.ok && result.reason === "key_not_found") {
+		// Rotated key: refresh the profile once (rate-limited by the resolver).
+		const refreshed = await ucp.resolveKeys(ucp.profileUrl, { forceRefresh: true });
+		if (refreshed.ok) result = await verifyMessage(message, { ...options, keys: refreshed.keys });
+	}
+	if (!result.ok) return fail(result.reason, result.detail);
+
+	const success: AgentAuthSuccess = {
 		ok: true,
-		agent: lookup.agent,
+		agent: bound.agent,
 		authMethod: "http-signature",
 		bodyText,
 		isLegacy: false,
-		...(profileUrl ? { profileUrl } : {}),
+		profileUrl: ucp.profileUrl,
 	};
+
+	// A buyer's OAuth token may ride along (identity linking): the platform is
+	// the signer, the token adds the customer context.
+	const authHeader = request.headers.get("Authorization");
+	if (authHeader?.startsWith("Bearer ")) {
+		const token = authHeader.slice(7).trim();
+		if (!token.startsWith("eyJ")) {
+			return { ok: false, status: 401, reason: "Only an OAuth access token may accompany a signed request" };
+		}
+		const buyer = await verifyOAuthToken(token, expectedResource);
+		if (!buyer.ok) return buyer;
+		const boundAgentId = oauthBoundAgentId(buyer.payload);
+		const tokenForSigner =
+			boundAgentId !== undefined ? boundAgentId === bound.agent.id : cimdOrigin(buyer.payload) === origin;
+		if (!tokenForSigner) {
+			return { ok: false, status: 403, reason: "The OAuth token was issued to a different platform" };
+		}
+		const consented = mapOAuthToAgentScopes(buyer.payload.scope || "");
+		return {
+			...success,
+			agent: { ...bound.agent, scope: bound.agent.scope.filter((s) => consented.includes(s)) },
+			userContext: userContextOf(buyer.payload),
+		};
+	}
+	return success;
 }
 
-async function verifyOAuthBearer(
+function keySetFailure(keySet: Extract<SignerKeySet, { ok: false }>): AgentAuthFailure {
+	switch (keySet.code) {
+		case "busy":
+			return fail("service_unavailable", "Platform profile discovery is busy; retry shortly");
+		case "invalid_profile_url":
+			return fail("invalid_profile_url", "The platform profile URL is not an https URL this store can fetch");
+		case "profile_unreachable":
+			return fail("profile_unreachable", "Unable to fetch the platform profile");
+		case "profile_malformed":
+			return fail("profile_malformed", "The platform profile is not a valid UCP profile");
+	}
+}
+
+async function verifyOAuthToken(
 	token: string,
-	request: Request,
-	bodyText: string,
 	expectedResource: string | undefined,
-): Promise<AgentAuthOutcome> {
+): Promise<{ ok: true; payload: JwtPayload } | AgentAuthFailure> {
 	let payload: JwtPayload | null;
 	try {
 		payload = verifyJwt(token);
@@ -307,8 +446,48 @@ async function verifyOAuthBearer(
 	} else if (payload.aud) {
 		return { ok: false, status: 401, reason: "OAuth token is bound to another resource" };
 	}
+	return { ok: true, payload };
+}
 
-	const profileUrl = extractProfileUrl(request.headers.get("UCP-Agent"));
+/**
+ * The registry agent an OAuth token acts for: its `agent_id` claim, or the
+ * agent its client maps to now (a token minted before the mapping existed).
+ */
+function oauthBoundAgentId(payload: JwtPayload): string | undefined {
+	return (
+		payload.agent_id ?? (payload.client_id ? getAgentForOauthClient(payload.client_id) : null) ?? undefined
+	);
+}
+
+/** Origin of a CIMD client (an https `client_id`), else null. */
+function cimdOrigin(payload: JwtPayload): string | null {
+	const id = payload.client_id;
+	if (!id || !id.startsWith("https://")) return null;
+	return originOf(id);
+}
+
+function userContextOf(payload: JwtPayload): NonNullable<AgentAuthSuccess["userContext"]> {
+	return {
+		userId: payload.sub,
+		email: payload.email,
+		scope: payload.scope,
+		// Saleor access token is no longer embedded in the JWT (CWE-522);
+		// ownership checks use the verified email, not this token.
+		saleorToken: "",
+	};
+}
+
+async function verifyOAuthBearer(
+	token: string,
+	request: Request,
+	bodyText: string,
+	options: VerifyAgentRequestOptions,
+): Promise<AgentAuthOutcome> {
+	const verified = await verifyOAuthToken(token, options.expectedResource);
+	if (!verified.ok) return verified;
+	const { payload } = verified;
+
+	const profileUrl = options.ucp?.profileUrl ?? extractProfileUrl(request.headers.get("UCP-Agent"));
 
 	// SECURITY (CWE-269): the effective protocol scope is what the customer
 	// CONSENTED to (mapped from the OAuth scopes), never the full synthetic set.
@@ -330,32 +509,37 @@ async function verifyOAuthBearer(
 		},
 	};
 	let isLegacy = true;
-	// A token minted before its client was mapped carries no agent_id claim;
-	// it still acts for the agent the client maps to now (and its status).
-	const boundAgentId =
-		payload.agent_id ?? (payload.client_id ? getAgentForOauthClient(payload.client_id) : null) ?? undefined;
+	const boundAgentId = oauthBoundAgentId(payload);
 	if (boundAgentId) {
 		const lookup = await lookupAgent(boundAgentId);
 		if (!lookup.found) {
 			// SECURITY (SEC-08): a token bound to a suspended/revoked (or unknown)
 			// agent must NOT fall back to the synthetic full-scope agent — that
 			// turned a suspension into a $10k-cap upgrade for up to 30 days.
-			return {
-				ok: false,
-				status: lookup.reason === "unknown" ? 401 : 403,
-				reason:
-					lookup.reason === "unknown"
-						? "Unknown agent"
-						: lookup.reason === "suspended"
-							? "Agent suspended"
-							: "Agent revoked",
-			};
+			return lookup.reason === "unknown"
+				? { ok: false, status: 401, reason: "Unknown agent" }
+				: inactiveAgentFailure(lookup.reason);
 		}
 		isLegacy = false;
 		agent = {
 			...lookup.agent,
 			scope: lookup.agent.scope.filter((s) => consentedScopes.includes(s)),
 		};
+	}
+
+	// UCP identity binding: the authenticated principal must be authorized to
+	// act for the UCP-Agent profile. A registry agent → its profile_origin; a
+	// CIMD client → its client_id origin; any other client has no binding and
+	// cannot act on UCP endpoints.
+	if (options.ucp) {
+		const claimed = originOf(options.ucp.profileUrl);
+		const allowed = boundAgentId ? agent.profile_origin : cimdOrigin(payload);
+		if (!claimed || !allowed || claimed !== allowed) {
+			return fail(
+				"profile_not_trusted",
+				"The OAuth client is not authorized to act for the platform profile in UCP-Agent",
+			);
+		}
 	}
 
 	return {
@@ -365,14 +549,7 @@ async function verifyOAuthBearer(
 		bodyText,
 		isLegacy,
 		...(profileUrl ? { profileUrl } : {}),
-		userContext: {
-			userId: payload.sub,
-			email: payload.email,
-			scope: payload.scope,
-			// Saleor access token is no longer embedded in the JWT (CWE-522);
-			// ownership checks use the verified email, not this token.
-			saleorToken: "",
-		},
+		userContext: userContextOf(payload),
 	};
 }
 
@@ -424,6 +601,12 @@ export async function legacyKeyFingerprint(token: string): Promise<string> {
 	return (await sha256Hex(token)).slice(0, 16);
 }
 
+/** SHA-256 hex of a string, via Web Crypto (edge-safe). */
+async function sha256Hex(data: string): Promise<string> {
+	const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Agent id for a legacy API key — shared with the MCP tools' api_key path. */
 export async function legacyAgentIdForToken(token: string): Promise<string> {
 	return `legacy-bearer:${await legacyKeyFingerprint(token)}`;
@@ -447,14 +630,6 @@ async function safeReadBody(request: Request): Promise<string> {
 	} catch {
 		return "";
 	}
-}
-
-function extractAgentId(header: string): string {
-	// Accept "agent-id" or "id=agent-id,profile=..." or "agent-id;profile=..."
-	const idMatch = header.match(/(?:^|[\s,;])id="?([^",;]+)"?/);
-	if (idMatch?.[1]) return idMatch[1].trim();
-	// Otherwise treat the whole header (minus profile=) as the bare ID.
-	return header.split(/[,;]/)[0]!.trim();
 }
 
 function extractProfileUrl(header: string | null): string | undefined {

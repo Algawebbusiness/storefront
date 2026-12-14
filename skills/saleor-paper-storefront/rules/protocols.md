@@ -75,7 +75,7 @@ Skip this rule for storefront UI work, Payload integration, or pure Saleor admin
 
 Use `signedJsonResponse(data, init?)` from `response.ts` for every success and error path on `/api/ucp/rest/*` and `/api/acp/*`. Do NOT sign `/.well-known/ucp` (cacheable, bootstrap of trust comes from HTTPS), sitemap, llms.txt, or the product feed.
 
-The signature header is `UCP-Signature: keyid="<id>",alg="ed25519",sig="<base64>"`. Agents verify against the public key in `signing_keys[]` of the profile.
+Signatures follow RFC 9421 (`Signature-Input` + `Signature`, with `Content-Digest` per RFC 9530), signed with the store's ES256 key. Agents verify against the JWK in `keys[]` (2026-08-25) / `signing_keys[]` (2026-04-08) of the profile. Contract: `docs/agent-request-signing.md`.
 
 ### 3. Adding a new capability
 
@@ -160,7 +160,7 @@ if (!result.ok) {
 ## Common gotchas
 
 - **Edge runtime warning:** if you see `node:crypto` errors at build/deploy, you've leaked a Node-only import into an edge route. Hunt down the import chain.
-- **Signature length is always 88:** ed25519 signatures are 64 bytes → base64 → 88 chars (with padding). Tests assert this directly.
+- **Verify signatures, don't measure them:** tests sign and verify with `src/lib/http/http-signatures.ts` (RFC 9421 vectors in `__tests__/lib/http/`). ES256 signatures are 64 bytes (r‖s), not DER.
 - **Saleor pagination is cursor-based.** UCP catalog search uses `cursor` + returns `next_cursor`/`has_next_page`. Don't try to emulate `page=N`.
 - **`POST /api/ucp/rest/checkout-sessions` and `POST /api/ucp/rest/carts` both wrap the same Saleor `Checkout` object.** Cart layer is leaner (no addresses, no delivery method, sku per line, mandatory currency); checkout-session is the full flow up to `complete`. Don't merge them.
 - **Webhook intent propagation needs `SALEOR_APP_TOKEN`.** Without it the propagation silently logs+skips. The order is otherwise unaffected.

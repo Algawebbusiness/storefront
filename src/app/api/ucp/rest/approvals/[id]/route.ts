@@ -4,7 +4,7 @@
  * GET /api/ucp/rest/approvals/:id
  *
  * Agent polls this when a previous mutating call returned 202 with an
- * `approval_url`. Response is signed (UCP-Signature) like every other
+ * `approval_url`. Response is signed (RFC 9421) like every other
  * /api/ucp/rest/* route. Status auto-flips to `expired` when the merchant
  * hasn't acted by `expires_at`.
  */
@@ -14,16 +14,23 @@ import { signedJsonResponse, signedProtocolDisabled } from "@/lib/channels/share
 import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
 import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
+import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
 	if (process.env.UCP_ENABLED !== "true") {
 		return signedProtocolDisabled("UCP");
 	}
 
-	const verify = await verifyAgentRequest(request);
+	const ucp = ucpAuthContextFor(request);
+	const verify = await verifyAgentRequest(request, ucp ? { ucp } : {});
 	if (!verify.ok) {
 		return signedJsonResponse(
-			{ error: { code: verify.status === 403 ? "forbidden" : "unauthorized", message: verify.reason } },
+			{
+				error: {
+					code: verify.code ?? (verify.status === 403 ? "forbidden" : "unauthorized"),
+					message: verify.reason,
+				},
+			},
 			{ status: verify.status },
 		);
 	}

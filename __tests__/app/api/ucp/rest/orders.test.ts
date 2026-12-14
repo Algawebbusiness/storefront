@@ -109,7 +109,8 @@ describe("GET /api/ucp/rest/orders/[id] (integration)", () => {
 		const res = await readOrder(getOrderRequest(), { params: Promise.resolve({ id: "ord_1" }) });
 
 		expect(res.status).toBe(200);
-		expect(res.headers.get("UCP-Signature")).not.toBeNull();
+		expect(res.headers.get("Signature-Input")).toMatch(/^sig1=\("@status" "content-digest" "content-type"\)/);
+		expect(res.headers.get("Content-Digest")).toMatch(/^sha-256=:/);
 		const body = (await res.json()) as { order: { id: string } };
 		expect(body.order.id).toBe("ord_1");
 	});
