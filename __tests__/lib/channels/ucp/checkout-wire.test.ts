@@ -132,7 +132,6 @@ describe("UCP checkout state metadata", () => {
 			destination_id: "dest_1",
 			buyer: { first_name: "Jana" },
 			codes: ["JARO10"],
-			canceled: true,
 		});
 		expect(item.key).toBe(UCP_CHECKOUT_METADATA_KEY);
 		expect(readUcpState([item])).toEqual({
@@ -140,7 +139,6 @@ describe("UCP checkout state metadata", () => {
 			destination_id: "dest_1",
 			buyer: { first_name: "Jana" },
 			codes: ["JARO10"],
-			canceled: true,
 		});
 		const junk = JSON.stringify({
 			method_id: 5,
@@ -350,10 +348,11 @@ describe.each(UCP_VERSIONS.map((v) => [v]))("serializeCheckout %s", (version) =>
 		expect(body.continue_url).toBeUndefined();
 	});
 
-	it("renders a canceled checkout from the UCP state flag", () => {
-		const body = serializeCheckout(READY, options(version, { state: { canceled: true } }));
+	it("renders a canceled checkout without continue_url", () => {
+		const body = serializeCheckout({ ...READY, state: "canceled" }, options(version));
 		expectValid(version, body);
 		expect(body.status).toBe("canceled");
+		expect(body.continue_url).toBeUndefined();
 	});
 
 	it("escalates shipping gaps when fulfillment was not negotiated", () => {

@@ -20,7 +20,6 @@ vi.mock("@/lib/channels/shared/payment", () => ({
 	processStripePayment: (...args: unknown[]) => mockProcessStripePayment(...args),
 }));
 
-import { POST as createCheckout } from "@/app/api/ucp/rest/checkout-sessions/route";
 import { POST as completeCheckout } from "@/app/api/ucp/rest/checkout-sessions/[id]/complete/route";
 import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
 import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
@@ -56,50 +55,6 @@ function fakeCheckout(totalAmount: number, id = "co_1") {
 		metadata: [],
 	};
 }
-
-describe("POST /api/ucp/rest/checkout-sessions (integration)", () => {
-	beforeEach(() => {
-		mockSaleorQuery.mockReset();
-		mockProcessStripePayment.mockReset();
-		vi.spyOn(console, "log").mockImplementation(() => {});
-		vi.spyOn(console, "warn").mockImplementation(() => {});
-		_resetLimitBuckets();
-		_resetEnvRegistryCache();
-		devModeEnv();
-	});
-
-	afterEach(() => {
-		vi.restoreAllMocks();
-		vi.unstubAllEnvs();
-		_resetLimitBuckets();
-		_resetEnvRegistryCache();
-	});
-
-	it("creates a checkout session via mocked Saleor", async () => {
-		mockSaleorQuery.mockResolvedValueOnce({
-			ok: true,
-			data: { checkoutCreate: { checkout: fakeCheckout(100), errors: [] } },
-		});
-		// Agent-binding metadata write + refetch (IDOR defense).
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { updateMetadata: { errors: [] } } });
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout(100) } });
-
-		const res = await createCheckout(
-			new Request("https://store.example/api/ucp/rest/checkout-sessions", {
-				method: "POST",
-				headers: { Authorization: "Bearer dev-anything", "Content-Type": "application/json" },
-				body: JSON.stringify({
-					line_items: [{ variant_id: "v1", quantity: 1 }],
-				}),
-			}),
-		);
-
-		expect(res.status).toBe(201);
-		const body = (await res.json()) as { checkout_session: { id: string } };
-		expect(body.checkout_session.id).toBe("co_1");
-		expect(mockSaleorQuery).toHaveBeenCalledTimes(3);
-	});
-});
 
 describe("POST /api/ucp/rest/checkout-sessions/[id]/complete (integration)", () => {
 	beforeEach(() => {

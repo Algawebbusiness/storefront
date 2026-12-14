@@ -123,12 +123,7 @@ export function serializeDiscounts(checkout: Checkout, state: UcpCheckoutState):
 	};
 }
 
-function deriveStatus(
-	checkout: Checkout,
-	state: UcpCheckoutState,
-	messages: UcpMessage[],
-): UcpCheckoutStatus {
-	if (state.canceled) return "canceled";
+function deriveStatus(checkout: Checkout, messages: UcpMessage[]): UcpCheckoutStatus {
 	const status = ucpStatus(checkout.state);
 	if (status !== "incomplete" && status !== "ready_for_complete") return status;
 	const escalates = messages.some(
@@ -142,8 +137,9 @@ export function serializeCheckout(checkout: Checkout, options: SerializeCheckout
 	const { version, capabilities, state } = options;
 	const fulfillmentActive = FULFILLMENT in capabilities;
 	const discountActive = DISCOUNT in capabilities;
-	const messages = [...canonicalMessages(checkout, fulfillmentActive), ...(options.messages ?? [])];
-	const status = deriveStatus(checkout, state, messages);
+	// Operation messages (rejections, codes) first: they answer this request.
+	const messages = [...(options.messages ?? []), ...canonicalMessages(checkout, fulfillmentActive)];
+	const status = deriveStatus(checkout, messages);
 	const buyer = buyerOf(checkout, state);
 	const fulfillment = fulfillmentActive
 		? version === "2026-08-25"

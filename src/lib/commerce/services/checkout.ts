@@ -44,12 +44,22 @@ import {
 } from "@/lib/commerce/saleor/checkout.queries";
 import { mapSaleorCheckout } from "@/lib/commerce/saleor/map-checkout";
 import type { CommerceCaller } from "@/lib/commerce/identity/caller";
-import { checkoutCompletionLockKey, isLocked } from "@/lib/commerce/identity/idempotency";
+import {
+	acquireLock,
+	checkoutCompletionLockKey,
+	isLocked,
+	releaseLock,
+} from "@/lib/commerce/identity/idempotency";
 import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import type { Checkout } from "@/lib/commerce/model/checkout";
 import type { CommerceError, CommerceResult } from "@/lib/commerce/model/error";
 
 // ─── Snapshot: canonical view + the Saleor object it came from ──────────────
+
+/** Storefront origin (no trailing slash) used for continue and product URLs. */
+export function storefrontBaseUrl(): string {
+	return storefrontUrl();
+}
 
 function storefrontUrl(): string {
 	return process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000";
@@ -95,6 +105,14 @@ export interface CheckoutMutation {
 	checkout: CheckoutSnapshot | null;
 	/** Saleor field-error messages, in Saleor's order. */
 	errors: string[];
+	/** The same errors with Saleor's `field` and `code` (adapters that map codes). */
+	fieldErrors?: SaleorFieldError[];
+}
+
+export interface SaleorFieldError {
+	field: string | null;
+	code: string;
+	message: string;
 }
 
 /** A Saleor transport/upstream failure (the call did not produce an answer). */
@@ -131,11 +149,20 @@ function upstream(message: string): { ok: false; error: UpstreamError } {
 
 function mutation(
 	checkout: SaleorCheckout | null,
-	errors: Array<{ message: string }>,
+	errors: Array<{ message: string; field?: string | null; code?: string }>,
 ): { ok: true; value: CheckoutMutation } {
+	return { ok: true, value: mutationValue(checkout, errors) };
+}
+
+/** Saleor checkout + field errors → {@link CheckoutMutation} (also used by the cart service). */
+export function mutationValue(
+	checkout: SaleorCheckout | null,
+	errors: Array<{ message: string; field?: string | null; code?: string }>,
+): CheckoutMutation {
 	return {
-		ok: true,
-		value: { checkout: checkout ? snapshotOf(checkout) : null, errors: errors.map((e) => e.message) },
+		checkout: checkout ? snapshotOf(checkout) : null,
+		errors: errors.map((e) => e.message),
+		fieldErrors: errors.map((e) => ({ field: e.field ?? null, code: e.code ?? "", message: e.message })),
 	};
 }
 
@@ -201,8 +228,62 @@ export async function getOwnedCheckout(
 			error: { kind: "conflict", reason: "This checkout is being completed and can no longer be changed" },
 		};
 	}
+	if (options.forMutation && isCheckoutCanceled(checkout)) {
+		return { ok: false, error: { kind: "conflict", reason: "This checkout was canceled" } };
+	}
 	return { ok: true, value: snapshotOf(checkout) };
 }
+
+// ─── Cancel ──────────────────────────────────────────────────────────────────
+
+/**
+ * Saleor has no checkout cancel; a canceled checkout carries this metadata
+ * key (ISO timestamp). Every channel honors it: mutations and completion are
+ * refused (`conflict`).
+ */
+export const CHECKOUT_CANCELED_METADATA_KEY = "commerce.canceled_at";
+
+export function isCheckoutCanceled(checkout: Pick<SaleorCheckout, "metadata">): boolean {
+	return checkout.metadata.some((m) => m.key === CHECKOUT_CANCELED_METADATA_KEY && m.value !== "");
+}
+
+/**
+ * Cancel checkout `id` for its owner. Idempotent: an already canceled
+ * checkout is returned as is. Takes the completion lock for the write, so a
+ * cancel cannot interleave with a completion; while a completion holds the
+ * lock the cancel is refused with `conflict`.
+ */
+export async function cancelCheckout(
+	id: string,
+	caller: CommerceCaller,
+): Promise<CommerceResult<CheckoutSnapshot>> {
+	const owned = await getOwnedCheckout(id, caller);
+	if (!owned.ok) return owned;
+	if (isCheckoutCanceled(owned.value.saleor)) return owned;
+	const canonicalId = owned.value.saleor.id;
+	const lockKey = checkoutCompletionLockKey(canonicalId);
+	if (!(await acquireLock(lockKey, CANCEL_LOCK_TTL_S))) {
+		return {
+			ok: false,
+			error: { kind: "conflict", reason: "This checkout is being completed and can no longer be canceled" },
+		};
+	}
+	try {
+		const meta = await updateCheckoutMetadata(canonicalId, [
+			{ key: CHECKOUT_CANCELED_METADATA_KEY, value: new Date().toISOString() },
+		]);
+		if (!meta.ok) return meta;
+		if (meta.value.errors.length > 0) return upstream(joinErrors(meta.value.errors));
+		const reread = await fetchCheckout(canonicalId);
+		if (!reread.ok) return reread;
+		if (!reread.value) return { ok: false, error: { kind: "not_found", resource: "checkout" } };
+		return { ok: true, value: reread.value };
+	} finally {
+		await releaseLock(lockKey);
+	}
+}
+
+const CANCEL_LOCK_TTL_S = 30;
 
 /** Legacy-shaped ownership result used by the protocol adapters. */
 export type OwnedCheckoutResult =

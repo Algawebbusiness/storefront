@@ -20,7 +20,7 @@ export type UcpVersion = (typeof UCP_VERSIONS)[number];
  * Versions the store publishes and negotiates, newest first. Each version is
  * published only once the REST operations speak its wire format.
  */
-export const UCP_PUBLISHED_VERSIONS: readonly UcpVersion[] = ["2026-04-08"];
+export const UCP_PUBLISHED_VERSIONS: readonly UcpVersion[] = ["2026-08-25", "2026-04-08"];
 
 /** Version of the root profile at `/.well-known/ucp`. */
 export function currentUcpVersion(): UcpVersion {

@@ -14,8 +14,26 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/commerce/identity/authenticate", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/commerce/identity/authenticate")>()),
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
+}));
+vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/commerce/identity/outbound-fetch")>()),
+	safeFetch: vi.fn(
+		async () =>
+			new Response(
+				JSON.stringify({
+					ucp: {
+						version: "2026-08-25",
+						services: {},
+						payment_handlers: {},
+						capabilities: { "dev.ucp.shopping.checkout": [{ version: "2026-08-25" }] },
+					},
+				}),
+				{ status: 200, headers: { "Content-Type": "application/json" } },
+			),
+	),
 }));
 
 const { GET: getSession } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/route");
@@ -92,15 +110,26 @@ describe("SEC-03: customers sharing one OAuth client are isolated", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("GET checkout-sessions/[id]: Bob gets 404 for Alice's checkout, Alice gets 200", async () => {
+	it("GET checkout-sessions/[id]: Bob gets not_found for Alice's checkout, Alice gets it", async () => {
 		mockSaleorQuery.mockResolvedValue({ ok: true, data: { checkout: aliceCheckout() } });
-		const req = () => new Request("https://store.example/api/ucp/rest/checkout-sessions/co_alice");
+		const req = () =>
+			new Request("https://store.example/api/ucp/rest/checkout-sessions/co_alice", {
+				headers: { "UCP-Agent": 'profile="https://platform.example/profile.json"' },
+			});
+		type Body = { id?: string; ucp: { status: string }; messages?: Array<{ code: string }> };
 
 		as(...BOB);
-		expect((await getSession(req(), { params: Promise.resolve({ id: "co_alice" }) })).status).toBe(404);
+		const bob = (await (
+			await getSession(req(), { params: Promise.resolve({ id: "co_alice" }) })
+		).json()) as Body;
+		expect(bob.ucp.status).toBe("error");
+		expect(bob.messages?.[0]?.code).toBe("not_found");
 
 		as(...ALICE);
-		expect((await getSession(req(), { params: Promise.resolve({ id: "co_alice" }) })).status).toBe(200);
+		const alice = (await (
+			await getSession(req(), { params: Promise.resolve({ id: "co_alice" }) })
+		).json()) as Body;
+		expect(alice.id).toBe("co_alice");
 	});
 
 	it("GET approvals/[id]: Bob gets 404 for Alice's approval", async () => {

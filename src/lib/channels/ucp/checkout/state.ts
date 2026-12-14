@@ -5,8 +5,8 @@
  *    the fulfillment method / destination ids the platform chose (echoed back
  *    so `selected_destination_id` keeps matching), buyer name and phone (a
  *    Saleor checkout only stores the e-mail), the submitted discount codes
- *    (replacement semantics need the previous set) and the cancel flag
- *    (Saleor has no checkout cancel).
+ *    (replacement semantics need the previous set). Cancel is a core concept
+ *    (`isCheckoutCanceled`), not UCP state.
  *  - After completion Saleor deletes the checkout, but UCP requires
  *    `GET /checkout-sessions/{id}` to keep answering `completed` with the
  *    order (and a repeated complete to be refused). The final checkout is
@@ -26,7 +26,6 @@ export interface UcpCheckoutState {
 	buyer?: { first_name?: string; last_name?: string; phone_number?: string };
 	/** Discount codes as last submitted (replacement semantics). */
 	codes?: string[];
-	canceled?: boolean;
 }
 
 function stringOrUndefined(value: unknown, max = 256): string | undefined {
@@ -62,7 +61,6 @@ export function readUcpState(metadata: ReadonlyArray<{ key: string; value: strin
 			.filter((c): c is string => typeof c === "string" && c.length <= 64)
 			.slice(0, 10);
 	}
-	if (parsed.canceled === true) state.canceled = true;
 	return state;
 }
 

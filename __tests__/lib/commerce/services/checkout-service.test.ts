@@ -155,7 +155,14 @@ describe("checkout service", () => {
 			data: { checkoutCreate: { checkout: null, errors: [{ field: "lines", message: "Out of stock" }] } },
 		});
 		const invalid = await services.createCheckout({ channel: "c", lines: [{ variantId: "v", quantity: 1 }] });
-		expect(invalid).toEqual({ ok: true, value: { checkout: null, errors: ["Out of stock"] } });
+		expect(invalid).toEqual({
+			ok: true,
+			value: {
+				checkout: null,
+				errors: ["Out of stock"],
+				fieldErrors: [{ field: "lines", code: "", message: "Out of stock" }],
+			},
+		});
 
 		mockSaleorQuery.mockResolvedValueOnce({ ok: false, error: "timeout" });
 		const failed = await services.createCheckout({ channel: "c", lines: [] });

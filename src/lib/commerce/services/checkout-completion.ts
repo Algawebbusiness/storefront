@@ -51,7 +51,7 @@ import {
 	type ApprovalPrincipal,
 	type PendingApproval,
 } from "@/lib/commerce/identity/approvals";
-import { loadOwnedCheckout, snapshotOf, type CheckoutSnapshot } from "./checkout";
+import { isCheckoutCanceled, loadOwnedCheckout, snapshotOf, type CheckoutSnapshot } from "./checkout";
 import {
 	CHECKOUT_BY_ID_QUERY,
 	CHECKOUT_COMPLETE_MUTATION,
@@ -111,6 +111,8 @@ export interface CompleteCheckoutInput {
 export type CompleteCheckoutOutcome =
 	| {
 			kind: "completed";
+			/** The checkout as it was completed (read under the completion lock). */
+			before: CheckoutSnapshot;
 			/** The checkout after completion (null when the re-read failed). */
 			checkout: CheckoutSnapshot | null;
 			order: { id: string; number: string; status: string } | null;
@@ -179,6 +181,10 @@ export async function completeCheckout(input: CompleteCheckoutInput): Promise<Co
 		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found");
 		if (!owned.ok) return { kind: "error", status: owned.status, code: owned.code, message: owned.message };
 		const checkout = owned.checkout;
+		// Checked under the lock: a cancel takes the same lock for its write.
+		if (isCheckoutCanceled(checkout)) {
+			return { kind: "error", status: 409, code: "conflict", message: "This checkout was canceled" };
+		}
 
 		const totalCents = decimalToMinor(checkout.totalPrice.gross).amount;
 		input.onAmount?.(totalCents);
@@ -304,6 +310,7 @@ export async function completeCheckout(input: CompleteCheckoutInput): Promise<Co
 		const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
 		return {
 			kind: "completed",
+			before: snapshotOf(checkout),
 			checkout: finalFetch.ok && finalFetch.data.checkout ? snapshotOf(finalFetch.data.checkout) : null,
 			order: completeData.order
 				? { id: completeData.order.id, number: completeData.order.number, status: completeData.order.status }

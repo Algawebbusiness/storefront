@@ -15,7 +15,8 @@ import {
 	type CheckoutLinesDeleteData,
 	type CheckoutLinesUpdateData,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { queryVia, snapshotOf, type CheckoutMutationResult } from "./checkout";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
+import { mutationValue, queryVia, type CheckoutMutationResult } from "./checkout";
 
 export {
 	createCheckout as createCart,
@@ -25,13 +26,10 @@ export {
 } from "./checkout";
 
 function outcome(
-	checkout: Parameters<typeof snapshotOf>[0] | null,
-	errors: Array<{ message: string }>,
+	checkout: SaleorCheckout | null,
+	errors: Array<{ message: string; field?: string | null; code?: string }>,
 ): CheckoutMutationResult {
-	return {
-		ok: true,
-		value: { checkout: checkout ? snapshotOf(checkout) : null, errors: errors.map((e) => e.message) },
-	};
+	return { ok: true, value: mutationValue(checkout, errors) };
 }
 
 export async function addCartLines(
