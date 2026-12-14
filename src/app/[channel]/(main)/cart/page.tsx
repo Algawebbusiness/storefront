@@ -32,7 +32,7 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 	const params = await paramsPromise;
 	const t = await getTranslations("cart");
 	const checkoutId = await Checkout.getIdFromCookies(params.channel);
-	const checkout = await Checkout.find(checkoutId);
+	const checkout = await Checkout.findForRender(checkoutId);
 
 	if (!checkout || checkout.lines.length < 1) {
 		return (

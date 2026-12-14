@@ -1,5 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { cookies } from "next/headers";
+import { AuthProvider } from "@/lib/auth";
+import { hasSaleorAuthCookie } from "@/lib/auth/session-cookies";
 import { LoginForm } from "@/ui/components/login-form";
 import { AccountNav } from "@/ui/components/account/account-nav";
 import { AccountSkeleton } from "@/ui/components/account/account-skeleton";
@@ -19,22 +21,24 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
 }
 
 async function AccountShell({ children }: { children: ReactNode }) {
-	let hasCookies = false;
+	let hasSession = false;
 	try {
 		const cookieStore = await cookies();
-		hasCookies = cookieStore.getAll().length > 0;
+		hasSession = hasSaleorAuthCookie(cookieStore.getAll());
 	} catch {
 		// Static generation
 	}
 
-	if (!hasCookies) {
-		return <LoginForm />;
-	}
-
-	const user = await getCurrentUser();
+	const user = hasSession ? await getCurrentUser() : null;
 
 	if (!user) {
-		return <LoginForm />;
+		// QUAL-01: LoginMode uses useSaleorAuthContext(), which needs the provider
+		// (as on /login); without it /account crashed for signed-out visitors.
+		return (
+			<AuthProvider>
+				<LoginForm />
+			</AuthProvider>
+		);
 	}
 
 	return (

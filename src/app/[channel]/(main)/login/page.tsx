@@ -5,6 +5,7 @@ import { LoginForm } from "@/ui/components/login-form";
 import { executeAuthenticatedGraphQL } from "@/lib/graphql";
 import { CurrentUserDocument } from "@/gql/graphql";
 import { AuthProvider } from "@/lib/auth";
+import { hasSaleorAuthCookie } from "@/lib/auth/session-cookies";
 
 export const metadata = {
 	title: "Sign In",
@@ -51,15 +52,15 @@ function LoginSkeleton() {
 async function LoginContent({ params: paramsPromise }: { params: Promise<{ channel: string }> }) {
 	const { channel } = await paramsPromise;
 
-	let hasCookies = false;
+	let hasSession = false;
 	try {
 		const cookieStore = await cookies();
-		hasCookies = cookieStore.getAll().length > 0;
+		hasSession = hasSaleorAuthCookie(cookieStore.getAll());
 	} catch {
 		// Static generation -- cookies() unavailable
 	}
 
-	if (hasCookies) {
+	if (hasSession) {
 		const result = await executeAuthenticatedGraphQL(CurrentUserDocument, {
 			cache: "no-cache",
 		});

@@ -4,20 +4,21 @@ import { UserMenu } from "./user-menu";
 import { CurrentUserDocument } from "@/gql/graphql";
 import { executeAuthenticatedGraphQL } from "@/lib/graphql";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
+import { hasSaleorAuthCookie } from "@/lib/auth/session-cookies";
 
 export async function UserMenuContainer() {
 	// During static generation, cookies() throws - skip user fetch entirely
-	let hasCookies = false;
+	let hasSession = false;
 	try {
 		const cookieStore = await cookies();
-		hasCookies = cookieStore.getAll().length > 0;
+		hasSession = hasSaleorAuthCookie(cookieStore.getAll());
 	} catch {
 		// Static generation - no cookies available
 	}
 
-	// Only fetch user if we have cookies (runtime request with potential session)
+	// Only fetch the user when a Saleor auth cookie is present (PERF-03)
 	let user = null;
-	if (hasCookies) {
+	if (hasSession) {
 		const result = await executeAuthenticatedGraphQL(CurrentUserDocument, {
 			cache: "no-cache",
 		});
