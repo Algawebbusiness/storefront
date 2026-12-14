@@ -1,3 +1,4 @@
+import { classifyLogKey, redactForLog, redactionFor } from "@/lib/log-redaction";
 import { type TypedDocumentString } from "../gql/graphql";
 
 // ============================================================================
@@ -171,11 +172,26 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function formatVariablesForLog(variables: Record<string, unknown>): string {
+/** Mask e-mail addresses that appear in free-text variable values. */
+function scrubLogText(s: string): string {
+	return s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***");
+}
+
+/**
+ * Short, log-safe rendering of GraphQL variables for retry warnings. Values
+ * under credential / personal-data keys (passwords on PasswordChange, refresh
+ * tokens, e-mail, nested `input.password`, …) are masked (SEC-09).
+ */
+export function formatVariablesForLog(variables: Record<string, unknown>): string {
 	const parts: string[] = [];
 	for (const [key, value] of Object.entries(variables)) {
 		if (value === undefined || value === null) continue;
-		const strValue = typeof value === "string" ? value : JSON.stringify(value);
+		const cls = classifyLogKey(key);
+		if (cls) {
+			parts.push(`${key}=${redactionFor(cls)}`);
+			continue;
+		}
+		const strValue = typeof value === "string" ? scrubLogText(value) : JSON.stringify(redactForLog(value));
 		const truncated = strValue.length > 30 ? strValue.slice(0, 30) + "…" : strValue;
 		parts.push(`${key}=${truncated}`);
 	}

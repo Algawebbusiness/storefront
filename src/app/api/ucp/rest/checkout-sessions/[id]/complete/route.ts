@@ -55,6 +55,7 @@ export const POST = withUcpRoute<CheckoutParams>(
 		action: "checkout.complete",
 		scope: "checkout.complete",
 		resourceId: (p) => p.id,
+		logRequestBody: false, // body carries the payment token (SEC-09)
 	},
 	async (_request, auth, { id }) => {
 		let body: CompleteCheckoutBody;
@@ -121,7 +122,7 @@ export const POST = withUcpRoute<CheckoutParams>(
 			checkout_session: outcome.checkout
 				? { ...mapCheckoutToProtocol(outcome.checkout), status: "completed" as const }
 				: { id, status: "completed" as const },
-			order: outcome.order,
+			order: outcome.order ? { id: outcome.order.id, number: outcome.order.number } : null,
 		});
 	},
 );

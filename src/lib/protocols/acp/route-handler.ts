@@ -88,7 +88,9 @@ export function withAcpRoute<P = Record<string, never>>(
 			scope: options.scope,
 			...(resourceId ? { resource_id: resourceId } : {}),
 			...(amountCents !== null ? { amount_cents: amountCents } : {}),
-			...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
+			...(verify.bodyText && options.logRequestBody !== false
+				? { request_summary: buildRequestSummary(verify.bodyText) }
+				: {}),
 		};
 		auth.reportAmountCents = (cents) => {
 			logContext.amount_cents = cents;

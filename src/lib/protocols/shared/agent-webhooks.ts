@@ -142,8 +142,21 @@ function defaultSleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Origin + path only: a webhook URL's query string or userinfo can carry the
+ * agent's own secrets (SEC-09).
+ */
+export function logSafeUrl(url: string): string {
+	try {
+		const u = new URL(url);
+		return `${u.origin}${u.pathname}`.replace(/[\r\n]/g, "");
+	} catch {
+		return "<invalid-url>";
+	}
+}
+
 function logDelivery(event: AgentEvent, url: string, result: NotifyResult): void {
-	const safeUrl = url.replace(/[\r\n]/g, "");
+	const safeUrl = logSafeUrl(url);
 	console.log(
 		`[agent-webhook] ${event.type} → ${safeUrl} delivered=${result.delivered} attempts=${result.attempts}${
 			result.last_status ? ` status=${result.last_status}` : ""

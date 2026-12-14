@@ -15,6 +15,7 @@
  */
 
 import { payloadFetch } from "@/lib/payload/client";
+import { classifyLogKey, redactionFor } from "@/lib/log-redaction";
 
 /** Outcome of one agent call. */
 export type AgentActionStatus = "success" | "denied" | "error";
@@ -105,6 +106,9 @@ export async function withAgentActivityLog<T extends Response>(
  *
  * Heuristics:
  *   - Cap at 200 chars.
+ *   - Redact credential keys (`token`, `payment_token`, `password`, `api_key`,
+ *     `client_secret`, …) and personal-data keys (names, phone, address) at
+ *     any depth — see `@/lib/log-redaction` (SEC-09).
  *   - Replace any 13–19 digit sequence (probable card number) with `***`.
  *   - Replace email-like patterns with `***@***`.
  *   - Replace anything that looks like a postal code or street address with
@@ -177,22 +181,11 @@ function scrubPii(input: unknown, depth = 0): string {
 	if (typeof input === "object") {
 		const obj = input as Record<string, unknown>;
 		const out: string[] = [];
-		const sensitiveAddressKeys = new Set([
-			"street_address",
-			"street_address_2",
-			"address_locality",
-			"address_region",
-			"postal_code",
-			"phone",
-		]);
 		for (const [k, v] of Object.entries(obj)) {
-			if (sensitiveAddressKeys.has(k)) {
-				out.push(`${JSON.stringify(k)}:"<redacted>"`);
-			} else if (k === "email" || k === "buyer_email") {
-				out.push(`${JSON.stringify(k)}:"***@***"`);
-			} else {
-				out.push(`${JSON.stringify(k)}:${scrubPii(v, depth + 1)}`);
-			}
+			// SEC-09: credentials (payment tokens, passwords, keys) and personal
+			// data (names, e-mail, phone, address) by key, at any depth.
+			const cls = classifyLogKey(k);
+			out.push(`${JSON.stringify(k)}:${cls ? JSON.stringify(redactionFor(cls)) : scrubPii(v, depth + 1)}`);
 		}
 		return "{" + out.join(",") + "}";
 	}

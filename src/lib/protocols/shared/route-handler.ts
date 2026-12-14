@@ -81,6 +81,11 @@ export interface UcpRouteOptions<P> {
 	 * skips the spending check but still enforces rate / sessions.
 	 */
 	computeAmountCents?: (auth: UcpRouteAuth, params: P) => Promise<number | null> | number | null;
+	/**
+	 * Set to `false` on routes whose body carries a credential (payment
+	 * tokens on `/complete`): no request summary is logged at all (SEC-09).
+	 */
+	logRequestBody?: boolean;
 }
 
 export type UcpRouteHandler<P> = (request: Request, auth: UcpRouteAuth, params: P) => Promise<Response>;
@@ -154,7 +159,9 @@ export function withUcpRoute<P = Record<string, never>>(
 			scope: options.scope,
 			...(resourceId ? { resource_id: resourceId } : {}),
 			...(amountCents !== null ? { amount_cents: amountCents } : {}),
-			...(verify.bodyText ? { request_summary: buildRequestSummary(verify.bodyText) } : {}),
+			...(verify.bodyText && options.logRequestBody !== false
+				? { request_summary: buildRequestSummary(verify.bodyText) }
+				: {}),
 		};
 		auth.reportAmountCents = (cents) => {
 			logContext.amount_cents = cents;
