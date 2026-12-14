@@ -1,6 +1,7 @@
 # Plán: protokoly agentního nakupování a společné jádro kanálů
 
-Stav k 14. 12. 2026. Tato složka obsahuje jen návrhy — v kódu se zatím nic neměnilo.
+Stav k 14. 12. 2026. Návrhy z této složky se začaly implementovat ve větvi
+`feat/mcp-dual-era-channel-core-impl` (viz [Průběh implementace](#průběh-implementace)).
 Tento soubor je pro majitele projektu: co se zjistilo, v jakém pořadí to dělat, kolik je
 to práce a co je potřeba rozhodnout. Podrobné specifikace pro implementaci jsou anglicky
 v ostatních souborech.
@@ -59,6 +60,21 @@ Je to hrubý odhad rozsahu, ne časový závazek.
 | 9   | Feedové kanály (Google Merchant Center, Heureka, Zboží.cz, Glami)                                                                                             | —        | krok 4     | Mimo tento plán; jádro pro ně nechává připravená místa.                              |
 
 Kroky 1 a 5 jsou na ostatních nezávislé a dají se udělat hned.
+
+## Průběh implementace
+
+Větev `feat/mcp-dual-era-channel-core-impl` (nad `feat/mcp-dual-era-channel-core`):
+
+| Část                                 | Stav              | Poznámka                                                                                            |
+| ------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------- |
+| MCP kroky 1–2 (dvě revize na `/mcp`) | hotovo            | 2026-07-28 i 2025-11-25 z jedné adresy, testy obou revizí                                           |
+| Jádro kroky 1–4                      | hotovo            | Saleor klient, kanonický model, `Principal`, `runGuarded`                                           |
+| MCP kroky 3, 4, 6                    | hotovo (bez CIMD) | `/mcp` veřejné, `/mcp/shop` s přihlášením; OAuth discovery, `iss`, tokeny vázané na `resource`      |
+| MCP krok 5 (anonymní košíky)         | odloženo          | otevřené rozhodnutí                                                                                 |
+| Jádro kroky 5–8                      | hotovo            | služby cart/checkout/catalog/orders/returns, hranice importů v lintu, adaptéry v `src/lib/channels` |
+| UCP M1 (poctivý profil)              | hotovo            | jen verze 2026-04-08; profil ověřený proti oficiálnímu schématu                                     |
+| ACP krok 0                           | hotovo            | experimentální, vypnuto bez `ACP_ENABLED=true`                                                      |
+| MCP kroky 7–8, UCP M2–M7, WebMCP     | nezačato          |                                                                                                     |
 
 ## Stav rozhodnutí (14. 12. 2026)
 

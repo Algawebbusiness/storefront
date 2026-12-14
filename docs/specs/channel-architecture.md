@@ -1,6 +1,6 @@
 # Channel architecture — shared commerce core + thin channel adapters
 
-Status: design spec, not yet implemented. Written 2026-12-14 against branch
+Status: steps 1–8 implemented on `feat/mcp-dual-era-channel-core-impl` (see the status notes under §6). Written 2026-12-14 against branch
 `chore/deps-update-2026-12` (commit `2a10a049`). Execute **after**
 `fix/security-review-2026-12` is merged (see [Dependencies](#dependencies)).
 
