@@ -8,6 +8,7 @@ import { HtmlLangSync } from "@/ui/components/html-lang-sync";
 import { defaultLocale } from "@/i18n/config";
 import { rootMetadata } from "@/lib/seo";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { webMcpOriginTrialTokens } from "@/lib/channels/webmcp/config";
 
 /**
  * Root metadata for the entire site.
@@ -17,6 +18,9 @@ export const metadata = rootMetadata;
 
 export default function RootLayout(props: { children: ReactNode }) {
 	const { children } = props;
+	// WebMCP origin trial (docs/specs/webmcp.md §4.4): one meta tag per token.
+	// Read while the static shell is prerendered, so set the env at build time.
+	const originTrialTokens = webMcpOriginTrialTokens();
 
 	// The <html> shell stays static so `cacheComponents` (PPR) can prerender it.
 	// The locale comes from a cookie / Accept-Language (src/i18n/request.ts), which
@@ -29,6 +33,13 @@ export default function RootLayout(props: { children: ReactNode }) {
 			className={`${GeistSans.variable} ${GeistMono.variable} min-h-dvh`}
 			suppressHydrationWarning
 		>
+			{originTrialTokens.length > 0 && (
+				<head>
+					{originTrialTokens.map((token) => (
+						<meta key={token} httpEquiv="origin-trial" content={token} />
+					))}
+				</head>
+			)}
 			<body className="min-h-dvh font-sans" suppressHydrationWarning>
 				<Suspense>
 					<NextIntlClientProvider>

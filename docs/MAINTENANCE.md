@@ -19,6 +19,16 @@ připomínka, nic se samo neaktualizuje.
 3. U vizuálních knihoven (Tailwind, Radix) porovnat screenshoty před/po.
 4. Smoke test MCP serveru na `next start`, pro **obě** revize: `server/discover` (2026-07-28) a `initialize` (2025-11-25), pak `tools/list` a `tools/call get_store_info` na `/mcp`; nakonec volání nákupního nástroje na `/mcp/shop` bez tokenu musí vrátit `401` s hlavičkou `WWW-Authenticate` (`resource_metadata=…/mcp/shop`). Odpověď revize 2025-11-25 chodí jako SSE (`event: message` / `data: …`), revize 2026-07-28 jako JSON. Hotové požadavky jsou v `docs/mcp-apps-readme.md` (sekce Smoke test).
 
+## Nasazení klientského obchodu — WebMCP
+
+Jen pokud má obchod zapnuté WebMCP (`NEXT_PUBLIC_WEBMCP_ENABLED=true`, viz `docs/specs/webmcp.md`):
+
+1. Zaregistrovat origin trial „WebMCP“ pro **každý** origin obchodu (`https://www.klient.cz`, případně i varianta bez `www`) na <https://developer.chrome.com/origintrials> a stejně tak pro Edge, pokud ho trial pokrývá.
+2. Tokeny dát do `WEBMCP_ORIGIN_TRIAL_TOKENS` (čárkami oddělené) **před buildem** — root layout se předrenderuje, tokeny se čtou při buildu.
+3. Po nasazení ověřit v Chrome DevTools → Application → Frames → Origin trials, že token je platný (status „Success“).
+4. Token má omezenou platnost: datum vypršení zapsat do kalendáře; e-mail o obnovení chodí na účet, který trial registroval. Po obnově nový token + nový build.
+5. Ruční kontrola: na stránce produktu v Chrome s WebMCP `await document.modelContext.getTools()` vrací osm nástrojů obchodu (`search_products` … `open_checkout`).
+
 ## Vědomě odložené (stav 2026-12-14)
 
 Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/specs/README.md`](specs/README.md).
