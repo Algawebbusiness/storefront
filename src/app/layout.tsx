@@ -39,7 +39,9 @@ export default function RootLayout(props: { children: ReactNode }) {
 						</Suspense>
 					</NextIntlClientProvider>
 				</Suspense>
-				<SpeedInsights />
+				{/* PERF-06: the Speed Insights script only exists on Vercel; elsewhere
+				    (Docker/Sliplane, Cloudflare) it was a 404 request on every page. */}
+				{process.env.VERCEL ? <SpeedInsights /> : null}
 			</body>
 		</html>
 	);
