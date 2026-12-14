@@ -182,6 +182,8 @@ export interface TransportErrorOptions {
 	/** Seconds; sent as `Retry-After` (429, 503, in-flight 409). */
 	retryAfterS?: number;
 	headers?: Record<string, string>;
+	/** Override the code's usual status (catalog lookup: `request_too_large` is 400, not 413). */
+	status?: number;
 }
 
 /** A flat transport error: status from the code, `{ code, content, continue_url? }` body. */
@@ -190,7 +192,7 @@ export function transportError(
 	content: string,
 	options: TransportErrorOptions = {},
 ): UcpReply {
-	const status = TRANSPORT_ERROR_STATUS[code];
+	const status = options.status ?? TRANSPORT_ERROR_STATUS[code];
 	const headers: Record<string, string> = { ...options.headers };
 	if (status === 401 && !Object.keys(headers).some((h) => h.toLowerCase() === "www-authenticate")) {
 		headers["WWW-Authenticate"] = 'Bearer realm="ucp"';

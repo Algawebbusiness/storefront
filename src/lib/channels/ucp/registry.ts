@@ -92,7 +92,14 @@ export const CAPABILITY_DEFS: Readonly<Record<string, UcpCapabilityDef>> = {
  * Capabilities the store advertises and negotiates. Grows milestone by
  * milestone as each operation family speaks the spec wire format.
  */
-export const ADVERTISED_CAPABILITIES: readonly string[] = [CHECKOUT, FULFILLMENT, DISCOUNT, CART];
+export const ADVERTISED_CAPABILITIES: readonly string[] = [
+	CHECKOUT,
+	FULFILLMENT,
+	DISCOUNT,
+	CART,
+	CATALOG_SEARCH,
+	CATALOG_LOOKUP,
+];
 
 /** One capability entry as it appears in a profile or response `ucp.capabilities`. */
 export interface CapabilityEntry {

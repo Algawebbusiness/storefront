@@ -87,6 +87,8 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 		]);
 		expect(Object.keys(profile.ucp.capabilities).sort()).toEqual([
 			"dev.ucp.shopping.cart",
+			"dev.ucp.shopping.catalog.lookup",
+			"dev.ucp.shopping.catalog.search",
 			"dev.ucp.shopping.checkout",
 			"dev.ucp.shopping.discount",
 			"dev.ucp.shopping.fulfillment",

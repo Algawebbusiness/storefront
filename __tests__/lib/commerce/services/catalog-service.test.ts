@@ -60,37 +60,58 @@ describe("catalog service", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("getCatalogProduct returns the canonical product next to the Saleor node", async () => {
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { product: product("jarni-venec") } });
-		const result = await catalog.getCatalogProduct({ slug: "jarni-venec" });
+	it("lookupCatalog asks only for the kinds it has and keys results on Saleor ids", async () => {
+		const p = product("jarni-venec");
+		mockSaleorQuery.mockResolvedValueOnce({
+			ok: true,
+			data: {
+				byId: { edges: [{ node: p }] },
+				variants: { edges: [{ node: { id: "V1", product: p } }] },
+			},
+		});
+		const result = await catalog.lookupCatalog({ productIds: [p.id], variantIds: ["V1"], slugs: [] });
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.value.saleor.slug).toBe("jarni-venec");
-		expect(result.value.product).toMatchObject({
+		expect([...result.value.products.keys()]).toEqual([p.id]);
+		expect(result.value.products.get(p.id)!.product).toMatchObject({
 			slug: "jarni-venec",
-			title: "Product jarni-venec",
 			productUrl: "https://shop.example/default-channel/products/jarni-venec",
 			priceRange: { min: { amount: 45000, currency: "CZK" } },
 			availability: "in_stock",
 		});
-		expect(mockSaleorQuery).toHaveBeenCalledWith(expect.stringContaining("product(slug"), {
-			slug: "jarni-venec",
-			channel: "default-channel",
-		});
+		expect(result.value.productOfVariant.get("V1")).toBe(p.id);
+		// An empty `ids` filter would match every product: that part is not run.
+		expect(mockSaleorQuery).toHaveBeenCalledWith(
+			expect.stringContaining("@include(if: $withSlugs)"),
+			expect.objectContaining({ withProducts: true, withVariants: true, withSlugs: false }),
+		);
 	});
 
-	it("an unknown slug is not_found, a Saleor failure is upstream", async () => {
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { product: null } });
-		expect(await catalog.getCatalogProduct({ slug: "nope" })).toEqual({
-			ok: false,
-			error: { kind: "not_found", resource: "product" },
-		});
+	it("lookupCatalog with no identifiers does not call Saleor; a failure is upstream", async () => {
+		const none = await catalog.lookupCatalog({ productIds: [], variantIds: [], slugs: [] });
+		expect(none.ok && none.value.products.size).toBe(0);
+		expect(mockSaleorQuery).not.toHaveBeenCalled();
 
 		mockSaleorQuery.mockResolvedValueOnce({ ok: false, error: "Saleor down" });
-		expect(await catalog.getCatalogProduct({ slug: "x" })).toEqual({
+		expect(await catalog.lookupCatalog({ productIds: [], variantIds: [], slugs: ["x"] })).toEqual({
 			ok: false,
 			error: { kind: "upstream", message: "Saleor down" },
 		});
+	});
+
+	it("channelCurrency reads a listed price once and caches it", async () => {
+		catalog._resetChannelCurrencyCache();
+		mockSaleorQuery.mockResolvedValue({
+			ok: true,
+			data: {
+				products: {
+					edges: [{ node: { pricing: { priceRange: { start: { gross: { currency: "CZK" } } } } } }],
+				},
+			},
+		});
+		expect(await catalog.channelCurrency("c1")).toEqual({ ok: true, value: "CZK" });
+		expect(await catalog.channelCurrency("c1")).toEqual({ ok: true, value: "CZK" });
+		expect(mockSaleorQuery).toHaveBeenCalledOnce();
 	});
 
 	it("searchCatalog flattens the connection and keeps cursor info", async () => {

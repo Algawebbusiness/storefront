@@ -1,27 +1,27 @@
 /**
  * Catalog service (docs/specs/channel-architecture.md §6 step 6).
  *
- * Owns every Saleor read of the public catalog: search, product lookup,
- * categories, collections, and the bounded full-catalog walk
+ * Owns every Saleor read of the public catalog: search, lookup by
+ * identifier, categories, collections, and the bounded full-catalog walk
  * (`iterateCatalog`) behind the sitemap and the product feeds.
  *
  * Results built from the shared catalog selection (`catalog.queries.ts`)
- * carry the canonical `Product`/`Category` next to the Saleor node, like the
- * checkout snapshots of step 5; adapters still hand the Saleor node to their
- * existing mappers so the wire output stays byte-identical. The lightweight
- * card/detail selections (`product-card.queries.ts`) have no canonical
- * mapping yet and are returned as Saleor data.
+ * carry the canonical `Product` next to the Saleor node, like the checkout
+ * snapshots of step 5. The lightweight card/detail selections
+ * (`product-card.queries.ts`) have no canonical mapping yet and are returned
+ * as Saleor data.
  */
 import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
 import {
-	CATALOG_CATEGORIES_QUERY,
-	CATALOG_PRODUCT_BY_SLUG_QUERY,
+	CATALOG_CATEGORY_IDS_QUERY,
+	CATALOG_CHANNEL_CURRENCY_QUERY,
+	CATALOG_LOOKUP_QUERY,
 	CATALOG_SEARCH_QUERY,
-	type CatalogCategoriesData,
-	type CatalogProductBySlugData,
+	type CatalogCategoryIdsData,
+	type CatalogChannelCurrencyData,
+	type CatalogLookupData,
 	type CatalogSearchData,
 	type SaleorCatalogProduct,
-	type SaleorCategoryNode,
 } from "@/lib/commerce/saleor/catalog.queries";
 import {
 	CATEGORY_PRODUCTS_QUERY,
@@ -35,9 +35,8 @@ import {
 	type ProductDetailData,
 	type ProductSearchData,
 } from "@/lib/commerce/saleor/product-card.queries";
-import { mapSaleorCategory, mapSaleorProduct } from "@/lib/commerce/saleor/map-product";
-import type { CommerceResult } from "@/lib/commerce/model/error";
-import type { Category, Product } from "@/lib/commerce/model/product";
+import { mapSaleorProduct } from "@/lib/commerce/saleor/map-product";
+import type { Product } from "@/lib/commerce/model/product";
 import type { UpstreamResult } from "./checkout";
 
 function storefrontUrl(): string {
@@ -67,37 +66,6 @@ export function productSnapshotOf(saleor: SaleorCatalogProduct, channel: string)
 			return canonical;
 		},
 	};
-}
-
-/** A category: canonical view (mapped on first access) + the Saleor node. */
-export interface CategorySnapshot {
-	readonly category: Category;
-	readonly saleor: SaleorCategoryNode;
-}
-
-export function categorySnapshotOf(saleor: SaleorCategoryNode): CategorySnapshot {
-	let canonical: Category | undefined;
-	return {
-		saleor,
-		get category(): Category {
-			canonical ??= mapSaleorCategory(saleor);
-			return canonical;
-		},
-	};
-}
-
-/**
- * @deprecated Temporary shim (channel-architecture step 6), the catalog twin of
- * `canonicalToLegacyProtocolCheckout`: hands the Saleor node behind a snapshot
- * to the existing protocol mappers. Remove once they map from `Product`.
- */
-export function canonicalToLegacyProtocolProduct(snapshot: ProductSnapshot): SaleorCatalogProduct {
-	return snapshot.saleor;
-}
-
-/** @deprecated See {@link canonicalToLegacyProtocolProduct}. */
-export function canonicalToLegacyProtocolCategory(snapshot: CategorySnapshot): SaleorCategoryNode {
-	return snapshot.saleor;
 }
 
 // ─── Shared catalog selection (UCP catalog) ──────────────────────────────────
@@ -142,32 +110,92 @@ export async function searchCatalog(input: {
 	};
 }
 
-/** A product by slug; `not_found` when the channel doesn't list it. */
-export async function getCatalogProduct(input: {
-	slug: string;
-	channel?: string;
-}): Promise<CommerceResult<ProductSnapshot>> {
-	const channel = input.channel ?? getDefaultChannel();
-	const result = await run<CatalogProductBySlugData>(CATALOG_PRODUCT_BY_SLUG_QUERY, {
-		slug: input.slug,
-		channel,
-	});
-	if (!result.ok) return result;
-	if (!result.value.product) return { ok: false, error: { kind: "not_found", resource: "product" } };
-	return { ok: true, value: productSnapshotOf(result.value.product, channel) };
+/** Products found by identifier, keyed by Saleor's canonical ids. */
+export interface CatalogLookup {
+	/** Product id → product. */
+	products: Map<string, ProductSnapshot>;
+	/** Variant id → product id. */
+	productOfVariant: Map<string, string>;
+	/** Slug → product id. */
+	productOfSlug: Map<string, string>;
 }
 
-/** Top-level categories with channel-scoped product counts. */
-export async function listCatalogCategories(input: {
+/**
+ * Products of the channel by product id, variant id or slug, in one Saleor
+ * call. Pass canonical global ids of the right type (`parseSaleorGlobalId`):
+ * anything else in an `ids` argument fails the whole Saleor request.
+ */
+export async function lookupCatalog(input: {
 	channel?: string;
-	first?: number;
-}): Promise<UpstreamResult<CategorySnapshot[]>> {
-	const result = await run<CatalogCategoriesData>(CATALOG_CATEGORIES_QUERY, {
-		first: input.first ?? 100,
-		channel: input.channel ?? getDefaultChannel(),
+	productIds: string[];
+	variantIds: string[];
+	slugs: string[];
+}): Promise<UpstreamResult<CatalogLookup>> {
+	const channel = input.channel ?? getDefaultChannel();
+	const lookup: CatalogLookup = {
+		products: new Map(),
+		productOfVariant: new Map(),
+		productOfSlug: new Map(),
+	};
+	const { productIds, variantIds, slugs } = input;
+	if (productIds.length + variantIds.length + slugs.length === 0) return { ok: true, value: lookup };
+	const result = await run<CatalogLookupData>(CATALOG_LOOKUP_QUERY, {
+		channel,
+		first: Math.max(productIds.length, variantIds.length, slugs.length),
+		productIds,
+		variantIds,
+		slugs,
+		withProducts: productIds.length > 0,
+		withVariants: variantIds.length > 0,
+		withSlugs: slugs.length > 0,
 	});
 	if (!result.ok) return result;
-	return { ok: true, value: result.value.categories.edges.map((edge) => categorySnapshotOf(edge.node)) };
+	const add = (node: SaleorCatalogProduct) => {
+		if (!lookup.products.has(node.id)) lookup.products.set(node.id, productSnapshotOf(node, channel));
+	};
+	for (const { node } of result.value.byId?.edges ?? []) add(node);
+	for (const { node } of result.value.bySlug?.edges ?? []) {
+		add(node);
+		lookup.productOfSlug.set(node.slug, node.id);
+	}
+	for (const { node } of result.value.variants?.edges ?? []) {
+		add(node.product);
+		lookup.productOfVariant.set(node.id, node.product.id);
+	}
+	return { ok: true, value: lookup };
+}
+
+/** Category ids for slugs; unknown slugs are left out. */
+export async function categoryIdsBySlug(slugs: string[]): Promise<UpstreamResult<string[]>> {
+	if (slugs.length === 0) return { ok: true, value: [] };
+	const result = await run<CatalogCategoryIdsData>(CATALOG_CATEGORY_IDS_QUERY, {
+		slugs,
+		first: Math.min(100, slugs.length),
+	});
+	if (!result.ok) return result;
+	return { ok: true, value: result.value.categories.edges.map((e) => e.node.id) };
+}
+
+const CURRENCY_TTL_MS = 60 * 60 * 1000;
+const currencyCache = new Map<string, { currency: string | null; at: number }>();
+
+/**
+ * The channel's currency (`null` when it lists no priced product), for
+ * filters in minor units. Cached for an hour: a channel's currency is fixed.
+ */
+export async function channelCurrency(channel = getDefaultChannel()): Promise<UpstreamResult<string | null>> {
+	const cached = currencyCache.get(channel);
+	if (cached && Date.now() - cached.at < CURRENCY_TTL_MS) return { ok: true, value: cached.currency };
+	const result = await run<CatalogChannelCurrencyData>(CATALOG_CHANNEL_CURRENCY_QUERY, { channel });
+	if (!result.ok) return result;
+	const currency = result.value.products.edges[0]?.node.pricing?.priceRange.start.gross.currency ?? null;
+	currencyCache.set(channel, { currency, at: Date.now() });
+	return { ok: true, value: currency };
+}
+
+/** Test hook. */
+export function _resetChannelCurrencyCache(): void {
+	currencyCache.clear();
 }
 
 // ─── Lightweight selections (product cards, detail, collections) ────────────

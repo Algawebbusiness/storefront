@@ -108,37 +108,80 @@ export const CATALOG_SEARCH_QUERY = `
   }
 `;
 
-/** Fetch a product by slug for the public detail endpoint */
-export const CATALOG_PRODUCT_BY_SLUG_QUERY = `
+/**
+ * Batch lookup by product id, variant id and handle (slug). Each part runs
+ * only when it has identifiers: an empty `ids` filter would match every
+ * product.
+ */
+export const CATALOG_LOOKUP_QUERY = `
   ${CATALOG_PRODUCT_FRAGMENT}
-  query ProtocolCatalogProductBySlug($slug: String!, $channel: String!) {
-    product(slug: $slug, channel: $channel) {
-      ...CatalogProduct
+  query ProtocolCatalogLookup(
+    $channel: String!
+    $first: Int!
+    $productIds: [ID!]
+    $variantIds: [ID!]
+    $slugs: [String!]
+    $withProducts: Boolean!
+    $withVariants: Boolean!
+    $withSlugs: Boolean!
+  ) {
+    byId: products(channel: $channel, first: $first, filter: { ids: $productIds })
+      @include(if: $withProducts) {
+      edges {
+        node {
+          ...CatalogProduct
+        }
+      }
+    }
+    bySlug: products(channel: $channel, first: $first, filter: { slugs: $slugs })
+      @include(if: $withSlugs) {
+      edges {
+        node {
+          ...CatalogProduct
+        }
+      }
+    }
+    variants: productVariants(channel: $channel, first: $first, ids: $variantIds)
+      @include(if: $withVariants) {
+      edges {
+        node {
+          id
+          product {
+            ...CatalogProduct
+          }
+        }
+      }
     }
   }
 `;
 
-/** List categories with product counts (channel-scoped) */
-export const CATALOG_CATEGORIES_QUERY = `
-  query ProtocolCatalogCategories($first: Int!, $channel: String!) {
-    categories(first: $first, level: 0) {
+/** Category ids for slugs (search `filters.categories`). */
+export const CATALOG_CATEGORY_IDS_QUERY = `
+  query ProtocolCatalogCategoryIds($slugs: [String!], $first: Int!) {
+    categories(first: $first, filter: { slugs: $slugs }) {
       edges {
         node {
           id
-          name
-          slug
-          description
-          children(first: 50) {
-            edges {
-              node {
-                id
-                name
-                slug
+        }
+      }
+    }
+  }
+`;
+
+/** The channel's currency, read from any listed product's price (public). */
+export const CATALOG_CHANNEL_CURRENCY_QUERY = `
+  query ProtocolCatalogCurrency($channel: String!) {
+    products(channel: $channel, first: 1) {
+      edges {
+        node {
+          pricing {
+            priceRange {
+              start {
+                gross {
+                  currency
+                }
               }
             }
-          }
-          products(channel: $channel, first: 0) {
-            totalCount
           }
         }
       }
@@ -207,8 +250,20 @@ export interface CatalogSearchData {
 	};
 }
 
-export interface CatalogProductBySlugData {
-	product: SaleorCatalogProduct | null;
+type Edges<T> = { edges: Array<{ node: T }> };
+
+export interface CatalogLookupData {
+	byId?: Edges<SaleorCatalogProduct>;
+	bySlug?: Edges<SaleorCatalogProduct>;
+	variants?: Edges<{ id: string; product: SaleorCatalogProduct }>;
+}
+
+export interface CatalogCategoryIdsData {
+	categories: Edges<{ id: string }>;
+}
+
+export interface CatalogChannelCurrencyData {
+	products: Edges<{ pricing: { priceRange: { start: { gross: { currency: string } } } } | null }>;
 }
 
 export interface SaleorCategoryNode {
@@ -218,10 +273,4 @@ export interface SaleorCategoryNode {
 	description: string | null;
 	children: { edges: Array<{ node: { id: string; name: string; slug: string } }> };
 	products: { totalCount: number };
-}
-
-export interface CatalogCategoriesData {
-	categories: {
-		edges: Array<{ node: SaleorCategoryNode }>;
-	};
 }
