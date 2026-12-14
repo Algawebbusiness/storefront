@@ -52,20 +52,5 @@ function formatSignatureHeader(keyId: string, signature: string): string {
 	return `keyid="${keyId}",alg="ed25519",sig="${signature}"`;
 }
 
-/** Parse a `UCP-Signature` header value into its components, or `null` if malformed. */
-export function parseSignatureHeader(
-	header: string | null,
-): { keyId: string; alg: string; sig: string } | null {
-	if (!header) return null;
-	const parts = Object.fromEntries(
-		header.split(",").map((segment) => {
-			// Split on the FIRST "=" only — base64 values end in "=" padding.
-			const trimmed = segment.trim();
-			const idx = trimmed.indexOf("=");
-			if (idx === -1) return [trimmed, ""];
-			return [trimmed.slice(0, idx), trimmed.slice(idx + 1).replace(/^"|"$/g, "")];
-		}),
-	);
-	if (!parts.keyid || !parts.alg || !parts.sig) return null;
-	return { keyId: parts.keyid, alg: parts.alg, sig: parts.sig };
-}
+/** @deprecated Moved to `@/lib/commerce/identity/request-signing` (channel-architecture step 6). */
+export { parseSignatureHeader } from "@/lib/commerce/identity/request-signing";

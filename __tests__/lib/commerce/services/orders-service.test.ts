@@ -3,6 +3,7 @@
  * two ownership rules (customer; customer or completing agent).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CommerceCaller } from "@/lib/commerce/identity/caller";
 import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
@@ -77,7 +78,8 @@ describe("orders service", () => {
 	it("another customer, an agent-only caller and a missing order are all not_found", async () => {
 		const notFound = { ok: false, error: { kind: "not_found", resource: "order" } };
 		expect(await orders.getCustomerOrder("ord_1", customer("eve@example.com"))).toEqual(notFound);
-		expect(await orders.getCustomerOrder("ord_1", { agent: agent("agent-x") })).toEqual(notFound);
+		const agentOnly: CommerceCaller = { agent: agent("agent-x") };
+		expect(await orders.getCustomerOrder("ord_1", agentOnly)).toEqual(notFound);
 		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { order: null } });
 		expect(await orders.getCustomerOrder("ord_1", customer("buyer@example.com"))).toEqual(notFound);
 	});

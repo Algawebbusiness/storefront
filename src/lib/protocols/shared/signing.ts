@@ -17,6 +17,18 @@
  *   - any other NODE_ENV → generates an ephemeral keypair with a warning
  */
 
+/**
+ * @deprecated Request-verification primitives moved to
+ * `@/lib/commerce/identity/request-signing` (channel-architecture step 6).
+ */
+export {
+	buildSigningString,
+	importPublicKeyFromBase64,
+	sha256Hex,
+	verifyDetached,
+	verifySignature,
+} from "@/lib/commerce/identity/request-signing";
+
 export interface SigningKey {
 	privateKey: CryptoKey;
 	publicKey: CryptoKey;
@@ -37,46 +49,6 @@ export async function signPayload(payload: string | object): Promise<string> {
 	return bytesToBase64(new Uint8Array(signature));
 }
 
-export async function verifySignature(
-	payload: string | object,
-	signature: string,
-	publicKey: CryptoKey,
-): Promise<boolean> {
-	try {
-		const data = encodePayload(payload);
-		const sigBytes = base64ToBytes(signature);
-		return await subtle().verify("Ed25519", publicKey, sigBytes, data);
-	} catch {
-		return false;
-	}
-}
-
-/** Import a base64-encoded 32-byte ed25519 public key into a CryptoKey for verification. */
-export async function importPublicKeyFromBase64(base64PublicKey: string): Promise<CryptoKey> {
-	return importPublicKey(base64ToBytes(base64PublicKey));
-}
-
-/**
- * Verify a detached ed25519 signature against an arbitrary base64 public key.
- *
- * Convenience for the agent-side path (B3): the storefront receives a request
- * signed by an agent whose public_key lives in the registry. Returns `false`
- * on any error (invalid base64, malformed signature, key import failure,
- * signature mismatch) so middleware can do `if (!ok) return 401`.
- */
-export async function verifyDetached(
-	body: string,
-	signatureBase64: string,
-	publicKeyBase64: string,
-): Promise<boolean> {
-	try {
-		const publicKey = await importPublicKeyFromBase64(publicKeyBase64);
-		return await verifySignature(body, signatureBase64, publicKey);
-	} catch {
-		return false;
-	}
-}
-
 /**
  * Export the active signing key's public part as base64-encoded raw 32 bytes.
  * Used by the UCP profile builder to publish `signing_keys[].public_key`.
@@ -85,39 +57,6 @@ export async function getPublicKeyBase64(): Promise<string> {
 	const { publicKey } = await getSigningKey();
 	const raw = await subtle().exportKey("raw", publicKey);
 	return bytesToBase64(new Uint8Array(raw));
-}
-
-/**
- * SHA-256 hex of a string, via Web Crypto (edge-safe).
- */
-export async function sha256Hex(data: string): Promise<string> {
-	const digest = await subtle().digest("SHA-256", new TextEncoder().encode(data));
-	return Array.from(new Uint8Array(digest))
-		.map((b) => b.toString(16).padStart(2, "0"))
-		.join("");
-}
-
-/**
- * Canonical string an agent must sign for a UCP/ACP request (RFC 9421-inspired).
- * Binding the method, path+query, a timestamp, a per-request nonce, and a hash
- * of the body means a captured signature can't be replayed against a different
- * verb/path/resource, and bodiless GET/DELETE no longer all sign the same
- * empty string (CWE-347). Both client and server MUST build it identically.
- */
-export function buildSigningString(parts: {
-	method: string;
-	pathWithQuery: string;
-	timestamp: string;
-	nonce: string;
-	bodyHashHex: string;
-}): string {
-	return [
-		parts.method.toUpperCase(),
-		parts.pathWithQuery,
-		parts.timestamp,
-		parts.nonce,
-		parts.bodyHashHex,
-	].join("\n");
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

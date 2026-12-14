@@ -18,8 +18,12 @@
 import { lookupAgent } from "@/lib/commerce/identity/registry";
 import type { AuthMethod } from "@/lib/commerce/model/principal";
 import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
-import { parseSignatureHeader } from "@/lib/protocols/shared/response";
-import { buildSigningString, sha256Hex, verifyDetached } from "@/lib/protocols/shared/signing";
+import {
+	buildSigningString,
+	parseSignatureHeader,
+	sha256Hex,
+	verifyDetached,
+} from "@/lib/commerce/identity/request-signing";
 import { getAgentForOauthClient } from "@/lib/oauth/config";
 import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
 import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
