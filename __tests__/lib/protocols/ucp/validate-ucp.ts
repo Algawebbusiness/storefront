@@ -33,10 +33,11 @@ function schemaDir(version: string): string {
 	return path.join(process.cwd(), "src", "lib", "channels", "ucp", `v${version}`, "schemas");
 }
 
-function listJson(dir: string): string[] {
+/** JSON Schemas only: `services/` holds OpenAPI / OpenRPC documents without `$id`. */
+function listJson(dir: string, root = true): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const full = path.join(dir, name);
-		if (statSync(full).isDirectory()) return listJson(full);
+		if (statSync(full).isDirectory()) return root && name === "services" ? [] : listJson(full, false);
 		return name.endsWith(".json") ? [full] : [];
 	});
 }

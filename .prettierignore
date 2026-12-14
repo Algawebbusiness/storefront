@@ -3,3 +3,4 @@ pnpm-lock.yaml
 
 # Vendored upstream UCP schemas (kept byte-identical; see SOURCE)
 src/lib/channels/ucp/v2026-04-08/schemas/
+src/lib/channels/ucp/v2026-08-25/schemas/
