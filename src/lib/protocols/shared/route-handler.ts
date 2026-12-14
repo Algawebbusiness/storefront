@@ -1,15 +1,14 @@
 /**
  * Declarative UCP route wrapper.
  *
- * Combines four cross-cutting concerns into a single helper so routes can
+ * Combines the cross-cutting concerns into a single helper so routes can
  * focus on *what* they do (the Saleor calls + response mapping) instead of
  * *how* they're guarded:
  *
  *   1. `UCP_ENABLED` feature flag — 404 when off.
  *   2. `verifyAgentRequest` — signed request / OAuth / legacy bearer.
- *   3. `hasScope` — 403 when the agent doesn't hold the action's scope.
- *   4. `checkLimits` — 429 with `Retry-After` when rate-limited or capped.
- *   5. `withAgentActivityLog` — every call timed + audit-logged.
+ *   3-5. `runGuarded` (`@/lib/commerce/guard`) — scope (403), limits (429
+ *      with `Retry-After`), activity log. The same chain ACP and MCP use.
  *
  * The handler receives the verified agent identity, the consumed body text
  * (already read by `verifyAgentRequest`), and the resolved route params.
@@ -21,10 +20,11 @@
  * before any Saleor mutation runs.
  */
 
-import { buildRequestSummary, withAgentActivityLog } from "@/lib/commerce/identity/activity-log";
-import { hasScope, type AgentIdentity, type AgentScope } from "@/lib/commerce/identity/registry-types";
+import { runGuarded, type GuardOperation } from "@/lib/commerce/guard";
+import type { withAgentActivityLog } from "@/lib/commerce/identity/activity-log";
 import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
-import { checkLimits } from "@/lib/commerce/identity/limits";
+import { toPrincipal } from "@/lib/commerce/identity/principal";
+import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry-types";
 import { signedJsonResponse, signedProtocolDisabled, signedUnauthorized } from "./response";
 
 /**
@@ -107,68 +107,67 @@ export function withUcpRoute<P = Record<string, never>>(
 	handler: UcpRouteHandler<P>,
 ): (request: Request, ctx?: UcpRouteContext<P>) => Promise<Response> {
 	return async (request, ctx) => {
-		if (process.env.UCP_ENABLED !== "true") {
-			return signedProtocolDisabled("UCP");
-		}
-
+		if (process.env.UCP_ENABLED !== "true") return signedProtocolDisabled("UCP");
 		const verify = await verifyAgentRequest(request);
 		if (!verify.ok) {
 			return verify.status === 403 ? signedForbidden(verify.reason) : signedUnauthorized(verify.reason);
 		}
-
-		if (!hasScope(verify.agent, options.scope)) {
-			return signedForbidden(`Agent missing scope: ${options.scope}`);
-		}
-
 		const params = ctx?.params ? await ctx.params : ({} as P);
-
-		const auth: UcpRouteAuth = {
-			agent: verify.agent,
-			bodyText: verify.bodyText,
-			isLegacy: verify.isLegacy,
-			...(verify.profileUrl ? { profileUrl: verify.profileUrl } : {}),
-			...(verify.userContext ? { userContext: verify.userContext } : {}),
-		};
-
-		// Spending-cap inputs are computed before the rate-limit check so a
-		// blocked cart total surfaces as a single 429 instead of leaking into
-		// downstream handler state.
-		let amountCents: number | null = null;
-		if (options.computeAmountCents) {
-			amountCents = (await options.computeAmountCents(auth, params)) ?? null;
-		}
-
-		const sessionId = options.sessionId?.(params) ?? options.resourceId?.(params);
-		const limit = await checkLimits(verify.agent, amountCents, sessionId ?? null);
-		if (!limit.allowed) {
-			const headers = new Headers();
-			if (limit.retry_after_s !== undefined) {
-				headers.set("Retry-After", String(limit.retry_after_s));
-			}
-			return signedJsonResponse(
-				{ error: { code: "rate_limited", message: limit.reason } },
-				{ status: 429, headers },
-			);
-		}
-
-		const resourceId = options.resourceId?.(params);
-
-		const logContext: RouteLogContext = {
-			agent_id: verify.agent.id,
-			action: options.action,
-			scope: options.scope,
-			...(resourceId ? { resource_id: resourceId } : {}),
-			...(amountCents !== null ? { amount_cents: amountCents } : {}),
-			...(verify.bodyText && options.logRequestBody !== false
-				? { request_summary: buildRequestSummary(verify.bodyText) }
-				: {}),
-		};
-		auth.reportAmountCents = (cents) => {
-			logContext.amount_cents = cents;
-		};
-
-		return withAgentActivityLog(logContext, () => handler(request, auth, params));
+		const auth = routeAuthFrom(verify);
+		const outcome = await runGuarded(
+			toPrincipal(verify, "ucp"),
+			guardOperationFor(options, auth, params),
+			(g) => {
+				auth.reportAmountCents = g.reportAmountCents;
+				return handler(request, auth, params);
+			},
+		);
+		if (outcome.kind === "ok") return outcome.value;
+		if (outcome.kind === "forbidden") return signedForbidden(outcome.reason);
+		return signedJsonResponse(
+			{ error: { code: "rate_limited", message: outcome.reason } },
+			{ status: 429, headers: retryAfterHeaders(outcome.retryAfterSeconds) },
+		);
 	};
+}
+
+/** Route-facing view of a verified request (shared by `withUcpRoute` and `withAcpRoute`). */
+export function routeAuthFrom(verify: AgentAuthSuccess): UcpRouteAuth {
+	return {
+		agent: verify.agent,
+		bodyText: verify.bodyText,
+		isLegacy: verify.isLegacy,
+		...(verify.profileUrl ? { profileUrl: verify.profileUrl } : {}),
+		...(verify.userContext ? { userContext: verify.userContext } : {}),
+	};
+}
+
+/** Route options → the guard-chain operation for one call. */
+export function guardOperationFor<P>(
+	options: UcpRouteOptions<P>,
+	auth: UcpRouteAuth,
+	params: P,
+): GuardOperation<Response> {
+	const resourceId = options.resourceId?.(params);
+	const sessionId = options.sessionId?.(params) ?? resourceId;
+	const computeAmount = options.computeAmountCents;
+	return {
+		action: options.action,
+		scope: options.scope,
+		...(resourceId ? { resourceId } : {}),
+		...(sessionId ? { sessionId } : {}),
+		...(computeAmount ? { amountCents: () => computeAmount(auth, params) } : {}),
+		requestBody: auth.bodyText,
+		...(options.logRequestBody === false ? { logRequestBody: false } : {}),
+		statusCode: (response) => response.status,
+	};
+}
+
+/** `Retry-After` header for a 429, when the limiter gave one. */
+export function retryAfterHeaders(retryAfterSeconds: number | undefined): Headers {
+	const headers = new Headers();
+	if (retryAfterSeconds !== undefined) headers.set("Retry-After", String(retryAfterSeconds));
+	return headers;
 }
 
 /**

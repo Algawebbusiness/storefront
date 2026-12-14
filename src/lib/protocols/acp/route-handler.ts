@@ -8,26 +8,30 @@
  *
  *   1. `ACP_ENABLED` feature flag — 404 when off.
  *   2. `verifyAgentRequest` — signed / OAuth / (fail-closed) legacy bearer.
- *   3. `hasScope` — 403 when the agent lacks the action's scope.
- *   4. `computeAmountCents` + `checkLimits` — 429 (spending cap / rate limit).
- *   5. `withAgentActivityLog` — every call timed + audited.
+ *   3. `runGuarded` (`@/lib/commerce/guard`) — scope (403), spending cap and
+ *      rate limits (429), activity log. Same chain as UCP and MCP.
  *
  * Difference from `withUcpRoute`: ACP responses are plain JSON (no
  * UCP-Signature envelope / `ucp` meta).
  */
 
-import { withAgentActivityLog, buildRequestSummary } from "@/lib/commerce/identity/activity-log";
-import { hasScope } from "@/lib/commerce/identity/registry-types";
+import { runGuarded } from "@/lib/commerce/guard";
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
-import { checkLimits } from "@/lib/commerce/identity/limits";
-import type {
-	RouteLogContext,
-	UcpRouteAuth as ProtocolRouteAuth,
-	UcpRouteContext,
-	UcpRouteOptions,
+import { toPrincipal } from "@/lib/commerce/identity/principal";
+import {
+	guardOperationFor,
+	retryAfterHeaders,
+	routeAuthFrom,
+	type UcpRouteAuth as ProtocolRouteAuth,
+	type UcpRouteContext,
+	type UcpRouteOptions,
 } from "@/lib/protocols/shared/route-handler";
 
 export type AcpRouteAuth = ProtocolRouteAuth;
+
+function acpError(code: string, message: string | undefined, init: ResponseInit): Response {
+	return Response.json({ error: { code, message } }, init);
+}
 
 export function withAcpRoute<P = Record<string, never>>(
 	options: UcpRouteOptions<P>,
@@ -35,67 +39,29 @@ export function withAcpRoute<P = Record<string, never>>(
 ): (request: Request, ctx?: UcpRouteContext<P>) => Promise<Response> {
 	return async (request, ctx) => {
 		if (process.env.ACP_ENABLED !== "true") {
-			return Response.json(
-				{ error: { code: "not_found", message: "ACP is not enabled on this store" } },
-				{ status: 404 },
-			);
+			return acpError("not_found", "ACP is not enabled on this store", { status: 404 });
 		}
-
 		const verify = await verifyAgentRequest(request);
 		if (!verify.ok) {
-			const code = verify.status === 403 ? "forbidden" : "unauthorized";
-			return Response.json({ error: { code, message: verify.reason } }, { status: verify.status });
+			return acpError(verify.status === 403 ? "forbidden" : "unauthorized", verify.reason, {
+				status: verify.status,
+			});
 		}
-
-		if (!hasScope(verify.agent, options.scope)) {
-			return Response.json(
-				{ error: { code: "forbidden", message: `Agent missing scope: ${options.scope}` } },
-				{ status: 403 },
-			);
-		}
-
 		const params = ctx?.params ? await ctx.params : ({} as P);
-
-		const auth: AcpRouteAuth = {
-			agent: verify.agent,
-			bodyText: verify.bodyText,
-			isLegacy: verify.isLegacy,
-			...(verify.profileUrl ? { profileUrl: verify.profileUrl } : {}),
-			...(verify.userContext ? { userContext: verify.userContext } : {}),
-		};
-
-		let amountCents: number | null = null;
-		if (options.computeAmountCents) {
-			amountCents = (await options.computeAmountCents(auth, params)) ?? null;
-		}
-
-		const sessionId = options.sessionId?.(params) ?? options.resourceId?.(params);
-		const limit = await checkLimits(verify.agent, amountCents, sessionId ?? null);
-		if (!limit.allowed) {
-			const headers = new Headers();
-			if (limit.retry_after_s !== undefined) headers.set("Retry-After", String(limit.retry_after_s));
-			return Response.json(
-				{ error: { code: "rate_limited", message: limit.reason } },
-				{ status: 429, headers },
-			);
-		}
-
-		const resourceId = options.resourceId?.(params);
-
-		const logContext: RouteLogContext = {
-			agent_id: verify.agent.id,
-			action: options.action,
-			scope: options.scope,
-			...(resourceId ? { resource_id: resourceId } : {}),
-			...(amountCents !== null ? { amount_cents: amountCents } : {}),
-			...(verify.bodyText && options.logRequestBody !== false
-				? { request_summary: buildRequestSummary(verify.bodyText) }
-				: {}),
-		};
-		auth.reportAmountCents = (cents) => {
-			logContext.amount_cents = cents;
-		};
-
-		return withAgentActivityLog(logContext, () => handler(request, auth, params));
+		const auth = routeAuthFrom(verify);
+		const outcome = await runGuarded(
+			toPrincipal(verify, "acp"),
+			guardOperationFor(options, auth, params),
+			(g) => {
+				auth.reportAmountCents = g.reportAmountCents;
+				return handler(request, auth, params);
+			},
+		);
+		if (outcome.kind === "ok") return outcome.value;
+		if (outcome.kind === "forbidden") return acpError("forbidden", outcome.reason, { status: 403 });
+		return acpError("rate_limited", outcome.reason, {
+			status: 429,
+			headers: retryAfterHeaders(outcome.retryAfterSeconds),
+		});
 	};
 }
