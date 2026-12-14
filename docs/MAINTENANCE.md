@@ -21,12 +21,14 @@ připomínka, nic se samo neaktualizuje.
 
 ## Vědomě odložené (stav 2026-12-14)
 
+Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/specs/README.md`](specs/README.md). 
+
 | Co | Máme | Nejnovější | Proč čekáme | Kdy znovu zkusit |
 |---|---|---|---|---|
 | TypeScript | 6.0.3 | 7.x | `typescript-eslint` a `eslint-config-next` podporují jen `<6.1` | až typescript-eslint vydá podporu TS 7 |
-| Specifikace MCP | 2025-11-25 | 2026-07-28 (bezstavová) | oficiální SDK `@modelcontextprotocol/server` 2.5 ji ještě neumí | až SDK vydá podporu 2026-07-28 |
-| UCP | 2026-04-08 | 2026-08-25 | nekompatibilní změny, samostatný vývoj | viz plán v `docs/specs/` |
-| ACP | 2026-01-30 (deprecated) | 2026-04-17 | samostatný vývoj | viz plán v `docs/specs/` |
+| Specifikace MCP | 2025-11-25 | 2026-07-28 (bezstavová) | SDK 2.5 ji umí, ale jen po zapnutí přes `createMcpHandler`; je to změna kódu | viz `docs/specs/mcp-2026-07-28.md` |
+| UCP | vlastní API inspirované 2026-04-08 | 2026-08-25 | nutný přepis na skutečnou shodu se specifikací | viz plán v `docs/specs/` |
+| ACP | vlastní API inspirované 2026-01-30 | 2026-04-17 | protokol vypadá zastavený, doporučeno pozastavit | viz plán v `docs/specs/` |
 | WebMCP | — | návrh W3C | nová funkce, ne aktualizace | viz plán v `docs/specs/` |
 
 Kde se verze protokolů v kódu nastavují:
