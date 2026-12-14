@@ -1,4 +1,5 @@
 import createNextIntlPlugin from "next-intl/plugin";
+import { buildImageRemotePatterns } from "./image-remote-patterns.mjs";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -21,22 +22,10 @@ const config = {
 		// SALEOR_MIN_REQUEST_DELAY_MS is set).
 	},
 	images: {
-		remotePatterns: [
-			{
-				// Saleor Cloud CDN
-				protocol: "https",
-				hostname: "*.saleor.cloud",
-			},
-			{
-				// Saleor Media (common pattern)
-				protocol: "https",
-				hostname: "*.media.saleor.cloud",
-			},
-			// SECURITY: never allow arbitrary remote hosts in production — the
-			// Next image optimizer would become an open image proxy / SSRF vector
-			// (server-side fetch of any URL). The wildcard is dev-only.
-			...(process.env.NODE_ENV === "development" ? [{ hostname: "*" }] : []),
-		],
+		// QUAL-02: Saleor Cloud + the exact self-hosted Saleor / media CDN /
+		// Payload hosts from the env (never a wildcard in production — the
+		// optimiser would become an open image proxy). See image-remote-patterns.mjs.
+		remotePatterns: buildImageRemotePatterns(process.env),
 	},
 	typedRoutes: false,
 
