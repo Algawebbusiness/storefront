@@ -265,6 +265,35 @@ describe("SEC-04: MCP commerce tools enforce ownership, caps and auth", () => {
 		expect(r.status).toBe(401);
 	});
 
+	it("behind a trusted transport, keyless iframe relays act on a checkout an AGENT_API_KEYS agent created", async () => {
+		// The model called create_checkout with api_key; the MCP Apps iframe
+		// relays get_cart_full without it (convention: no api_key in iframes).
+		const r = await callTool("get_cart_full", { checkout_id: "co_a" });
+		expect(r.text).toContain("1 Secret St");
+		// …while keyed agents stay isolated from each other.
+		expect((await callTool("get_cart_full", { checkout_id: "co_a", api_key: KEY_B })).text).toMatch(
+			/not found/i,
+		);
+	});
+
+	it("keyless trusted-transport calls never reach a registry agent's or an OAuth customer's checkout", async () => {
+		saleor({
+			co_reg: checkout("co_reg", "openai-registry-agent"),
+			co_cust: {
+				...checkout("co_cust", "chatgpt"),
+				metadata: [
+					{ key: "ucp.agent_id", value: "chatgpt" },
+					{ key: "ucp.user_id", value: "VXNlcjox" },
+				],
+			},
+		});
+		for (const id of ["co_reg", "co_cust"]) {
+			const r = await callTool("get_cart_full", { checkout_id: id });
+			expect(r.text, id).toMatch(/not found/i);
+			expect(r.text, id).not.toContain("1 Secret St");
+		}
+	});
+
 	it("production without credentials or MCP_TRUST_TRANSPORT is unauthorized", async () => {
 		vi.stubEnv("NODE_ENV", "production");
 		const r = await callTool("get_cart_full", { checkout_id: "co_a" });

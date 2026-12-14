@@ -18,7 +18,10 @@
  *   3. trusted transport — no credentials at all, accepted only in dev/test or
  *      when the operator set `MCP_TRUST_TRANSPORT=true` (auth proxy in front of
  *      `/mcp`). Every such caller shares ONE identity, so they also share
- *      carts; prefer per-agent transport credentials in production.
+ *      carts, and it may also act on carts of the shared `AGENT_API_KEYS`
+ *      agents (an MCP Apps iframe relays without the model's `api_key`), never
+ *      on a registry agent's or an OAuth customer's. Prefer per-agent
+ *      transport credentials in production.
  */
 
 import { hasScope, type AgentIdentity, type AgentScope } from "@/lib/protocols/shared/agent-registry-types";
@@ -29,6 +32,7 @@ import {
 	type AgentAuthSuccess,
 } from "@/lib/protocols/shared/auth";
 import { checkLimits } from "@/lib/protocols/shared/limits";
+import { TRUSTED_TRANSPORT_AGENT_ID } from "@/lib/protocols/shared/ownership";
 import { isMcpApiKeyAuthorized, transportTrusted } from "./tools/api-key-auth";
 
 /** Per-request context the `/mcp` route hands to `createMcpServer`. */
@@ -44,7 +48,7 @@ export interface McpCaller {
 }
 
 /** Shared identity of credential-less callers behind a trusted transport. */
-export const TRUSTED_TRANSPORT_AGENT_ID = "mcp:trusted-transport";
+export { TRUSTED_TRANSPORT_AGENT_ID };
 
 /** The MCP tool result shape these helpers produce. */
 export interface McpTextResult {
