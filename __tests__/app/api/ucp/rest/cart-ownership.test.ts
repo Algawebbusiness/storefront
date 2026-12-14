@@ -1,10 +1,10 @@
 /**
- * Object-level ownership on cart/checkout routes (IDOR/BOLA, CWE-639):
- * unit-tests `ownsCheckout` plus an integration check that a non-owning agent
- * gets 404 from GET /carts/[id].
+ * Object-level ownership of carts and checkouts (IDOR/BOLA, CWE-639): unit
+ * tests of `ownsCheckout`. The routes' answer to a non-owner (`not_found`)
+ * is covered on the UCP wire in carts-ucp.test.ts and checkout-sessions-ucp.test.ts.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 
@@ -28,103 +28,5 @@ describe("ownsCheckout", () => {
 	});
 	it("false when there is neither a binding match nor an email match", () => {
 		expect(ownsCheckout(co([]), authFor("agent-a"))).toBe(false);
-	});
-});
-
-// ---- integration: GET /carts/[id] enforces ownership ----
-
-const mockSaleorQuery = vi.fn();
-vi.mock("@/lib/commerce/saleor/client", () => ({
-	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
-	getDefaultChannel: () => "default-channel",
-}));
-const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/commerce/identity/authenticate", () => ({
-	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
-}));
-
-const { GET: getCart } = await import("@/app/api/ucp/rest/carts/[id]/route");
-const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
-
-function agent(id: string): AgentIdentity {
-	return {
-		id,
-		display_name: id,
-		platform: "openai",
-		status: "active",
-		public_key: "",
-		scope: ["cart.create"],
-		spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-		rate_limit: { requests_per_minute: 60, sessions_per_day: 1000 },
-		created_at: "2026-05-01T00:00:00Z",
-		updated_at: "2026-05-01T00:00:00Z",
-	};
-}
-
-function fakeCheckout(bindingAgentId: string | null) {
-	return {
-		id: "co_1",
-		email: null,
-		channel: { id: "ch", slug: "default-channel" },
-		lines: [],
-		totalPrice: { gross: { amount: 0, currency: "USD" }, tax: { amount: 0, currency: "USD" } },
-		subtotalPrice: { gross: { amount: 0, currency: "USD" } },
-		shippingPrice: { gross: { amount: 0, currency: "USD" } },
-		discount: null,
-		shippingAddress: null,
-		billingAddress: null,
-		deliveryMethod: null,
-		shippingMethods: [],
-		isShippingRequired: false,
-		authorizeStatus: "NONE",
-		chargeStatus: "NONE",
-		metadata: bindingAgentId ? [{ key: "ucp.agent_id", value: bindingAgentId }] : [],
-	};
-}
-
-describe("GET /api/ucp/rest/carts/[id] ownership", () => {
-	beforeEach(() => {
-		mockSaleorQuery.mockReset();
-		mockVerifyAgentRequest.mockReset();
-		vi.spyOn(console, "log").mockImplementation(() => {});
-		vi.spyOn(console, "warn").mockImplementation(() => {});
-		_resetLimitBuckets();
-		vi.stubEnv("UCP_ENABLED", "true");
-		vi.stubEnv("PAYLOAD_API_URL", "");
-	});
-	afterEach(() => {
-		vi.restoreAllMocks();
-		vi.unstubAllEnvs();
-		_resetLimitBuckets();
-	});
-
-	function req() {
-		return new Request("https://store.example/api/ucp/rest/carts/co_1", {
-			headers: { Authorization: "Bearer x" },
-		});
-	}
-
-	it("returns the cart to the owning agent", async () => {
-		mockVerifyAgentRequest.mockResolvedValueOnce({
-			ok: true,
-			agent: agent("agent-a"),
-			bodyText: "",
-			isLegacy: false,
-		});
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout("agent-a") } });
-		const res = await getCart(req(), { params: Promise.resolve({ id: "co_1" }) });
-		expect(res.status).toBe(200);
-	});
-
-	it("returns 404 to a different agent (IDOR)", async () => {
-		mockVerifyAgentRequest.mockResolvedValueOnce({
-			ok: true,
-			agent: agent("agent-a"),
-			bodyText: "",
-			isLegacy: false,
-		});
-		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout("agent-b") } });
-		const res = await getCart(req(), { params: Promise.resolve({ id: "co_1" }) });
-		expect(res.status).toBe(404);
 	});
 });

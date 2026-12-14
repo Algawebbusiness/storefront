@@ -497,11 +497,11 @@ describe("H1 / M5 / SEC-06: money-path races on the UCP wire", () => {
 		});
 
 		const a = completeCall(ready.id);
-		await new Promise((r) => setTimeout(r, 20));
-		const b = completeCall(`${ready.id}=`);
-		await new Promise((r) => setTimeout(r, 20));
+		// A holds the lock and is charging; B, under the other spelling, must see it.
+		await vi.waitFor(() => expect(charge).toHaveBeenCalledOnce());
+		const b = await completeCall(`${ready.id}=`);
 		release();
-		const statuses = (await Promise.all([a, b])).map((r) => r.body.status).sort();
+		const statuses = [(await a).body.status, b.body.status].sort();
 		expect(statuses).toEqual(["complete_in_progress", "completed"]);
 		expect(charge).toHaveBeenCalledOnce();
 		expect(charge.mock.calls[0]![0]).toBe(ready.id);

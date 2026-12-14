@@ -2,7 +2,7 @@
  * Cart service (docs/specs/channel-architecture.md §6 step 5).
  *
  * A cart is a Saleor checkout before completion (same object, different
- * protocol surface), so create/read/bind/cancel reuse the checkout service;
+ * protocol surface), so create/read/bind/cancel are the checkout service's;
  * this module adds the line operations. Call them after
  * `getOwnedCheckout(..., { forMutation: true })`.
  */
@@ -17,13 +17,6 @@ import {
 } from "@/lib/commerce/saleor/checkout.queries";
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import { mutationValue, queryVia, type CheckoutMutationResult } from "./checkout";
-
-export {
-	createCheckout as createCart,
-	fetchCheckout as fetchCart,
-	getOwnedCheckout as getOwnedCart,
-	updateCheckoutMetadata as updateCartMetadata,
-} from "./checkout";
 
 function outcome(
 	checkout: SaleorCheckout | null,

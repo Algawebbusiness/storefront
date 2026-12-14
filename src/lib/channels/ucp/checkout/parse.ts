@@ -186,6 +186,36 @@ export function parseCheckoutBody(
 	};
 }
 
+/** `cart_id` of a create body, when sent (cart-to-checkout conversion). */
+export function parseCartId(body: unknown): Result<string | undefined> {
+	if (!isRecord(body) || body.cart_id === undefined) return { ok: true, value: undefined };
+	if (typeof body.cart_id !== "string" || !IDENTIFIER.test(body.cart_id)) {
+		return fail("$.cart_id", "must be a cart id");
+	}
+	return { ok: true, value: body.cart_id };
+}
+
+/**
+ * Create body that converts a cart (cart.md "Cart-to-Checkout Conversion"):
+ * the cart supplies line items, buyer and discount codes, and overlapping
+ * members of the payload are ignored. Only fulfillment, which a cart does not
+ * have, is taken from the payload.
+ */
+export function parseConversionBody(
+	version: UcpVersion,
+	body: unknown,
+	active: { fulfillment: boolean },
+): Result<Pick<CheckoutIntent, "fulfillment">> {
+	if (!isRecord(body) || !active.fulfillment || body.fulfillment === undefined)
+		return { ok: true, value: {} };
+	const parsed =
+		version === "2026-08-25"
+			? parseFulfillment0825(body.fulfillment)
+			: parseFulfillment0408(body.fulfillment);
+	if (!parsed.ok) return parsed;
+	return { ok: true, value: parsed.value ? { fulfillment: parsed.value } : {} };
+}
+
 /** Complete (`POST /checkout-sessions/{id}/complete`) body: the instrument to charge. */
 export function parseCompleteBody(body: unknown): Result<PaymentInstrumentIntent> {
 	if (!isRecord(body)) return fail("$", "must be a JSON object");

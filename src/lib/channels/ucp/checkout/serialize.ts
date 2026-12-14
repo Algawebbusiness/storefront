@@ -94,7 +94,7 @@ function canonicalMessages(checkout: Checkout, fulfillmentActive: boolean): UcpM
 	});
 }
 
-function buyerOf(checkout: Checkout, state: UcpCheckoutState): UcpBuyer | undefined {
+export function buyerOf(checkout: Checkout, state: UcpCheckoutState): UcpBuyer | undefined {
 	const buyer: UcpBuyer = {
 		...(checkout.buyer?.email && { email: checkout.buyer.email }),
 		...((state.buyer?.first_name ?? checkout.buyer?.firstName) && {

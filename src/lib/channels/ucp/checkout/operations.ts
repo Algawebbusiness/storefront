@@ -55,7 +55,15 @@ import {
 import { type CapabilityMap, DISCOUNT, FULFILLMENT } from "../registry";
 import type { UcpVersion } from "../versions";
 import type { FulfillmentIntent } from "../wire";
-import { type CheckoutIntent, type LineIntent, parseCheckoutBody, parseCompleteBody } from "./parse";
+import { convertedMarker, isCart, isCartCanceled, isPendingCart } from "../cart/state";
+import {
+	type CheckoutIntent,
+	type LineIntent,
+	parseCartId,
+	parseCheckoutBody,
+	parseCompleteBody,
+	parseConversionBody,
+} from "./parse";
 import { serializeCheckout } from "./serialize";
 import {
 	type FinalCheckoutRecord,
@@ -155,7 +163,7 @@ const UNAVAILABLE_CODES = new Set([
 ]);
 
 /** Saleor line errors → UCP messages (neutral content: Saleor text may carry internals). */
-function lineMessages(errors: SaleorFieldError[], severity: UcpErrorSeverity): UcpMessage[] {
+export function lineMessages(errors: SaleorFieldError[], severity: UcpErrorSeverity): UcpMessage[] {
 	const out = errors.map((e) => {
 		if (e.field === "email") return invalid("$.buyer.email", "was not accepted", severity);
 		if (e.code === "INSUFFICIENT_STOCK") {
@@ -185,7 +193,7 @@ function lineMessages(errors: SaleorFieldError[], severity: UcpErrorSeverity): U
 			];
 }
 
-function invalid(path: string, reason: string, severity: UcpErrorSeverity = "recoverable") {
+export function invalid(path: string, reason: string, severity: UcpErrorSeverity = "recoverable") {
 	return errorMessage("invalid_input", `${path} ${reason}.`, { path, severity });
 }
 
@@ -206,7 +214,7 @@ const IN_PROGRESS = () =>
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
-type Loaded =
+export type Loaded =
 	| { kind: "live"; saleor: SaleorCheckout; locked: boolean }
 	| { kind: "final"; record: FinalCheckoutRecord }
 	| { kind: "error"; error: CommerceError };
@@ -216,6 +224,8 @@ export async function loadUcpCheckout(id: string, caller: CommerceCaller): Promi
 	const owned = await getOwnedCheckout(id, caller);
 	if (owned.ok) {
 		const saleor = owned.value.saleor;
+		// A cart becomes a checkout session only through conversion (`cart_id`).
+		if (isPendingCart(saleor)) return { kind: "error", error: { kind: "not_found", resource: "checkout" } };
 		return { kind: "live", saleor, locked: await isLocked(checkoutCompletionLockKey(saleor.id)) };
 	}
 	if (owned.error.kind === "not_found") {
@@ -322,7 +332,7 @@ function chooseDestination(
  * abort (the route answers 503); a Saleor refusal stops the sequence and
  * becomes a recoverable message on the returned checkout.
  */
-async function applyIntent(
+export async function applyIntent(
 	current: SaleorCheckout,
 	intent: CheckoutIntent,
 	mode: "create" | "update",
@@ -492,6 +502,11 @@ async function applyCodes(
 // ── Operations ───────────────────────────────────────────────────────────────
 
 export async function createUcpCheckout(ctx: UcpCheckoutContext, body: unknown): Promise<UcpReply> {
+	const cartId = parseCartId(body);
+	if (!cartId.ok)
+		return businessErrorReply(ctx.version, [invalid(cartId.path, cartId.reason, "unrecoverable")]);
+	if (cartId.value !== undefined) return convertCart(ctx, cartId.value, body);
+
 	const parsed = parseCheckoutBody(ctx.version, body, "create", active(ctx));
 	if (!parsed.ok)
 		return businessErrorReply(ctx.version, [invalid(parsed.path, parsed.reason, "unrecoverable")]);
@@ -530,6 +545,44 @@ export async function createUcpCheckout(ctx: UcpCheckoutContext, body: unknown):
 	});
 }
 
+/**
+ * Cart-to-checkout conversion (cart.md): the cart's contents become the
+ * checkout and overlapping payload members are ignored. The cart and its
+ * checkout are one Saleor checkout, so the checkout id is the cart id, a
+ * second conversion returns the same checkout, and checkout changes show in
+ * the cart. 201 the first time, 200 for the existing checkout.
+ */
+async function convertCart(ctx: UcpCheckoutContext, cartId: string, body: unknown): Promise<UcpReply> {
+	const notFound = () => commerceErrorReply(ctx.version, { kind: "not_found", resource: "cart" });
+	const owned = await getOwnedCheckout(cartId, ctx.caller);
+	if (!owned.ok)
+		return owned.error.kind === "not_found" ? notFound() : commerceErrorReply(ctx.version, owned.error);
+	let saleor = owned.value.saleor;
+	if (!isCart(saleor) || isCartCanceled(saleor) || isCheckoutCanceled(saleor)) return notFound();
+
+	const existing = !isPendingCart(saleor);
+	if (existing && (await isLocked(checkoutCompletionLockKey(saleor.id)))) {
+		return render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] });
+	}
+	if (!existing) {
+		const mark = await updateCheckoutMetadata(saleor.id, [convertedMarker()]);
+		if (!mark.ok || mark.value.errors.length > 0) {
+			return commerceErrorReply(ctx.version, { kind: "upstream", message: "cart conversion failed" });
+		}
+	}
+
+	const parsed = parseConversionBody(ctx.version, body, active(ctx));
+	if (!parsed.ok) return render(ctx, saleor, { messages: [invalid(parsed.path, parsed.reason)] });
+	let messages: UcpMessage[] = [];
+	let state: UcpCheckoutState | undefined;
+	if (parsed.value.fulfillment) {
+		const applied = await applyIntent(saleor, { lines: [], fulfillment: parsed.value.fulfillment }, "create");
+		if (!applied.ok) return commerceErrorReply(ctx.version, applied.error);
+		({ saleor, messages, state } = applied.value);
+	}
+	return render(ctx, saleor, { messages, ...(state && { ucp: state }), status: existing ? 200 : 201 });
+}
+
 export async function getUcpCheckout(ctx: UcpCheckoutContext, id: string): Promise<UcpReply> {
 	const loaded = await loadUcpCheckout(id, ctx.caller);
 	if (loaded.kind === "final") return renderFinal(ctx, loaded.record);
@@ -558,13 +611,19 @@ export async function updateUcpCheckout(
 }
 
 export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Promise<UcpReply> {
-	const canceled = await cancelCheckout(id, ctx.caller);
-	if (canceled.ok) return render(ctx, canceled.value.saleor);
+	// Load first: only a checkout session may be canceled here, never a cart
+	// that was not converted (the core would cancel any owned checkout).
 	const loaded = await loadUcpCheckout(id, ctx.caller);
 	if (loaded.kind === "final") return renderFinal(ctx, loaded.record, [COMPLETED()]);
-	if (loaded.kind === "live" && canceled.error.kind === "conflict") {
+	if (loaded.kind === "error") return commerceErrorReply(ctx.version, loaded.error);
+	const canceled = await cancelCheckout(id, ctx.caller);
+	if (canceled.ok) return render(ctx, canceled.value.saleor);
+	if (canceled.error.kind === "conflict") {
 		return render(ctx, loaded.saleor, { state: "completing", messages: [IN_PROGRESS()] });
 	}
+	// Completed in between: the final record answers.
+	const after = await loadUcpCheckout(id, ctx.caller);
+	if (after.kind === "final") return renderFinal(ctx, after.record, [COMPLETED()]);
 	return commerceErrorReply(ctx.version, canceled.error);
 }
 
