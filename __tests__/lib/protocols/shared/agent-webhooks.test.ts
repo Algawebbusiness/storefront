@@ -1,7 +1,8 @@
 /**
  * Unit tests for notifyAgent (Phase C3).
  *
- * Stubs `fetch` and uses a no-op sleep so retries run instantly. Verifies:
+ * Stubs the SSRF-safe `safeFetch` transport (SEC-05) and uses a no-op sleep so
+ * retries run instantly. Verifies:
  *   - happy path: one attempt, signed headers, audit log.
  *   - retry until success.
  *   - exhaustion after max_attempts.
@@ -11,7 +12,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
 
-const fetchSpy = vi.spyOn(globalThis, "fetch");
+const fetchSpy = vi.fn<(url: string, init?: unknown) => Promise<Response>>();
+vi.mock("@/lib/protocols/shared/safe-fetch", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/protocols/shared/safe-fetch")>()),
+	safeFetch: (url: string, init?: unknown) => fetchSpy(url, init),
+}));
 
 describe("notifyAgent", () => {
 	let logSpy: ReturnType<typeof vi.spyOn>;
@@ -44,8 +49,8 @@ describe("notifyAgent", () => {
 		expect(out.attempts).toBe(1);
 		expect(fetchSpy).toHaveBeenCalledOnce();
 		const call = fetchSpy.mock.calls[0]!;
-		const init = call[1] as RequestInit;
-		const headers = init.headers as Record<string, string>;
+		const init = call[1] as { method: string; headers: Record<string, string> };
+		const headers = init.headers;
 		expect(headers["UCP-Event-Type"]).toBe("return.refunded");
 		expect(headers["UCP-Signature"]).toMatch(/^keyid=".+",alg="ed25519",sig=".+"$/);
 		expect(init.method).toBe("POST");
@@ -97,5 +102,15 @@ describe("notifyAgent", () => {
 
 		expect(out.delivered).toBe(true);
 		expect(out.attempts).toBe(2);
+	});
+
+	it("does not retry (or connect) when the URL is blocked as internal", async () => {
+		const out = await notifyAgent("https://[::ffff:169.254.169.254]/hook", event, {
+			sleepMs: async () => {},
+		});
+		expect(out.delivered).toBe(false);
+		expect(out.attempts).toBe(0);
+		expect(out.last_error).toMatch(/blocked/);
+		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 });

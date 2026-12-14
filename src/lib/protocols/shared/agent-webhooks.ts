@@ -22,7 +22,8 @@
 
 import { logAgentAction } from "./agent-log";
 import { getSigningKey, signPayload } from "./signing";
-import { validateOutboundWebhookUrl } from "./url-guard";
+import { OutboundUrlBlockedError, safeFetch } from "./safe-fetch";
+import { validateOutboundWebhookUrl, webhookHostAllowlist } from "./url-guard";
 
 /** A single status-change event delivered to the agent. */
 export interface AgentEvent {
@@ -84,10 +85,16 @@ export async function notifyAgent(
 
 	let lastStatus: number | undefined;
 	let lastError: string | undefined;
+	let attemptsMade = 0;
 
 	for (let attempt = 1; attempt <= max; attempt++) {
+		attemptsMade = attempt;
 		try {
-			const res = await fetch(webhook_url, {
+			// SECURITY (SSRF, SEC-05): safeFetch re-validates the URL, checks every
+			// resolved address at connect time (DNS rebinding) and never follows a
+			// redirect — a 3xx is a failed attempt, so the signed request can't be
+			// bounced to an internal target.
+			const res = await safeFetch(webhook_url, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -95,10 +102,9 @@ export async function notifyAgent(
 					"UCP-Event-Type": enriched.type,
 				},
 				body,
-				// SECURITY (SSRF): never follow redirects — a 3xx could bounce the
-				// signed request to an internal target. Treat 3xx as a failed attempt.
-				redirect: "manual",
-				signal: AbortSignal.timeout(10_000),
+				allowlist: webhookHostAllowlist(),
+				timeoutMs: 10_000,
+				maxResponseBytes: 64 * 1024,
 			});
 			lastStatus = res.status;
 			if (res.ok) {
@@ -108,6 +114,7 @@ export async function notifyAgent(
 			lastError = `HTTP ${res.status}`;
 		} catch (err) {
 			lastError = err instanceof Error ? err.message : String(err);
+			if (err instanceof OutboundUrlBlockedError) break; // not transient — don't retry
 		}
 
 		if (attempt < max) {
@@ -117,7 +124,7 @@ export async function notifyAgent(
 
 	const result: NotifyResult = {
 		delivered: false,
-		attempts: max,
+		attempts: attemptsMade,
 		...(lastStatus !== undefined ? { last_status: lastStatus } : {}),
 		...(lastError ? { last_error: lastError } : {}),
 	};

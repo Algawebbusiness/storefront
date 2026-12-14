@@ -12,6 +12,7 @@
  * memory with a 1-hour TTL.
  */
 
+import { safeFetch } from "@/lib/protocols/shared/safe-fetch";
 import type { UcpResponseMeta } from "./types";
 
 /** Default UCP spec version. Override via UCP_VERSION env var. */
@@ -122,53 +123,86 @@ const BUSINESS_CAPABILITIES: Record<string, Array<{ version: string }>> = Object
 /** Cached agent profile entry */
 interface CachedProfile {
 	capabilities: Record<string, Array<{ version: string }>>;
-	fetchedAt: number;
+	expiresAt: number;
 }
 
-/** In-memory cache for agent profiles (1h TTL) */
+/**
+ * Bounded in-memory cache for agent profiles (SEC-02): successful fetches live
+ * 1 h, failures only 60 s (a transient error must not disable negotiation for
+ * an hour), and the map holds at most `PROFILE_CACHE_MAX` entries (oldest
+ * evicted first), so unique `profile=` URLs cannot grow memory without limit.
+ */
 const agentProfileCache = new Map<string, CachedProfile>();
 const CACHE_TTL_MS = 60 * 60 * 1000;
+const NEGATIVE_CACHE_TTL_MS = 60 * 1000;
+const PROFILE_CACHE_MAX = 500;
+/** Longer `profile=` values are ignored outright (never fetched, never cached). */
+const MAX_PROFILE_URL_LENGTH = 2048;
+/** A UCP profile is a small JSON document. */
+const MAX_PROFILE_BYTES = 64 * 1024;
 
-/** Fetch an agent's UCP profile and extract capabilities */
+/**
+ * Fetch an agent's UCP profile and extract capabilities.
+ *
+ * SECURITY (SSRF, CWE-918 — SEC-02): the URL comes straight from the caller's
+ * `UCP-Agent` header, so it goes through `safeFetch` (https only, no internal
+ * literal, resolved addresses checked at connect time, no redirects, 5 s
+ * timeout, 64 KiB cap). Returns `null` on any failure.
+ */
 async function fetchAgentCapabilities(
 	profileUrl: string,
-): Promise<Record<string, Array<{ version: string }>>> {
+): Promise<Record<string, Array<{ version: string }>> | null> {
 	try {
-		const res = await fetch(profileUrl, {
+		const res = await safeFetch(profileUrl, {
 			headers: { Accept: "application/json" },
-			signal: AbortSignal.timeout(5000),
+			timeoutMs: 5000,
+			maxResponseBytes: MAX_PROFILE_BYTES,
 		});
-
-		if (!res.ok) {
-			return {};
-		}
-
+		if (!res.ok) return null;
 		const profile = (await res.json()) as {
 			ucp?: { capabilities?: Record<string, Array<{ version: string }>> };
 		};
-
-		return profile.ucp?.capabilities ?? {};
+		const caps = profile.ucp?.capabilities;
+		return caps && typeof caps === "object" ? caps : {};
 	} catch {
-		return {};
+		return null;
 	}
 }
 
 /** Get agent capabilities, using cache if available */
 async function getAgentCapabilities(profileUrl: string): Promise<Record<string, Array<{ version: string }>>> {
-	const cached = agentProfileCache.get(profileUrl);
+	if (profileUrl.length > MAX_PROFILE_URL_LENGTH) return {};
 
-	if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+	const cached = agentProfileCache.get(profileUrl);
+	if (cached && Date.now() < cached.expiresAt) {
 		return cached.capabilities;
 	}
 
-	const capabilities = await fetchAgentCapabilities(profileUrl);
+	const fetched = await fetchAgentCapabilities(profileUrl);
+	const capabilities = fetched ?? {};
 
+	agentProfileCache.delete(profileUrl);
 	agentProfileCache.set(profileUrl, {
 		capabilities,
-		fetchedAt: Date.now(),
+		expiresAt: Date.now() + (fetched ? CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS),
 	});
+	while (agentProfileCache.size > PROFILE_CACHE_MAX) {
+		const oldest = agentProfileCache.keys().next().value;
+		if (oldest === undefined) break;
+		agentProfileCache.delete(oldest);
+	}
 
 	return capabilities;
+}
+
+/** Test helper: current number of cached agent profiles. */
+export function _agentProfileCacheSize(): number {
+	return agentProfileCache.size;
+}
+
+/** Test helper: drop all cached agent profiles. */
+export function _resetAgentProfileCache(): void {
+	agentProfileCache.clear();
 }
 
 /**
