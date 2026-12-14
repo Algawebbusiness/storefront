@@ -1,7 +1,8 @@
 # WebMCP — native page tools in the storefront, and how they coexist with Cloudflare WebMCP
 
-Status: design spec, not yet implemented. Written 2026-12-14. Nothing exists in the code
-today (`git grep -i "modelContext\|webmcp" src` returns nothing).
+Status: **steps 1–4 implemented** (branch `feat/webmcp-cimd`, 2026-12-14); steps 5–6 need a
+deployed store and are prepared as checklists in §10. Written 2026-12-14 as a design spec;
+§10 records where the implementation differs from the design and why.
 
 Depends on: `channel-architecture.md` step 5 (cart service), and on the decision in
 `mcp-2026-07-28.md` §4.3 about the public `/mcp` endpoint (it determines what the
@@ -21,13 +22,13 @@ site; WebMCP serves agents that are sitting in the visitor's tab.
 
 None. Relevant existing pieces the design builds on:
 
-| Piece            | Where                                                                                                                          | Note                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Browser cart     | `src/lib/checkout.ts` — cookie `checkoutId-<channel>` (SameSite=Lax, **not** HttpOnly), Saleor checkout as cart                | The cart a WebMCP tool must act on.                                                                            |
-| Cart mutations   | Server Actions in `src/app/[channel]/(main)/cart/actions.ts` and the PDP add-to-cart (`src/ui/components/pdp/add-to-cart.tsx`) | No JSON cart API exists under `src/app/api/`.                                                                  |
-| Catalog reads    | `src/mcp-server/tools/*` and storefront GraphQL                                                                                | Catalog read logic is duplicated across channels (`channel-architecture.md` §2); the core refactor unifies it. |
-| Security headers | `next.config.js` — `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`; no CSP             | The WebMCP permission is not mentioned, so its default applies (section 2).                                    |
-| Agent discovery  | `src/app/llms.txt/route.ts` advertises `/mcp` and the product feed                                                             | Add a line about page tools.                                                                                   |
+| Piece            | Where                                                                                                                                                                                          | Note                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Browser cart     | `src/lib/checkout.ts` — cookie `checkoutId-<channel>` (SameSite=Lax, **not** HttpOnly), Saleor checkout as cart                                                                                | The cart a WebMCP tool must act on.                                             |
+| Cart mutations   | Server Actions in `src/app/[channel]/(main)/cart/actions.ts`, `src/ui/components/cart/actions.ts` and the PDP add-to-cart action (in `src/ui/components/pdp/variant-section-dynamic.tsx`)      | No JSON cart API exists under `src/app/api/`.                                   |
+| Catalog reads    | `src/lib/commerce/services/catalog.ts` (used by `src/lib/channels/mcp/tools/*`) and storefront GraphQL                                                                                         | The channel-core refactor already unified catalog reads in `commerce/services`. |
+| Security headers | `next.config.js` — `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `X-Frame-Options: DENY`, CSP `object-src 'none'; base-uri 'self'; frame-ancestors 'none'` (no `script-src`) | The WebMCP permission is not mentioned, so its default applies (section 2).     |
+| Agent discovery  | `src/app/llms.txt/route.ts` advertises `/mcp` and the product feed                                                                                                                             | Add a line about page tools.                                                    |
 
 Test coverage: none (no code).
 
@@ -46,25 +47,25 @@ Sources, all read 2026-12-14:
 
 What the current draft defines:
 
-| Topic           | Draft of 2026-12-10                                                                                                                                                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry point     | **`document.modelContext`** (`ModelContext`, `[SecureContext]`). `navigator.modelContext` was the earlier location and is deprecated — code and blog posts using it are out of date.                                                  |
-| Registering     | `registerTool(tool, { signal })`. There is **no** `unregisterTool`, `provideContext` or `clearContext` any more; a tool is removed by aborting the `AbortSignal`.                                                                     |
-| Tool fields     | `name`, `title`, `description`, `inputSchema`, `outputSchema`, `execute(args, { signal })`, `annotations { readOnlyHint, untrustedContentHint, consequentialHint, … }`                                                                |
-| Consumer side   | `getTools()`, `executeTool()`, `waitForToolsUntil()`, events `toolchange` / `toolactivated` / `toolcancel` — used by agents and test tools, not by us.                                                                                |
-| Permission      | Permissions Policy feature **`tools`**, default allowlist `'self'`; a cross-origin iframe needs `<iframe allow="tools">`.                                                                                                             |
-| Declarative API | `toolname` / `tooldescription` attributes on `<form>` are still documented by Chrome, but were **removed from the spec on 2026-10-08**. The two sources contradict each other; treat the declarative API as Chrome-only and unstable. |
+| Topic           | Draft of 2026-12-10                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry point     | **`document.modelContext`** (`ModelContext`, `[SecureContext]`). `navigator.modelContext` was the earlier location and is deprecated — code and blog posts using it are out of date.                                                                                                                                                                                                         |
+| Registering     | `registerTool(tool, { signal })` **returns a promise**; a duplicate or invalid tool (name 1–128 ASCII letters, digits, `_`, `-`, `.`; non-empty description) rejects with `InvalidStateError`, a denied `tools` policy with `NotAllowedError`. There is **no** `unregisterTool`, `provideContext` or `clearContext` any more; a tool is removed by aborting the `AbortSignal`.               |
+| Tool fields     | `name`, `title`, `description`, `inputSchema`, `outputSchema`, `execute(args, { signal })`, `annotations { readOnlyHint, untrustedContentHint, consequentialHint, debugging }`. `execute` should resolve with a JSON-serialisable value (not a pre-stringified one); a rejection reaches the agent only as an opaque `OperationError`. Chrome floors: `outputSchema` 159+, `debugging` 156+. |
+| Consumer side   | `getTools()` (same-origin tools of every document, sorted by name), `executeTool(toolObject, input)` — takes a Tool from `getTools()`, not a name, and resolves with the result as **JSON text** (or null when the tool navigated) — `waitForToolsUntil(promise)` (Chrome 160+), events `toolchange` / `toolactivated` / `toolcancel`. Used by agents and our browser test.                  |
+| Permission      | Permissions Policy feature **`tools`**, default allowlist `'self'`; a cross-origin iframe needs `<iframe allow="tools">`.                                                                                                                                                                                                                                                                    |
+| Declarative API | `toolname` / `tooldescription` attributes on `<form>` are still documented by Chrome, but were **removed from the spec on 2026-10-08**. The two sources contradict each other; treat the declarative API as Chrome-only and unstable.                                                                                                                                                        |
 
 Where it runs (from `implementation-status.md` and Chrome docs; I could not read
 chromestatus.com because it renders only with JavaScript):
 
-| Browser / agent                   | Status                                                                           |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| Chrome                            | Origin trial from Chrome 149; local flag `chrome://flags/#enable-webmcp-testing` |
-| Edge                              | Origin trial in 150                                                              |
-| Opera (Opera AI), ChatGPT Desktop | Listed as supporting                                                             |
-| Brave (Leo)                       | Planned for 1.102.2 (expected 2027-01-05)                                        |
-| Firefox, Safari                   | Standards positions only, no implementation                                      |
+| Browser / agent                   | Status                                                                                                                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome                            | Origin trial from Chrome 149; local flag `chrome://flags/#enable-webmcp-testing`, or start Chrome with `--enable-features=WebMCP` (verified 2026-12-14 on Chrome 158: `document.modelContext` with `registerTool`/`getTools`/`executeTool`, no `waitForToolsUntil`) |
+| Edge                              | Origin trial in 150; `--enable-features=WebMCP` works the same on Edge 159                                                                                                                                                                                          |
+| Opera (Opera AI), ChatGPT Desktop | Listed as supporting                                                                                                                                                                                                                                                |
+| Brave (Leo)                       | Planned for 1.102.2 (expected 2027-01-05)                                                                                                                                                                                                                           |
+| Firefox, Safari                   | Standards positions only, no implementation                                                                                                                                                                                                                         |
 
 Consequences: (1) this is an **origin trial** — each production origin needs its own
 trial token, tokens expire, and the API may change again (it already moved from
@@ -74,7 +75,8 @@ effect when absent.
 
 Chrome's guidance for tool authors (`developer.chrome.com/docs/ai/webmcp`): descriptions
 up to ~500 characters, parameter descriptions ~150, names ~30, tool output ~1.5K
-characters. These are Chrome recommendations, not spec limits.
+characters. These are Chrome recommendations, not spec limits (the spec allows names up
+to 128 characters).
 
 ### Cloudflare's WebMCP
 
@@ -126,60 +128,49 @@ Build WebMCP support into the template. Reasons:
 
 ### 4.2 Module layout
 
+As implemented (the design's `api-client.ts`, `types.ts` and `origin-trial.tsx` were
+folded into these files):
+
 ```
+src/lib/commerce/services/visitor-cart.ts   # the visitor's own cart: read, add, set quantity (caps, ownership)
+src/lib/channels/storefront/                # same-origin JSON BFF
+  http.ts            # same-origin guard, JSON body reader, rate limits, error mapping
+  serialize.ts       # compact tool-sized JSON shapes (no checkout id, no buyer data)
+  session.ts         # server-only: cart cookie + the visitor's Saleor session transport
+  catalog-routes.ts, cart-routes.ts
+src/app/api/storefront/[channel]/           # route files (thin)
+  catalog/search, catalog/products/[slug], catalog/categories, store,
+  cart (GET, POST), cart/lines/[lineId] (PATCH, DELETE), checkout (303 to /checkout)
 src/lib/channels/webmcp/
-  tools.ts            # tool definitions: name, description, JSON Schemas, annotations, execute
-  register.tsx        # "use client" component: feature-detect, register, abort on unmount
-  api-client.ts       # fetch wrappers for the BFF endpoints below
-  types.ts            # minimal ambient types for document.modelContext (or `webmcp-types`)
-  origin-trial.tsx    # server component: emits <meta http-equiv="origin-trial"> per host
-src/app/api/storefront/      # same-origin JSON BFF (new)
-  catalog/search/route.ts
-  catalog/products/[slug]/route.ts
-  cart/route.ts              # GET current cart, POST add line
-  cart/lines/[lineId]/route.ts   # PATCH quantity, DELETE
+  schemas.ts         # input/output JSON Schemas (plain objects, client-safe)
+  tools.ts           # the eight tool definitions; execute → BFF fetch; failures as { error } values
+  register.ts        # getModelContext() + registerWebMcpTools(): pure, unit-tested with a fake
+  config.ts          # NEXT_PUBLIC_WEBMCP_ENABLED, WEBMCP_ORIGIN_TRIAL_TOKENS
+src/ui/components/webmcp-tools.tsx          # "use client" mount: register on mount, abort on unmount
 ```
 
-The BFF routes are thin: build a `Principal { channel: "webmcp" | "web", authMethod:
-"session-cookie" | "anonymous" }`, call `commerce/services/catalog` or
-`commerce/services/cart`, map the canonical model to a compact JSON shape. The existing
-Server Actions should call the same services, so the page UI and the agent cannot drift.
-
-`register.tsx` (shape, not final code):
-
-```ts
-"use client";
-useEffect(() => {
-	const mc = (document as any).modelContext; // native only; no polyfill in production
-	if (!mc?.registerTool) return;
-	const controller = new AbortController();
-	for (const tool of buildTools({ channel, locale, router })) {
-		try {
-			mc.registerTool(tool, { signal: controller.signal });
-		} catch {
-			/* one bad tool must not block the rest */
-		}
-	}
-	return () => controller.abort(); // unregisters everything
-}, [channel, locale]);
-```
+The BFF does not go through `runGuarded` (agent-scoped limits and an activity log that
+would record visitor cart contents); it has its own per-IP and per-cart limits. The Server
+Actions (PDP add-to-cart, cart drawer, cart page) call the same `visitor-cart` service as
+the BFF, so the page UI and the agent cannot drift.
 
 Mounted once in `src/app/[channel]/(main)/layout.tsx`, gated by
-`NEXT_PUBLIC_WEBMCP_ENABLED` (default off until the first store is verified). Do not fall
-back to `navigator.modelContext`: it is deprecated and has the old method set.
+`NEXT_PUBLIC_WEBMCP_ENABLED` (default off). Checkout pages are outside that layout and
+register nothing. No fallback to `navigator.modelContext`: it is deprecated and has the
+old method set.
 
 ### 4.3 Tool set
 
-| Tool               | Annotations                            | Does                                                                                                                   |
-| ------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `search_products`  | `readOnlyHint`                         | Query, optional category/price/in-stock filters; returns ≤ 8 results with name, price, availability, URL, variant IDs. |
-| `get_product`      | `readOnlyHint`, `untrustedContentHint` | Detail by slug or ID incl. variants; description is merchant text.                                                     |
-| `list_categories`  | `readOnlyHint`                         | Category tree, two levels.                                                                                             |
-| `get_store_info`   | `readOnlyHint`                         | Shipping, returns, payment methods, contact — from `brandConfig` and Saleor.                                           |
-| `get_cart`         | `readOnlyHint`                         | The visitor's current cart: lines, totals, checkout URL. No address or email.                                          |
-| `add_to_cart`      | `consequentialHint`                    | Variant ID + quantity; returns the updated cart.                                                                       |
-| `update_cart_line` | `consequentialHint`                    | Set quantity; 0 removes.                                                                                               |
-| `open_checkout`    | —                                      | Navigates the tab to the checkout page (`router.push`). The human reviews and pays.                                    |
+| Tool               | Annotations                            | Does                                                                                                                                                                                                                              |
+| ------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_products`  | `readOnlyHint`                         | Query; returns ≤ 8 results with name, slug, category, availability, price range (no URL; variant IDs come from `get_product`).                                                                                                    |
+| `get_product`      | `readOnlyHint`, `untrustedContentHint` | Detail by slug incl. variants (10 per call, `variantOffset` pages); description is merchant text, sanitized and cut to 300 characters.                                                                                            |
+| `list_categories`  | `readOnlyHint`                         | Category tree, two levels.                                                                                                                                                                                                        |
+| `get_store_info`   | `readOnlyHint`                         | Name, tagline, URL, contact, social links, return policy — from `brandConfig` (shared with the MCP tool).                                                                                                                         |
+| `get_cart`         | `readOnlyHint`                         | The visitor's current cart: lines, totals, checkout URL. No address or email.                                                                                                                                                     |
+| `add_to_cart`      | `consequentialHint`                    | Variant ID + quantity (1–100 per line, the Server Actions use the same cap); returns the updated cart.                                                                                                                            |
+| `update_cart_line` | `consequentialHint`                    | Set quantity; 0 removes.                                                                                                                                                                                                          |
+| `open_checkout`    | —                                      | Returns `{ navigating, url }`, then navigates the tab to `/api/storefront/<channel>/checkout`, which 303-redirects to the checkout with the cart (so the checkout id never appears in a tool result). The human reviews and pays. |
 
 Deliberately **not** tools: submitting an address, choosing a payment method, placing the
 order, logging in, reading order history. Checkout stays human-driven (decision D8): the
@@ -209,9 +200,11 @@ Rules for tool authors:
   token is a manual step per store → add to the deployment checklist in
   `docs/MAINTENANCE.md`.
 - `Permissions-Policy`: the feature's default is `'self'`, so the top-level storefront
-  works without a change. Add `tools=(self)` explicitly to the header in `next.config.js`
-  only after confirming in Chrome that the origin-trial build accepts the token name —
-  an unknown feature name only logs a console warning, but verify rather than assume.
+  works without a change. **Not added** to the header: browsers that do not know the
+  `tools` feature log a console error for it on every page, which would break criterion 4.
+- Implemented as a meta tag per token in the root layout (`src/app/layout.tsx`); malformed
+  entries (anything that is not base64) are dropped. The layout is prerendered into the
+  static shell, so the variable is read at build time.
 - No third-party iframe gets `allow="tools"`.
 - `llms.txt`: one line stating that the site exposes WebMCP page tools for product search
   and cart.
@@ -253,7 +246,7 @@ Comparison:
 
 There is no version negotiation in WebMCP. The compatibility strategy is feature detection
 at the method level (`typeof mc.registerTool === "function"`), a single adapter file that
-touches the API (`register.tsx`), and a quarterly check of the spec's changelog (add to
+touches the API (`register.ts`), and a quarterly check of the spec's changelog (add to
 the dependency-watch workflow: latest commit date of `webmachinelearning/webmcp` `index.bs`).
 No old/new side by side.
 
@@ -282,19 +275,20 @@ No old/new side by side.
 
 ## 6. Testing plan
 
-| Layer       | What              | How                                                                                                                                                                                                                                                                                                                                          |
-| ----------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit        | tool definitions  | Each tool's `inputSchema` is valid JSON Schema; names ≤ 30 chars, descriptions ≤ 500; outputs ≤ 1.5K for worst-case fixtures; annotations present.                                                                                                                                                                                           |
-| Unit        | registration      | `register.tsx` with a fake `document.modelContext`: registers N tools, aborts on unmount, survives one throwing registration, does nothing when the API is absent.                                                                                                                                                                           |
-| Integration | BFF routes        | Catalog and cart routes against mocked `commerce/services`; cross-origin POST rejected; rate limit; quantity cap.                                                                                                                                                                                                                            |
-| Browser     | real API          | Playwright + Chromium started with `--enable-features` for WebMCP testing (flag name per Chrome docs at implementation time): `document.modelContext.getTools()` lists our tools; `executeTool("add_to_cart", …)` changes the visible cart badge. Optional `@w3c/webmcp-polyfill` as a **dev** dependency for environments without the flag. |
-| Manual      | agent in the loop | Chrome with the origin-trial token on a staging store: Model Context Tool Inspector extension and DevTools → Application → WebMCP; then a real agent (Gemini in Chrome, Opera AI or ChatGPT Desktop) asked to "find X and put two in my cart". Record results per browser.                                                                   |
-| Coexistence | Cloudflare        | On one Cloudflare-proxied staging zone, enable the bridge with and without the Site MCP Server pack and record what `getTools()` returns — this fills the documentation gap in section 2.                                                                                                                                                    |
+| Layer       | What              | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unit        | tool definitions  | Each tool's `inputSchema` is valid JSON Schema; names ≤ 30 chars, descriptions ≤ 500; outputs ≤ 1.5K for worst-case fixtures; annotations present.                                                                                                                                                                                                                                                                                                                                               |
+| Unit        | registration      | `register.ts` with a fake `document.modelContext`: registers N tools, aborts on unmount, survives one throwing registration, does nothing when the API is absent.                                                                                                                                                                                                                                                                                                                                |
+| Integration | BFF routes        | Catalog and cart routes against mocked `commerce/services`; cross-origin POST rejected; rate limit; quantity cap.                                                                                                                                                                                                                                                                                                                                                                                |
+| Browser     | real API          | `e2e/webmcp.spec.ts` + `e2e/no-webmcp.spec.ts` (`pnpm test:e2e:webmcp`): installed Chrome (or Edge, `WEBMCP_E2E_BROWSER=msedge`) with `--enable-features=WebMCP` against `next start`; `getTools()` superset, `executeTool(tool, …)` for every tool, header cart badge follows, checkout page has no tools, cross-site write 403; a browser without the flag renders the shop without errors. **Local only**: needs the browser and a Saleor with products, which CI does not have. No polyfill. |
+| Manual      | agent in the loop | Chrome with the origin-trial token on a staging store: Model Context Tool Inspector extension and DevTools → Application → WebMCP; then a real agent (Gemini in Chrome, Opera AI or ChatGPT Desktop) asked to "find X and put two in my cart". Record results per browser.                                                                                                                                                                                                                       |
+| Coexistence | Cloudflare        | On one Cloudflare-proxied staging zone, enable the bridge with and without the Site MCP Server pack and record what `getTools()` returns — this fills the documentation gap in section 2.                                                                                                                                                                                                                                                                                                        |
 
 ## 7. Acceptance criteria
 
 1. In a supporting browser with the feature enabled, `document.modelContext.getTools()` on
-   any storefront page returns exactly the tools of section 4.3.
+   any shop page includes all tools of section 4.3 (a superset check: `getTools()` also
+   lists tools other same-origin documents or scripts registered).
 2. An agent can search, read a product, add it to the cart and open the checkout; the
    header cart shows the same contents the tool returned.
 3. No registered tool can place an order, set an address or return personal data.
@@ -326,3 +320,64 @@ No old/new side by side.
 | 4   | **Browser test.** Playwright spec driving `getTools`/`executeTool`.                                                                                               | S    | Runs in CI (or documented as local-only if the flag is unavailable in the CI Chromium).                       |
 | 5   | **Agent verification.** Manual matrix on a staging store; results table committed.                                                                                | S    | Table of browser × agent × outcome in this folder.                                                            |
 | 6   | **Cloudflare coexistence test** and final wording of the recommendation in section 4.5.                                                                           | S    | Observed `getTools()` output with the bridge on/off recorded; README decision D7 updated if the facts change. |
+
+**Status 2026-12-14:** steps 1–4 done (`f7e03de8` BFF, `68dbd585` tools + registration,
+`bd5dfe76` origin trial, `e1933c0b` browser test). Steps 5–6 need a deployed store with an
+origin-trial token; their checklists are in §10.2–10.3. No results are recorded yet.
+
+## 10. Implementation notes and remaining checklists
+
+### 10.1 Where the implementation differs from the design, and why
+
+| Design                                                       | Implemented                                                                                    | Why                                                                                                                                                        |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BFF at `/api/storefront/{catalog,cart}`                      | `/api/storefront/[channel]/…`                                                                  | The cart cookie and the catalog are per channel; the channel is validated as a slug.                                                                       |
+| `registerTool` in a `try` loop                               | promises collected with `Promise.allSettled`, handed to `waitForToolsUntil` when present       | `registerTool` returns a promise and rejects (spec); a `try` alone misses rejections.                                                                      |
+| Outputs as "compact JSON text"                               | JSON values; failures as `{ error: { code, message, path? } }` values                          | The spec serialises the value itself; a rejected `execute` reaches the agent only as `OperationError`.                                                     |
+| `search_products` with URL and variant IDs, filters          | query only; name, slug, category, availability, price range                                    | Keeps 8 results under Chrome's ~1.5K budget; variant IDs come from `get_product`. Filters deferred until agents ask for them (open question §8).           |
+| `open_checkout` via `router.push`                            | `window.location.assign("/api/storefront/<channel>/checkout")` → 303 to `/checkout?checkout=…` | The checkout id never appears in a tool result; the checkout is a separate app route.                                                                      |
+| `Permissions-Policy: tools=(self)` after verification        | not added                                                                                      | Unknown feature names log console errors in other browsers; the default is already `'self'`.                                                               |
+| `NEXT_PUBLIC_WEBMCP_TOOL_PREFIX`, `NEXT_PUBLIC_WEBMCP_TOOLS` | not implemented                                                                                | Only needed when the Cloudflare Site MCP Server pack runs next to the native tools, and the owner decided it stays off (D7).                               |
+| Per-agent guard chain                                        | per-IP and per-cart `rateLimit()`; same-origin guard; quantity cap 100 per line                | `runGuarded` limits and logs per agent; the visitor is not an agent, and its activity log would store cart contents.                                       |
+| CI browser test                                              | local only                                                                                     | CI has no Chrome with WebMCP and no Saleor with products; this branch cannot change workflows. Locally verified on Chrome 158 and Edge 159 (5/5, 4/4 + 1). |
+
+Verified locally on 2026-12-14 against the project's test Saleor (channel `hosting`, the
+only channel with public products): all tools, the cart badge following each change, the
+checkout hand-off, no tools on `/checkout`, cross-site POST → 403, and a browser without
+the flag rendering home, product and cart pages without errors. Saleor's own search
+returned no hits for any query on that instance (its search index is empty), so the search
+test checks the contract and only checks hits when there are any.
+
+### 10.2 Step 5 — agent matrix on a staging store (to do)
+
+Prerequisites: a deployed store built with `NEXT_PUBLIC_WEBMCP_ENABLED=true` and a valid
+`WEBMCP_ORIGIN_TRIAL_TOKENS` for its origin (`docs/MAINTENANCE.md`).
+
+1. DevTools → Application → Frames → Origin trials: token status "Success".
+2. Console on a product page: `(await document.modelContext.getTools()).map(t => t.name)`
+   includes the eight tools.
+3. Model Context Tool Inspector extension: the tools are listed with schemas; run
+   `get_store_info` and `search_products`.
+4. For each agent below, ask: "Find <a product on this store> and put two in my cart, then
+   take me to checkout." Record whether it found the tools, the calls it made, whether the
+   header cart matched, and whether it stopped at the checkout page.
+
+| Browser / version | Agent | Found tools | Cart correct | Stopped at checkout | Notes |
+| ----------------- | ----- | ----------- | ------------ | ------------------- | ----- |
+| Chrome (OT)       |       |             |              |                     |       |
+| Edge (OT)         |       |             |              |                     |       |
+| Opera (Opera AI)  |       |             |              |                     |       |
+| ChatGPT Desktop   |       |             |              |                     |       |
+
+### 10.3 Step 6 — Cloudflare coexistence (to do)
+
+On one Cloudflare-proxied staging zone (the template's decision stays: Site MCP Server pack
+off):
+
+1. Bridge off: record `getTools()` names (expect the eight native tools).
+2. Bridge on, packs `c2pa` only: record names; expect the native tools plus the content
+   credentials tools, no collisions.
+3. Bridge on with `mcp-server-client` (test only): record names and which registration
+   failed on `search_products` (both register it); note script order and console errors.
+4. Update §4.5 and README decision D7 if the observed behaviour differs from the
+   assumption there.

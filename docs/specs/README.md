@@ -1,7 +1,8 @@
 # Plán: protokoly agentního nakupování a společné jádro kanálů
 
-Stav k 14. 12. 2026. Návrhy z této složky se začaly implementovat ve větvi
-`feat/mcp-dual-era-channel-core-impl` (viz [Průběh implementace](#průběh-implementace)).
+Stav k 14. 12. 2026. Návrhy z této složky se implementují ve větvích
+`feat/mcp-dual-era-channel-core-impl` (fáze 1) a `feat/webmcp-cimd` (fáze 2) — viz
+[Průběh implementace](#průběh-implementace).
 Tento soubor je pro majitele projektu: co se zjistilo, v jakém pořadí to dělat, kolik je
 to práce a co je potřeba rozhodnout. Podrobné specifikace pro implementaci jsou anglicky
 v ostatních souborech.
@@ -63,19 +64,23 @@ Kroky 1 a 5 jsou na ostatních nezávislé a dají se udělat hned.
 
 ## Průběh implementace
 
-Větev `feat/mcp-dual-era-channel-core-impl` (nad `feat/mcp-dual-era-channel-core`):
+Fáze 1 je větev `feat/mcp-dual-era-channel-core-impl` (nad `feat/mcp-dual-era-channel-core`),
+fáze 2 větev `feat/webmcp-cimd` (nad fází 1):
 
-| Část                                 | Stav              | Poznámka                                                                                            |
-| ------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------- |
-| MCP kroky 1–2 (dvě revize na `/mcp`) | hotovo            | 2026-07-28 i 2025-11-25 z jedné adresy, testy obou revizí                                           |
-| Jádro kroky 1–4                      | hotovo            | Saleor klient, kanonický model, `Principal`, `runGuarded`                                           |
-| MCP kroky 3, 4, 6                    | hotovo (bez CIMD) | `/mcp` veřejné, `/mcp/shop` s přihlášením; OAuth discovery, `iss`, tokeny vázané na `resource`      |
-| MCP krok 5 (anonymní košíky)         | odloženo          | otevřené rozhodnutí                                                                                 |
-| Jádro kroky 5–8                      | hotovo            | služby cart/checkout/catalog/orders/returns, hranice importů v lintu, adaptéry v `src/lib/channels` |
-| UCP M1 (poctivý profil)              | hotovo            | jen verze 2026-04-08; profil ověřený proti oficiálnímu schématu                                     |
-| ACP krok 0                           | hotovo            | experimentální, vypnuto bez `ACP_ENABLED=true`                                                      |
-| MCP kroky 7–8, UCP M2–M7, WebMCP     | nezačato          |                                                                                                     |
-
+| Část                                 | Stav             | Poznámka                                                                                                                                          |
+| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP kroky 1–2 (dvě revize na `/mcp`) | hotovo           | 2026-07-28 i 2025-11-25 z jedné adresy, testy obou revizí                                                                                         |
+| Jádro kroky 1–4                      | hotovo           | Saleor klient, kanonický model, `Principal`, `runGuarded`                                                                                         |
+| MCP kroky 3, 4, 6                    | hotovo           | `/mcp` veřejné, `/mcp/shop` s přihlášením; OAuth discovery, `iss`, tokeny vázané na `resource`; CIMD ve fázi 2                                    |
+| MCP krok 5 (anonymní košíky)         | odloženo         | otevřené rozhodnutí                                                                                                                               |
+| Jádro kroky 5–8                      | hotovo           | služby cart/checkout/catalog/orders/returns, hranice importů v lintu, adaptéry v `src/lib/channels`                                               |
+| UCP M1 (poctivý profil)              | hotovo           | jen verze 2026-04-08; profil ověřený proti oficiálnímu schématu                                                                                   |
+| ACP krok 0                           | hotovo           | experimentální, vypnuto bez `ACP_ENABLED=true`                                                                                                    |
+| MCP krok 6 — CIMD (fáze 2)           | hotovo           | MCP host se může připojit bez ruční registrace (https `client_id`); souhlasová stránka ho označí jako neověřený; vypínač `OAUTH_CIMD_ENABLED`     |
+| MCP krok 7 (fáze 2)                  | hotovo           | `@modelcontextprotocol/ext-apps` 2.1.0, dokumentace MCP Apps znovu připnutá                                                                       |
+| WebMCP kroky 1–4 (fáze 2)            | hotovo           | rozhraní `/api/storefront/<kanál>/…`, 8 nástrojů ve stránce za `NEXT_PUBLIC_WEBMCP_ENABLED`, tokeny origin trial, test v prohlížeči (jen lokálně) |
+| WebMCP kroky 5–6                     | čeká na nasazení | potřebují nasazený obchod s tokenem; kontrolní seznamy ve `webmcp.md` §10                                                                         |
+| MCP krok 8, UCP M2–M7                | nezačato         |                                                                                                                                                   |
 
 ## Stav rozhodnutí (14. 12. 2026)
 
@@ -86,7 +91,13 @@ Schválil majitel:
 - **R7** WebMCP: vlastní nástroje v šabloně jako hlavní cesta, balíček Cloudflare „Site MCP Server“ vypnutý.
 - **R9** Pořadí prací podle doporučení: bezpečnostní opravy → MCP ve dvou revizích → jádro kroky 1–4 → přihlašování MCP → jádro 5–8 → WebMCP → UCP → (ACP) → feedy.
 
-Ostatní (R2, R3, R5, R6, R8, R10–R12) zatím platí doporučení z textu níže, dokud je majitel nezmění.
+Ve fázi 2 doplnil majitel:
+
+- **R8** WebMCP: rozsah a) — hledání, detail, kategorie, informace o obchodě a košík návštěvníka; pokladnu dokončuje člověk. Tokeny origin trial pro každý obchod zvlášť přes proměnnou prostředí.
+- Veřejné `/mcp` zůstává jen katalog (bez anonymních košíků), dokud se vazba košíku nepřesune na server; tokeny pro `/mcp/shop` nesou `aud`.
+- **CIMD** implementovat (varianta b), aby se skutečné MCP hosty připojily bez ruční registrace klienta.
+
+Ostatní (R2, R3, R5, R6, R10–R12) zatím platí doporučení z textu níže, dokud je majitel nezmění.
 
 ## Rozhodnutí, která potřebuji od majitele
 

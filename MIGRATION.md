@@ -189,7 +189,7 @@ Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators
 - An unknown `resource` is `invalid_target` (consent `400`, token `400`), as is a token-request or refresh `resource` that differs from the one authorized (including one when none was authorized).
 - The authorization response now includes `iss` (RFC 9207, equal to the metadata `issuer`). Clients that check `iss` compare it against the discovered issuer; others can ignore it.
 - **Operators:** the issuer and resource identifiers derive from `NEXT_PUBLIC_STOREFRONT_URL` (else the request origin). In production it **must be set** to the public `https` origin: if it is missing or plain http, the metadata routes answer `500` instead of publishing a document derived from the request's Host header.
-- Client ID Metadata Documents (CIMD) are not supported yet (open decision); clients stay registered through `OAUTH_CLIENTS`.
+- Client ID Metadata Documents (CIMD) are not supported yet (open decision); clients stay registered through `OAUTH_CLIENTS`. **Superseded by phase 2 below: CIMD is supported.**
 
 **Returns: per-order lock released correctly for ID aliases (core step 6)**
 
@@ -205,3 +205,27 @@ The profile now claims only what the store serves today and validates against th
 - **`signing_keys[]` entries are Ed25519 JWKs** (`kid`, `kty: "OKP"`, `crv: "Ed25519"`, `x` = raw key base64url, `use: "sig"`, `alg: "EdDSA"`). The pre-M1 members `algorithm: "ed25519"` and `public_key` (standard base64) are still included as extra JWK members, so existing response verifiers keep working; they will be removed with M5 (RFC 9421 signatures). Switch to `x`.
 - `request_signing` is unchanged and stays until M5.
 - **Caching:** the response carries a strong `ETag` (SHA-256 of the body) next to `Cache-Control: public, max-age=3600`; send `If-None-Match` to get `304 Not Modified`. The `ETag` changes whenever the profile changes (e.g. a signing-key rotation).
+
+## Note: WebMCP, CIMD and ext-apps 2.1 (branch `feat/webmcp-cimd`, 2026-12)
+
+**OAuth: Client ID Metadata Documents (MCP step 6, rest)**
+
+- An MCP host that is **not** in `OAUTH_CLIENTS` can now use an https URL as `client_id` (draft-ietf-oauth-client-id-metadata-document). The server fetches the document at that URL (5 KB, 5 s, no redirects, no private addresses), checks it and caches it (1 h by default, per Cache-Control between 60 s and 24 h).
+- Such clients are **public**: `token_endpoint_auth_method` must be `none` (or absent). `/oauth/token` and `/oauth/revoke` accept them **without** `client_secret`, and answer `invalid_client` if they send one (or an `Authorization` header). PKCE (S256) is required as before. Without `refresh_token` in the document's `grant_types` the token response has no `refresh_token` and refresh is `unauthorized_client`.
+- Redirect URIs must be listed in the document and match exactly; a loopback `http://127.0.0.1|[::1]|localhost` redirect matches with any port. Allowed: https, http on loopback, and private-use schemes in reverse-domain form.
+- The consent page shows such clients as **unverified**: the headline names the `client_id` host, not the name the document gives; it shows where the approval goes and warns for a local app or a different domain.
+- `OAUTH_CLIENT_SCOPES` and `OAUTH_CLIENT_AGENT_MAPPING` can be keyed by the `client_id` URL like any other client id.
+- **Registered clients are unchanged** and take precedence (a registered id can never be a URL, as the `OAUTH_CLIENTS` format splits on `:`). The token endpoint now checks `client_id` first and reports a missing secret of a registered client with the same `invalid_client` error as before.
+- Discovery (`/.well-known/oauth-authorization-server`): `client_id_metadata_document_supported: true`; `token_endpoint_auth_methods_supported` and `revocation_endpoint_auth_methods_supported` are `["client_secret_post", "none"]`.
+- **Operators:** `OAUTH_CIMD_ENABLED=false` turns CIMD off (discovery then reverts to `false` / `client_secret_post` only); `OAUTH_CIMD_ALLOWED_HOSTS=claude.ai,vscode.dev` accepts only those hosts. Behind a proxy set `TRUSTED_IP_HEADER`: the per-IP limit on metadata lookups (20/min) uses it.
+
+**Storefront: same-origin BFF and WebMCP page tools**
+
+- New JSON endpoints for the storefront's own pages under `/api/storefront/<channel>/`: `catalog/search?q=`, `catalog/products/<slug>`, `catalog/categories`, `store`, `cart` (GET, POST `{variantId, quantity?}`), `cart/lines/<lineId>` (PATCH `{quantity}`, DELETE) and `checkout` (303 to the checkout). They are **not an integration API**: requests from another site are refused (`403`; `Origin` / `Sec-Fetch-Site` checked), writes need `Content-Type: application/json`, and they are rate limited per IP and per cart. They act on the visitor's own cart cookie only; carts created by agents (UCP/MCP) are not reachable through them.
+- **Quantity cap:** a cart line holds at most **100** units through the storefront (PDP button, cart drawer, cart page, BFF). Agent channels keep their own cap (10 000).
+- **Server Action signatures changed** (only matters for code derived from this template): `deleteCartLine(channel, lineId)`, `updateCartLineQuantity(channel, lineId, quantity)` (`src/ui/components/cart/actions.ts`), `deleteLineFromCheckout({ lineId, channel })` (`src/app/[channel]/(main)/cart/actions.ts`). `findOrCreate` / `create` were removed from `src/lib/checkout.ts`; use `src/lib/channels/storefront/session.ts`.
+- **WebMCP** is off by default. `NEXT_PUBLIC_WEBMCP_ENABLED=true` (build time) registers eight page tools on `document.modelContext` in browsers that have it; `WEBMCP_ORIGIN_TRIAL_TOKENS` (build time) adds the origin-trial meta tags. Per-store token registration and renewal: `docs/MAINTENANCE.md`. Nothing changes in browsers without WebMCP.
+
+**MCP Apps: `@modelcontextprotocol/ext-apps` 2.1.0**
+
+- No change for hosts or agents: same resources, same `_meta.ui`. The views opt out of the SDK's new WebMCP bridge, so an MCP Apps view never exposes tools of its own.
