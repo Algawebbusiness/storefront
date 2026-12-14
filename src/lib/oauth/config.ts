@@ -26,12 +26,55 @@ export const ACCESS_TOKEN_TTL = parseInt(process.env.OAUTH_ACCESS_TOKEN_TTL || "
 export const REFRESH_TOKEN_TTL = parseInt(process.env.OAUTH_REFRESH_TOKEN_TTL || "2592000", 10);
 export const AUTH_CODE_TTL = 5 * 60 * 1000; // 5 minutes in ms
 
+/**
+ * SEC-13: per-client allowed scopes from `OAUTH_CLIENT_SCOPES` — a JSON object
+ * `{"client_id": ["profile", "checkout"]}` (an array or a space-separated
+ * string). A separate variable rather than a 4th `OAUTH_CLIENTS` field,
+ * because that format already re-joins everything after the 2nd colon into
+ * the redirect URIs (`https:` contains one).
+ *
+ * - variable unset/empty → every client keeps all scopes (previous behaviour);
+ * - client not listed → all scopes;
+ * - unknown scope names are ignored;
+ * - malformed JSON → fail closed: every client gets NO scopes (consent then
+ *   refuses), so a typo cannot silently widen access.
+ */
+function parseClientScopes(): (clientId: string) => OAuthScope[] {
+	const all = (): OAuthScope[] => [...VALID_SCOPES];
+	const raw = process.env.OAUTH_CLIENT_SCOPES?.trim();
+	if (!raw) return all;
+
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		parsed = null;
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		console.error("[OAuth] OAUTH_CLIENT_SCOPES is not a JSON object — no client is granted any scope");
+		return () => [];
+	}
+
+	const table = parsed as Record<string, unknown>;
+	return (clientId) => {
+		if (!Object.prototype.hasOwnProperty.call(table, clientId)) return all();
+		const value = table[clientId];
+		const names = Array.isArray(value)
+			? value.filter((v): v is string => typeof v === "string")
+			: typeof value === "string"
+				? value.split(/\s+/)
+				: [];
+		return VALID_SCOPES.filter((s) => names.includes(s));
+	};
+}
+
 /** Parse OAUTH_CLIENTS env var into client registry */
 function parseClients(): Map<string, OAuthClient> {
 	const raw = process.env.OAUTH_CLIENTS || "";
 	const clients = new Map<string, OAuthClient>();
 
 	if (!raw.trim()) return clients;
+	const scopesFor = parseClientScopes();
 
 	for (const entry of raw.split(",")) {
 		const parts = entry.trim().split(":");
@@ -58,7 +101,7 @@ function parseClients(): Map<string, OAuthClient> {
 			client_secret_hash: secretHash,
 			redirect_uris: redirectUris,
 			name: clientId, // Display name defaults to client_id
-			allowed_scopes: [...VALID_SCOPES],
+			allowed_scopes: scopesFor(clientId),
 		});
 	}
 

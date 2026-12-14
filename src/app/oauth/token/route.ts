@@ -14,19 +14,26 @@
  */
 
 import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
-import { getAgentForOauthClient, getClient, verifyClientSecret } from "@/lib/oauth/config";
+import { type OAuthClient, getAgentForOauthClient, getClient, verifyClientSecret } from "@/lib/oauth/config";
 import { consumeAuthorizationCode } from "@/lib/oauth/codes";
 import { verifyPkce } from "@/lib/oauth/pkce";
+import { parseScopes } from "@/lib/oauth/scopes";
 import { saleorTokenRefresh } from "@/lib/oauth/saleor-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
+	claimRefreshToken,
 	createTokenPair,
-	verifyJwt,
-	revokeRefreshToken,
-	isRefreshTokenRevoked,
-	getSaleorRefreshToken,
 	deleteSaleorRefreshToken,
+	getSaleorRefreshToken,
+	releaseRefreshTokenClaim,
+	verifyJwt,
 } from "@/lib/oauth/tokens";
+
+/**
+ * RFC 6749 §5.1: responses carrying tokens (and, by extension, errors from
+ * this endpoint) must never be cached by the client or an intermediary.
+ */
+const NO_STORE_HEADERS = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
 
 interface TokenRequest {
 	grant_type: string;
@@ -76,7 +83,7 @@ export async function POST(request: Request) {
 		const retry = Math.max(ipLimit.retryAfterSeconds, clientLimit.retryAfterSeconds);
 		return Response.json(
 			{ error: "slow_down", error_description: "Too many token requests" },
-			{ status: 429, headers: { "Retry-After": String(retry) } },
+			{ status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(retry) } },
 		);
 	}
 
@@ -96,7 +103,7 @@ export async function POST(request: Request) {
 		case "authorization_code":
 			return handleAuthorizationCodeGrant(body, client_id);
 		case "refresh_token":
-			return handleRefreshTokenGrant(body, client_id);
+			return handleRefreshTokenGrant(body, client);
 		default:
 			return errorResponse("unsupported_grant_type", `Unsupported grant_type: ${grant_type}`, 400);
 	}
@@ -148,16 +155,20 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 			(agentId ? ` agent=${agentId}` : ""),
 	);
 
-	return Response.json({
-		access_token: tokens.access_token,
-		token_type: "Bearer",
-		expires_in: tokens.expires_in,
-		refresh_token: tokens.refresh_token,
-		scope: stored.scope,
-	});
+	return Response.json(
+		{
+			access_token: tokens.access_token,
+			token_type: "Bearer",
+			expires_in: tokens.expires_in,
+			refresh_token: tokens.refresh_token,
+			scope: stored.scope,
+		},
+		{ headers: NO_STORE_HEADERS },
+	);
 }
 
-async function handleRefreshTokenGrant(body: TokenRequest, clientId: string) {
+async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient) {
+	const clientId = client.client_id;
 	const { refresh_token } = body;
 
 	if (!refresh_token) {
@@ -177,24 +188,35 @@ async function handleRefreshTokenGrant(body: TokenRequest, clientId: string) {
 		return errorResponse("invalid_grant", "Token was not issued to this client", 400);
 	}
 
-	// Check revocation (single-use rotation)
-	if (await isRefreshTokenRevoked(payload.jti)) {
-		console.warn(`[OAuth] Revoked refresh token reuse attempt: client=${clientId} user=${payload.sub}`);
-		return errorResponse("invalid_grant", "Refresh token has been revoked", 400);
+	// Narrow the scope to what this client is allowed *now* (SEC-13): tightening
+	// OAUTH_CLIENT_SCOPES takes effect at the next refresh, not after 30 days.
+	const scope = parseScopes(payload.scope)
+		.filter((s) => client.allowed_scopes.includes(s))
+		.join(" ");
+	if (!scope) {
+		return errorResponse("invalid_grant", "No granted scope is still allowed for this client", 400);
 	}
 
 	// SEC-08: a refresh must not keep a suspended/revoked agent binding alive.
-	const agentStatus = await checkOAuthAgentStatus(
-		payload.agent_id ?? getAgentForOauthClient(clientId) ?? undefined,
-	);
+	// (Checked before the claim so a suspension doesn't burn the token.)
+	const agentId = payload.agent_id ?? getAgentForOauthClient(clientId) ?? undefined;
+	const agentStatus = await checkOAuthAgentStatus(agentId);
 	if (!agentStatus.ok) {
 		console.warn(`[OAuth] Refresh refused for client=${clientId}: ${agentStatus.reason}`);
 		return errorResponse("invalid_grant", agentStatus.reason, 400);
 	}
 
+	// ── Atomically redeem the single-use refresh token (SEC-13) ──
+	// SETNX on the revocation marker: of concurrent requests with the same
+	// token exactly one proceeds; replays and revoked tokens stop here.
+	if (!(await claimRefreshToken(payload.jti))) {
+		console.warn(`[OAuth] Revoked/reused refresh token: client=${clientId} user=${payload.sub}`);
+		return errorResponse("invalid_grant", "Refresh token has been revoked", 400);
+	}
+
 	// ── Look up the server-side Saleor refresh token bound to this jti ──
 	// (CWE-522: it is no longer carried inside the JWT.) Missing ⇒ the binding
-	// expired or the token predates this scheme ⇒ force re-auth.
+	// expired, was revoked, or predates this scheme ⇒ force re-auth.
 	const saleorRefreshToken = await getSaleorRefreshToken(payload.jti);
 	if (!saleorRefreshToken) {
 		return errorResponse(
@@ -204,42 +226,47 @@ async function handleRefreshTokenGrant(body: TokenRequest, clientId: string) {
 		);
 	}
 
-	// Exchange the Saleor refresh token for a fresh Saleor access token. If
-	// Saleor rejects it (expired/revoked), fail the grant — re-auth required.
-	const freshSaleorAccess = await saleorTokenRefresh(saleorRefreshToken);
-	if (!freshSaleorAccess) {
-		await revokeRefreshToken(payload.jti);
+	// Exchange the Saleor refresh token for a fresh Saleor access token.
+	const refreshed = await saleorTokenRefresh(saleorRefreshToken);
+	if (!refreshed.ok) {
+		if (refreshed.transient) {
+			// Saleor unreachable — not a verdict on the token. Un-claim so the
+			// client can retry with the same refresh token.
+			await releaseRefreshTokenClaim(payload.jti);
+			return errorResponse("temporarily_unavailable", "Please retry the refresh later", 503);
+		}
+		// Saleor rejected it (expired/revoked): the token stays burned.
 		await deleteSaleorRefreshToken(payload.jti);
 		return errorResponse("invalid_grant", "Saleor session expired; re-authentication required", 400);
 	}
 
-	// ── Revoke old token (+ its Saleor binding) and issue a new pair ──
-	await revokeRefreshToken(payload.jti);
+	// ── Drop the old Saleor binding and issue a new pair ──
 	await deleteSaleorRefreshToken(payload.jti);
 
-	// Preserve agent_id binding across refresh — fall back to current client mapping if absent.
-	const agentId = payload.agent_id ?? getAgentForOauthClient(clientId) ?? undefined;
 	const tokens = await createTokenPair({
 		userId: payload.sub,
 		email: payload.email,
-		scope: payload.scope,
+		scope,
 		clientId,
-		saleorToken: freshSaleorAccess,
+		saleorToken: refreshed.token,
 		saleorRefreshToken,
 		agentId,
 	});
 
 	console.log(`[OAuth] Token refreshed: client=${clientId} user=${payload.sub}`);
 
-	return Response.json({
-		access_token: tokens.access_token,
-		token_type: "Bearer",
-		expires_in: tokens.expires_in,
-		refresh_token: tokens.refresh_token,
-		scope: payload.scope,
-	});
+	return Response.json(
+		{
+			access_token: tokens.access_token,
+			token_type: "Bearer",
+			expires_in: tokens.expires_in,
+			refresh_token: tokens.refresh_token,
+			scope,
+		},
+		{ headers: NO_STORE_HEADERS },
+	);
 }
 
 function errorResponse(error: string, description: string, status: number): Response {
-	return Response.json({ error, error_description: description }, { status });
+	return Response.json({ error, error_description: description }, { status, headers: NO_STORE_HEADERS });
 }

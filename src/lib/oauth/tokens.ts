@@ -193,3 +193,23 @@ export async function revokeRefreshToken(jti: string): Promise<void> {
 export async function isRefreshTokenRevoked(jti: string): Promise<boolean> {
 	return (await getStore().get(REVOKED_PREFIX + jti)) !== null;
 }
+
+/**
+ * SEC-13: atomically redeem a single-use refresh token. Sets the revocation
+ * marker with SETNX, so of N concurrent refresh requests carrying the same
+ * token exactly one gets `true`; the rest (and any later replay, or a token
+ * already revoked via /oauth/revoke) get `false`.
+ */
+export async function claimRefreshToken(jti: string): Promise<boolean> {
+	return getStore().setnx(REVOKED_PREFIX + jti, "1", REFRESH_TOKEN_TTL);
+}
+
+/**
+ * Undo `claimRefreshToken` after a *transient* failure (Saleor unreachable),
+ * so the client can retry with the same refresh token. Safe against a
+ * concurrent /oauth/revoke: revocation also deletes the Saleor refresh-token
+ * binding, so a token whose marker was cleared here still cannot be redeemed.
+ */
+export async function releaseRefreshTokenClaim(jti: string): Promise<void> {
+	await getStore().del(REVOKED_PREFIX + jti);
+}
