@@ -436,15 +436,19 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 					);
 					if (attempt.kind === "fresh" || attempt.kind === "replayed") return attempt.value;
 					note({ resourceId: checkout_id, statusCode: 409 });
-					return attempt.kind === "conflict"
-						? mcpError(
-								"idempotency_conflict",
-								"This idempotency_key was already used for a different checkout",
-							)
-						: mcpError(
-								"in_progress",
-								"A completion with this idempotency_key is still running; retry shortly",
-							);
+					if (attempt.kind === "conflict") {
+						return mcpError(
+							"idempotency_conflict",
+							"This idempotency_key was already used for a different checkout",
+						);
+					}
+					if (attempt.kind === "unavailable") {
+						return mcpError("unavailable", "The store cannot accept completions right now; retry shortly");
+					}
+					return mcpError(
+						"in_progress",
+						"A completion with this idempotency_key is still running; retry shortly",
+					);
 				},
 			),
 	);

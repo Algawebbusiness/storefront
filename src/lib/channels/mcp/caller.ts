@@ -59,6 +59,7 @@ const ERROR_STATUS: Record<string, number> = {
 	in_progress: 409,
 	rate_limited: 429,
 	upstream_error: 502,
+	unavailable: 503,
 };
 
 /** HTTP-like status of results built by `mcpError`, for the audit log only (never serialized). */

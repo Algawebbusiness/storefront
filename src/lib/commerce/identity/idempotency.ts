@@ -34,16 +34,22 @@ export function checkoutCompletionLockKey(checkoutId: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Caller-supplied idempotency keys (MCP `complete_checkout`, mcp-2026-07-28 §4.3)
+// Caller-supplied idempotency keys (MCP `complete_checkout`, mcp-2026-07-28 §4.3;
+// UCP `Idempotency-Key`, signatures.md "Replay Protection")
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** How long a finished result is replayed for the same key. */
+/** How long a finished result is replayed for the same key (default; UCP passes 48 h). */
 const IDEMPOTENT_RESULT_TTL_S = 24 * 60 * 60;
 /** How long an in-flight marker blocks a concurrent duplicate (covers a slow PSP call). */
 const IDEMPOTENT_IN_FLIGHT_TTL_S = 10 * 60;
 
 export type IdempotentOutcome<T> =
-	{ kind: "fresh"; value: T } | { kind: "replayed"; value: T } | { kind: "in_flight" } | { kind: "conflict" };
+	| { kind: "fresh"; value: T }
+	| { kind: "replayed"; value: T }
+	| { kind: "in_flight" }
+	| { kind: "conflict" }
+	/** The store could not be read or written: fail closed, run nothing (UCP: 503). */
+	| { kind: "unavailable" };
 
 interface IdempotencyRecord<T> {
 	state: "in_flight" | "done";
@@ -69,11 +75,20 @@ async function sha256(text: string): Promise<string> {
  * - Same key after a stored result: `replayed` with that result.
  * - Same key with a different `fingerprint` (another checkout): `conflict`.
  *
+ * - Store failure before `fn` runs: `unavailable`, and `fn` never runs.
+ *
  * Keys and fingerprints are stored hashed. `namespace` must include the
  * caller identity so two agents can never share a key space.
  */
 export async function withIdempotencyKey<T>(
-	opts: { namespace: string; key: string; fingerprint: string; shouldStore: (value: T) => boolean },
+	opts: {
+		namespace: string;
+		key: string;
+		fingerprint: string;
+		shouldStore: (value: T) => boolean;
+		/** Replay window in seconds; default 24 h. */
+		resultTtlS?: number;
+	},
 	fn: () => Promise<T>,
 ): Promise<IdempotentOutcome<T>> {
 	const store = getStore();
@@ -81,10 +96,23 @@ export async function withIdempotencyKey<T>(
 	const fingerprint = await sha256(opts.fingerprint);
 	const marker: IdempotencyRecord<T> = { state: "in_flight", fingerprint };
 
-	if (!(await store.setnx(recordKey, JSON.stringify(marker), IDEMPOTENT_IN_FLIGHT_TTL_S))) {
-		const raw = await store.get(recordKey);
-		if (raw === null) return { kind: "in_flight" }; // expired between calls; treat as busy, client retries
-		const existing = JSON.parse(raw) as IdempotencyRecord<T>;
+	let claimed: boolean;
+	let existingRaw: string | null = null;
+	try {
+		claimed = await store.setnx(recordKey, JSON.stringify(marker), IDEMPOTENT_IN_FLIGHT_TTL_S);
+		if (!claimed) existingRaw = await store.get(recordKey);
+	} catch (err) {
+		console.error("[idempotency] store unavailable; refusing the request", err);
+		return { kind: "unavailable" };
+	}
+	if (!claimed) {
+		if (existingRaw === null) return { kind: "in_flight" }; // expired between calls; treat as busy, client retries
+		let existing: IdempotencyRecord<T>;
+		try {
+			existing = JSON.parse(existingRaw) as IdempotencyRecord<T>;
+		} catch {
+			return { kind: "unavailable" };
+		}
 		if (existing.fingerprint !== fingerprint) return { kind: "conflict" };
 		if (existing.state === "done" && existing.value !== undefined)
 			return { kind: "replayed", value: existing.value };
@@ -95,14 +123,20 @@ export async function withIdempotencyKey<T>(
 	try {
 		value = await fn();
 	} catch (err) {
-		await store.del(recordKey);
+		await store.del(recordKey).catch(() => undefined);
 		throw err;
 	}
-	if (opts.shouldStore(value)) {
-		const done: IdempotencyRecord<T> = { state: "done", fingerprint, value };
-		await store.set(recordKey, JSON.stringify(done), IDEMPOTENT_RESULT_TTL_S);
-	} else {
-		await store.del(recordKey);
+	try {
+		if (opts.shouldStore(value)) {
+			const done: IdempotencyRecord<T> = { state: "done", fingerprint, value };
+			await store.set(recordKey, JSON.stringify(done), opts.resultTtlS ?? IDEMPOTENT_RESULT_TTL_S);
+		} else {
+			await store.del(recordKey);
+		}
+	} catch (err) {
+		// The operation already ran; its result stands. The in-flight marker
+		// expires on its own, and money paths keep their own locks.
+		console.error("[idempotency] could not record the result", err);
 	}
 	return { kind: "fresh", value };
 }
