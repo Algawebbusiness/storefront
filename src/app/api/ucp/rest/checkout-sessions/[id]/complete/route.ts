@@ -12,13 +12,14 @@
  *
  * Ownership, the approval gate, the atomic spending-cap reservation, the
  * amount-pinned charge and checkout completion all run in the shared
- * `completeCheckoutForAgent` core (SEC-06), under the per-checkout lock.
+ * `completeCheckout` core (SEC-06), under the per-checkout lock.
  */
 
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
-import type { StripePaymentMethod } from "@/lib/protocols/shared/payment";
+import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
+import { canonicalToLegacyProtocolCheckout } from "@/lib/commerce/services/checkout";
+import { processStripePayment, type StripePaymentMethod } from "@/lib/protocols/shared/payment";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
@@ -83,11 +84,11 @@ export const POST = withUcpRoute<CheckoutParams>(
 			);
 		}
 
-		const outcome = await completeCheckoutForAgent({
+		const paymentToken = body.payment.token;
+		const outcome = await completeCheckout({
 			checkoutId: id,
 			auth,
-			paymentToken: body.payment.token,
-			paymentMethod,
+			charge: (checkoutId, amount) => processStripePayment(checkoutId, paymentToken, paymentMethod, amount),
 			...(auth.reportAmountCents ? { onAmount: auth.reportAmountCents } : {}),
 		});
 
@@ -120,7 +121,10 @@ export const POST = withUcpRoute<CheckoutParams>(
 		return signedJsonResponse({
 			ucp: ucpMeta,
 			checkout_session: outcome.checkout
-				? { ...mapCheckoutToProtocol(outcome.checkout), status: "completed" as const }
+				? {
+						...mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(outcome.checkout)),
+						status: "completed" as const,
+					}
 				: { id, status: "completed" as const },
 			order: outcome.order ? { id: outcome.order.id, number: outcome.order.number } : null,
 		});

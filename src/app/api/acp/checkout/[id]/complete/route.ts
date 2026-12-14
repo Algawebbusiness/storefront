@@ -8,7 +8,7 @@
  * }
  *
  * Runs the guard chain via `withAcpRoute` (scope `checkout.complete`, rate
- * limit, activity log), then the shared `completeCheckoutForAgent` core
+ * limit, activity log), then the shared `completeCheckout` core
  * (ownership, approval gate, atomic spending-cap reservation, amount-pinned
  * charge, completion) — the same path UCP uses (SEC-06).
  */
@@ -17,7 +17,9 @@ import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
+import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
+import { canonicalToLegacyProtocolCheckout } from "@/lib/commerce/services/checkout";
+import { processStripePayment } from "@/lib/protocols/shared/payment";
 
 interface CompleteAcpCheckoutBody {
 	payment_token: string;
@@ -52,11 +54,11 @@ export const POST = withAcpRoute<CheckoutParams>(
 			);
 		}
 
-		const outcome = await completeCheckoutForAgent({
+		const paymentToken = body.payment_token;
+		const outcome = await completeCheckout({
 			checkoutId: id,
 			auth,
-			paymentToken: body.payment_token,
-			paymentMethod: "spt",
+			charge: (checkoutId, amount) => processStripePayment(checkoutId, paymentToken, "spt", amount),
 			...(auth.reportAmountCents ? { onAmount: auth.reportAmountCents } : {}),
 		});
 
@@ -87,7 +89,10 @@ export const POST = withAcpRoute<CheckoutParams>(
 
 		return NextResponse.json({
 			checkout_session: outcome.checkout
-				? { ...mapCheckoutToProtocol(outcome.checkout), status: "completed" as const }
+				? {
+						...mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(outcome.checkout)),
+						status: "completed" as const,
+					}
 				: { id, status: "completed" as const },
 			order: outcome.order ? { id: outcome.order.id, number: outcome.order.number } : null,
 		});

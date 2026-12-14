@@ -312,6 +312,18 @@ existing test suite (`pnpm test:run`, 60 test files under `__tests__/`).
 | 7   | Import boundary lint              | Add `no-restricted-imports` so `src/lib/commerce/**` cannot import `@/lib/channels/**`, `@/app/**`, `@modelcontextprotocol/*`. Delete the deprecated re-exports from steps 1 and 3.                                                                                                                                                                                                                                                                          | `pnpm lint` green; `git grep "@deprecated" src/lib/protocols src/mcp-server` empty.                                                                                                |
 | 8   | Move adapters                     | `src/lib/protocols/{ucp,acp}` → `src/lib/channels/{ucp,acp}`, `src/mcp-server` → `src/lib/channels/mcp`. Pure moves; update `scripts/build-mcp-apps.mjs`, `vitest.config.ts`, `knip.config.ts`, `tsconfig.json` paths, and the doc references in `docs/mcp-apps-*.md`, `docs/agent-*.md`, `AGENTS.md`, `CLAUDE.md`.                                                                                                                                          | Full verification line from `docs/MAINTENANCE.md` passes: `pnpm generate:all && pnpm build:mcp-apps && pnpm exec tsc --noEmit && pnpm lint && pnpm test:run && pnpm build`.        |
 
+**Status (branch `feat/mcp-dual-era-channel-core-impl`):**
+
+- **Step 5: done.** The services are `src/lib/commerce/services/checkout.ts` (ownership-checked loads, create, buyer/address/delivery/promo updates, metadata), `checkout-completion.ts` (the money path, moved from `protocols/shared/checkout-completion.ts`) and `cart.ts` (line operations).
+  - **Callers.** They are used by:
+    - every UCP cart and checkout-session route;
+    - the ACP checkout routes;
+    - the MCP cart, checkout and complete tools.
+  - **No `saleorQuery` left** in those files.
+  - **Shim.** The chosen shim, `canonicalToLegacyProtocolCheckout(snapshot)`, returns the Saleor snapshot that the service result carries next to the canonical `Checkout`. It guarantees byte-identical wire output; a reverse mapping (canonical → Saleor) could not.
+  - **Payment.** The payment credential stays in the adapter: `completeCheckout` takes a `charge` function, and the routes and MCP tool close over `processStripePayment`.
+  - **Tests.** Existing route tests pass unchanged.
+
 After step 8 the protocol specs can proceed independently of each other. Steps 1–4 are
 enough to start `mcp-2026-07-28.md`; step 5 is required before `webmcp.md` and
 `ucp-2026-08-25.md`; step 6 before the UCP catalog milestone.

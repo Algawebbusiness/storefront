@@ -10,7 +10,7 @@
 
 import { getStore } from "@/lib/store";
 import { ownsAgentRecord, ownsOrder } from "@/lib/commerce/identity/ownership";
-import type { UcpRouteAuth } from "@/lib/protocols/shared/route-handler";
+import type { CommerceCaller } from "@/lib/commerce/identity/caller";
 
 const ORDER_OWNER_TTL_S = 90 * 24 * 60 * 60;
 
@@ -25,7 +25,7 @@ function key(orderId: string): string {
 
 export async function recordOrderOwner(
 	orderId: string,
-	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	auth: Pick<CommerceCaller, "agent" | "userContext">,
 ): Promise<void> {
 	const record: OrderOwnerRecord = {
 		agent_id: auth.agent.id,
@@ -37,7 +37,7 @@ export async function recordOrderOwner(
 /** The customer who placed the order, or the agent that completed it. */
 export async function callerOwnsOrder(
 	order: { id: string; userEmail: string | null },
-	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	auth: Pick<CommerceCaller, "agent" | "userContext">,
 ): Promise<boolean> {
 	if (ownsOrder(order, auth)) return true;
 	const raw = await getStore().get(key(order.id));

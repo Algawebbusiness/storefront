@@ -9,20 +9,14 @@
  */
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
-import {
-	CHECKOUT_BY_ID_QUERY,
-	UPDATE_METADATA_MUTATION,
-	type CheckoutByIdData,
-	type UpdateMetadataData,
-} from "@/lib/commerce/saleor/checkout.queries";
 import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
-import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import type { UcpContext } from "@/lib/protocols/shared/types";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { fetchCart, getOwnedCart, updateCartMetadata } from "@/lib/commerce/services/cart";
+import { canonicalToLegacyProtocolCheckout, joinErrors } from "@/lib/commerce/services/checkout";
 
 interface PatchCartBody {
 	context?: UcpContext;
@@ -39,18 +33,18 @@ export const GET = withUcpRoute<CartParams>(
 		resourceId: (p) => p.id,
 	},
 	async (_request, auth, { id }) => {
-		const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-
-		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
-		}
-		if (!result.data.checkout || !ownsCheckout(result.data.checkout, auth)) {
-			// 404 (not 403) so a non-owner can't confirm the cart exists (CWE-639).
-			return signedJsonResponse({ error: { code: "not_found", message: "Cart not found" } }, { status: 404 });
+		// 404 (not 403) so a non-owner can't confirm the cart exists (CWE-639).
+		const owned = await getOwnedCart(id, auth);
+		if (!owned.ok) {
+			const error = legacyServiceError(owned.error, "Cart not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
-		return signedJsonResponse({ ucp: ucpMeta, cart: mapCheckoutToCart(result.data.checkout) });
+		return signedJsonResponse({
+			ucp: ucpMeta,
+			cart: mapCheckoutToCart(canonicalToLegacyProtocolCheckout(owned.value)),
+		});
 	},
 );
 
@@ -87,46 +81,37 @@ export const PATCH = withUcpRoute<CartParams>(
 		}
 
 		// Verify the cart exists, belongs to the caller, and isn't being completed.
-		const owned = await loadOwnedCheckout(id, auth, "Cart not found", { forMutation: true });
+		const owned = await getOwnedCart(id, auth, { forMutation: true });
 		if (!owned.ok) {
-			return signedJsonResponse(
-				{ error: { code: owned.code, message: owned.message } },
-				{ status: owned.status },
-			);
+			const error = legacyServiceError(owned.error, "Cart not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
 
 		const metadataInput = contextToMetadataInput(body.context, contextValidation.buyerPreferencesJson);
 
 		if (metadataInput) {
-			const metaResult = await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
-				id,
-				input: metadataInput,
-			});
-			if (!metaResult.ok) {
-				return signedJsonResponse(
-					{ error: { code: "server_error", message: metaResult.error } },
-					{ status: 500 },
-				);
+			const meta = await updateCartMetadata(id, metadataInput);
+			if (!meta.ok) {
+				const error = legacyServiceError(meta.error, "Cart not found");
+				return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 			}
-			if (metaResult.data.updateMetadata.errors.length > 0) {
+			if (meta.value.errors.length > 0) {
 				return signedJsonResponse(
-					{
-						error: {
-							code: "bad_request",
-							message: metaResult.data.updateMetadata.errors.map((e) => e.message).join("; "),
-						},
-					},
+					{ error: { code: "bad_request", message: joinErrors(meta.value.errors) } },
 					{ status: 400 },
 				);
 			}
 		}
 
 		// Re-fetch so the cart response reflects the freshly written context.
-		const refetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		const checkout = refetch.ok && refetch.data.checkout ? refetch.data.checkout : owned.checkout;
+		const refetch = await fetchCart(id);
+		const cart = refetch.ok && refetch.value ? refetch.value : owned.value;
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
-		return signedJsonResponse({ ucp: ucpMeta, cart: mapCheckoutToCart(checkout) });
+		return signedJsonResponse({
+			ucp: ucpMeta,
+			cart: mapCheckoutToCart(canonicalToLegacyProtocolCheckout(cart)),
+		});
 	},
 );
 
@@ -137,19 +122,16 @@ export const DELETE = withUcpRoute<CartParams>(
 		resourceId: (p) => p.id,
 	},
 	async (_request, auth, { id }) => {
-		const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-
-		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
-		}
-		if (!result.data.checkout || !ownsCheckout(result.data.checkout, auth)) {
-			return signedJsonResponse({ error: { code: "not_found", message: "Cart not found" } }, { status: 404 });
+		const owned = await getOwnedCart(id, auth);
+		if (!owned.ok) {
+			const error = legacyServiceError(owned.error, "Cart not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
 		return signedJsonResponse({
 			ucp: ucpMeta,
-			cart: mapCheckoutToCart(result.data.checkout, { status: "cancelled" }),
+			cart: mapCheckoutToCart(canonicalToLegacyProtocolCheckout(owned.value), { status: "cancelled" }),
 		});
 	},
 );

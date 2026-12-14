@@ -7,7 +7,7 @@
  * resource before a handler returns or mutates it.
  */
 
-import type { UcpRouteAuth } from "@/lib/protocols/shared/route-handler";
+import type { CommerceCaller } from "@/lib/commerce/identity/caller";
 
 /** Normalize an email for comparison (lowercase + trim). */
 function normEmail(email: string | null | undefined): string | null {
@@ -26,7 +26,7 @@ function normEmail(email: string | null | undefined): string | null {
  */
 export function ownsOrder(
 	order: { userEmail: string | null },
-	auth: Pick<UcpRouteAuth, "userContext">,
+	auth: Pick<CommerceCaller, "userContext">,
 ): boolean {
 	const customerEmail = normEmail(auth.userContext?.email);
 	if (!customerEmail) return false;
@@ -61,7 +61,7 @@ export function agentBindingMetadataItem(agentId: string): { key: string; value:
  * caller is customer-scoped (OAuth).
  */
 export function ownershipBindingMetadata(
-	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	auth: Pick<CommerceCaller, "agent" | "userContext">,
 ): Array<{ key: string; value: string }> {
 	const items = [agentBindingMetadataItem(auth.agent.id)];
 	const userId = auth.userContext?.userId;
@@ -90,7 +90,7 @@ export function ownershipBindingMetadata(
  */
 export function ownsCheckout(
 	checkout: { email: string | null; metadata: Array<{ key: string; value: string }> },
-	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	auth: Pick<CommerceCaller, "agent" | "userContext">,
 ): boolean {
 	const boundAgent = metadataValue(checkout.metadata, AGENT_BINDING_METADATA_KEY);
 	if (boundAgent && boundAgent !== auth.agent.id) {
@@ -120,7 +120,7 @@ export function ownsCheckout(
  */
 export function ownsAgentRecord(
 	record: { agent_id: string; user_id?: string | null },
-	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	auth: Pick<CommerceCaller, "agent" | "userContext">,
 ): boolean {
 	if (record.agent_id !== auth.agent.id) return false;
 	if (auth.userContext) return Boolean(record.user_id) && record.user_id === auth.userContext.userId;

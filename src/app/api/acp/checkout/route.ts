@@ -16,25 +16,19 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import {
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_CREATE_MUTATION,
-	CHECKOUT_EMAIL_UPDATE_MUTATION,
-	CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-	UPDATE_METADATA_MUTATION,
-	type CheckoutByIdData,
-	type CheckoutCreateData,
-	type CheckoutEmailUpdateData,
-	type CheckoutShippingAddressUpdateData,
-	type CheckoutBillingAddressUpdateData,
-	type UpdateMetadataData,
-	type SaleorCheckout,
-} from "@/lib/commerce/saleor/checkout.queries";
+	applyBuyerDetails,
+	canonicalToLegacyProtocolCheckout,
+	createCheckout,
+	fetchCheckout,
+	joinErrors,
+	updateCheckoutMetadata,
+} from "@/lib/commerce/services/checkout";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";
 
 interface CreateAcpCheckoutBody {
@@ -67,26 +61,18 @@ export const POST = withAcpRoute(
 		const channel = getDefaultChannel();
 		const lines = body.line_items.map((item) => ({ variantId: item.variant_id, quantity: item.quantity }));
 
-		const createResult = await saleorQuery<CheckoutCreateData>(CHECKOUT_CREATE_MUTATION, {
-			input: { channel, lines },
-		});
-		if (!createResult.ok) {
-			return NextResponse.json(
-				{ error: { code: "server_error", message: createResult.error } },
-				{ status: 500 },
-			);
+		const created = await createCheckout({ channel, lines });
+		if (!created.ok) {
+			const error = legacyServiceError(created.error, "Checkout session not found");
+			return NextResponse.json(legacyErrorBody(error), { status: error.status });
 		}
-
-		const createData = createResult.data.checkoutCreate;
-		if (createData.errors.length > 0) {
+		if (created.value.errors.length > 0) {
 			return NextResponse.json(
-				{ error: { code: "bad_request", message: createData.errors.map((e) => e.message).join("; ") } },
+				{ error: { code: "bad_request", message: joinErrors(created.value.errors) } },
 				{ status: 400 },
 			);
 		}
-
-		let checkout: SaleorCheckout | null = createData.checkout;
-		if (!checkout) {
+		if (!created.value.checkout) {
 			return NextResponse.json(
 				{ error: { code: "server_error", message: "Checkout creation returned no data" } },
 				{ status: 500 },
@@ -94,59 +80,26 @@ export const POST = withAcpRoute(
 		}
 
 		// SECURITY (IDOR, CWE-639): bind the checkout to the creating agent.
-		await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
-			id: checkout.id,
-			input: ownershipBindingMetadata(auth),
+		const checkoutId = created.value.checkout.saleor.id;
+		await updateCheckoutMetadata(checkoutId, ownershipBindingMetadata(auth));
+
+		const toSaleor = (addr: CreateAcpCheckoutBody["shipping_address"]) =>
+			addr
+				? protocolToSaleor(addr, { firstName: addr.first_name, lastName: addr.last_name, phone: addr.phone })
+				: undefined;
+		let checkout = await applyBuyerDetails(created.value.checkout, {
+			email: body.email,
+			shippingAddress: toSaleor(body.shipping_address),
+			billingAddress: toSaleor(body.billing_address),
 		});
 
-		if (body.email) {
-			const emailResult = await saleorQuery<CheckoutEmailUpdateData>(CHECKOUT_EMAIL_UPDATE_MUTATION, {
-				id: checkout.id,
-				email: body.email,
-			});
-			if (emailResult.ok && emailResult.data.checkoutEmailUpdate.checkout) {
-				checkout = emailResult.data.checkoutEmailUpdate.checkout;
-			}
-		}
-
-		if (body.shipping_address) {
-			const addr = body.shipping_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-			const shippingResult = await saleorQuery<CheckoutShippingAddressUpdateData>(
-				CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-				{ id: checkout.id, shippingAddress: saleorAddr },
-			);
-			if (shippingResult.ok && shippingResult.data.checkoutShippingAddressUpdate.checkout) {
-				checkout = shippingResult.data.checkoutShippingAddressUpdate.checkout;
-			}
-		}
-
-		if (body.billing_address) {
-			const addr = body.billing_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-			const billingResult = await saleorQuery<CheckoutBillingAddressUpdateData>(
-				CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-				{ id: checkout.id, billingAddress: saleorAddr },
-			);
-			if (billingResult.ok && billingResult.data.checkoutBillingAddressUpdate.checkout) {
-				checkout = billingResult.data.checkoutBillingAddressUpdate.checkout;
-			}
-		}
-
 		// Re-fetch so the response reflects the binding + any updates.
-		const refetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id: checkout.id });
-		if (refetch.ok && refetch.data.checkout) {
-			checkout = refetch.data.checkout;
-		}
+		const refetch = await fetchCheckout(checkoutId);
+		if (refetch.ok && refetch.value) checkout = refetch.value;
 
-		return NextResponse.json({ checkout_session: mapCheckoutToProtocol(checkout) }, { status: 201 });
+		return NextResponse.json(
+			{ checkout_session: mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(checkout)) },
+			{ status: 201 },
+		);
 	},
 );

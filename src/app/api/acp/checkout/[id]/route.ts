@@ -10,29 +10,15 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { ownsCheckout } from "@/lib/commerce/identity/ownership";
-import {
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_EMAIL_UPDATE_MUTATION,
-	CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
-	CHECKOUT_ADD_PROMO_CODE_MUTATION,
-	CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
-	type CheckoutByIdData,
-	type CheckoutEmailUpdateData,
-	type CheckoutShippingAddressUpdateData,
-	type CheckoutBillingAddressUpdateData,
-	type CheckoutDeliveryMethodUpdateData,
-	type CheckoutAddPromoCodeData,
-	type CheckoutRemovePromoCodeData,
-	type SaleorCheckout,
-} from "@/lib/commerce/saleor/checkout.queries";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";
+import {
+	applyCheckoutUpdates,
+	canonicalToLegacyProtocolCheckout,
+	getOwnedCheckout,
+} from "@/lib/commerce/services/checkout";
 
 interface CheckoutParams {
 	id: string;
@@ -57,14 +43,15 @@ function notFound() {
 export const GET = withAcpRoute<CheckoutParams>(
 	{ action: "checkout.read", scope: "checkout.create", resourceId: (p) => p.id },
 	async (_request, auth, { id }) => {
-		const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!result.ok) {
-			return NextResponse.json({ error: { code: "server_error", message: result.error } }, { status: 500 });
+		const owned = await getOwnedCheckout(id, auth);
+		if (!owned.ok) {
+			if (owned.error.kind === "not_found") return notFound();
+			const error = legacyServiceError(owned.error, "Checkout session not found");
+			return NextResponse.json(legacyErrorBody(error), { status: error.status });
 		}
-		if (!result.data.checkout || !ownsCheckout(result.data.checkout, auth)) {
-			return notFound();
-		}
-		return NextResponse.json({ checkout_session: mapCheckoutToProtocol(result.data.checkout) });
+		return NextResponse.json({
+			checkout_session: mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(owned.value)),
+		});
 	},
 );
 
@@ -82,147 +69,31 @@ export const PATCH = withAcpRoute<CheckoutParams>(
 		}
 
 		// Verify the checkout exists, belongs to the caller, and isn't being completed.
-		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found", { forMutation: true });
+		const owned = await getOwnedCheckout(id, auth, { forMutation: true });
 		if (!owned.ok) {
-			return NextResponse.json(
-				{ error: { code: owned.code, message: owned.message } },
-				{ status: owned.status },
-			);
+			const error = legacyServiceError(owned.error, "Checkout session not found");
+			return NextResponse.json(legacyErrorBody(error), { status: error.status });
 		}
 
-		let checkout: SaleorCheckout = owned.checkout;
-
-		if (body.email) {
-			const emailResult = await saleorQuery<CheckoutEmailUpdateData>(CHECKOUT_EMAIL_UPDATE_MUTATION, {
-				id,
-				email: body.email,
-			});
-			if (emailResult.ok && emailResult.data.checkoutEmailUpdate.checkout) {
-				checkout = emailResult.data.checkoutEmailUpdate.checkout;
-			} else if (emailResult.ok && emailResult.data.checkoutEmailUpdate.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: {
-							code: "bad_request",
-							message: emailResult.data.checkoutEmailUpdate.errors.map((e) => e.message).join("; "),
-						},
-					},
-					{ status: 400 },
-				);
-			}
+		const toSaleor = (addr: UpdateCheckoutBody["shipping_address"]) =>
+			addr
+				? protocolToSaleor(addr, { firstName: addr.first_name, lastName: addr.last_name, phone: addr.phone })
+				: undefined;
+		const updated = await applyCheckoutUpdates(id, owned.value, {
+			email: body.email,
+			shippingAddress: toSaleor(body.shipping_address),
+			billingAddress: toSaleor(body.billing_address),
+			deliveryMethodId: body.delivery_method_id,
+			removePromoCode: body.remove_promo_code,
+			promoCode: body.promo_code,
+		});
+		if (!updated.ok) {
+			const error = legacyServiceError(updated.error, "Checkout session not found");
+			return NextResponse.json(legacyErrorBody(error), { status: error.status });
 		}
 
-		if (body.shipping_address) {
-			const addr = body.shipping_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-			const shippingResult = await saleorQuery<CheckoutShippingAddressUpdateData>(
-				CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-				{ id, shippingAddress: saleorAddr },
-			);
-			if (shippingResult.ok && shippingResult.data.checkoutShippingAddressUpdate.checkout) {
-				checkout = shippingResult.data.checkoutShippingAddressUpdate.checkout;
-			} else if (shippingResult.ok && shippingResult.data.checkoutShippingAddressUpdate.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: {
-							code: "bad_request",
-							message: shippingResult.data.checkoutShippingAddressUpdate.errors
-								.map((e) => e.message)
-								.join("; "),
-						},
-					},
-					{ status: 400 },
-				);
-			}
-		}
-
-		if (body.billing_address) {
-			const addr = body.billing_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-			const billingResult = await saleorQuery<CheckoutBillingAddressUpdateData>(
-				CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-				{ id, billingAddress: saleorAddr },
-			);
-			if (billingResult.ok && billingResult.data.checkoutBillingAddressUpdate.checkout) {
-				checkout = billingResult.data.checkoutBillingAddressUpdate.checkout;
-			} else if (billingResult.ok && billingResult.data.checkoutBillingAddressUpdate.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: {
-							code: "bad_request",
-							message: billingResult.data.checkoutBillingAddressUpdate.errors
-								.map((e) => e.message)
-								.join("; "),
-						},
-					},
-					{ status: 400 },
-				);
-			}
-		}
-
-		if (body.delivery_method_id) {
-			const deliveryResult = await saleorQuery<CheckoutDeliveryMethodUpdateData>(
-				CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
-				{ id, deliveryMethodId: body.delivery_method_id },
-			);
-			if (deliveryResult.ok && deliveryResult.data.checkoutDeliveryMethodUpdate.checkout) {
-				checkout = deliveryResult.data.checkoutDeliveryMethodUpdate.checkout;
-			} else if (deliveryResult.ok && deliveryResult.data.checkoutDeliveryMethodUpdate.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: {
-							code: "bad_request",
-							message: deliveryResult.data.checkoutDeliveryMethodUpdate.errors
-								.map((e) => e.message)
-								.join("; "),
-						},
-					},
-					{ status: 400 },
-				);
-			}
-		}
-
-		if (body.remove_promo_code) {
-			const removeResult = await saleorQuery<CheckoutRemovePromoCodeData>(
-				CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
-				{
-					checkoutId: id,
-					promoCode: body.remove_promo_code,
-				},
-			);
-			if (removeResult.ok && removeResult.data.checkoutRemovePromoCode.checkout) {
-				checkout = removeResult.data.checkoutRemovePromoCode.checkout;
-			}
-		}
-
-		if (body.promo_code) {
-			const promoResult = await saleorQuery<CheckoutAddPromoCodeData>(CHECKOUT_ADD_PROMO_CODE_MUTATION, {
-				checkoutId: id,
-				promoCode: body.promo_code,
-			});
-			if (promoResult.ok && promoResult.data.checkoutAddPromoCode.checkout) {
-				checkout = promoResult.data.checkoutAddPromoCode.checkout;
-			} else if (promoResult.ok && promoResult.data.checkoutAddPromoCode.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: {
-							code: "bad_request",
-							message: promoResult.data.checkoutAddPromoCode.errors.map((e) => e.message).join("; "),
-						},
-					},
-					{ status: 400 },
-				);
-			}
-		}
-
-		return NextResponse.json({ checkout_session: mapCheckoutToProtocol(checkout) });
+		return NextResponse.json({
+			checkout_session: mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(updated.value)),
+		});
 	},
 );

@@ -10,15 +10,12 @@
  */
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
-import {
-	CHECKOUT_LINES_ADD_MUTATION,
-	type CheckoutLinesAddData,
-} from "@/lib/commerce/saleor/checkout.queries";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { addCartLines, getOwnedCart } from "@/lib/commerce/services/cart";
+import { canonicalToLegacyProtocolCheckout, joinErrors } from "@/lib/commerce/services/checkout";
 
 interface AddLineBody {
 	variant_id: string;
@@ -69,41 +66,36 @@ export const POST = withUcpRoute<CartParams>(
 
 		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
 		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
-		const owned = await loadOwnedCheckout(id, auth, "Cart not found", { forMutation: true });
+		const owned = await getOwnedCart(id, auth, { forMutation: true });
 		if (!owned.ok) {
-			return signedJsonResponse(
-				{ error: { code: owned.code, message: owned.message } },
-				{ status: owned.status },
-			);
+			const error = legacyServiceError(owned.error, "Cart not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
 
-		const result = await saleorQuery<CheckoutLinesAddData>(CHECKOUT_LINES_ADD_MUTATION, {
-			id,
-			lines: [{ variantId: body.variant_id, quantity: body.quantity }],
-		});
-
+		const result = await addCartLines(id, [{ variantId: body.variant_id, quantity: body.quantity }]);
 		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
+			const error = legacyServiceError(result.error, "Cart not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
-
-		const data = result.data.checkoutLinesAdd;
-		if (data.errors.length > 0) {
+		if (result.value.errors.length > 0) {
 			return signedJsonResponse(
 				{
 					error: {
 						code: "bad_request",
-						message: data.errors.map((e) => e.message).join("; "),
+						message: joinErrors(result.value.errors),
 					},
 				},
 				{ status: 400 },
 			);
 		}
-
-		if (!data.checkout) {
+		if (!result.value.checkout) {
 			return signedJsonResponse({ error: { code: "not_found", message: "Cart not found" } }, { status: 404 });
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
-		return signedJsonResponse({ ucp: ucpMeta, cart: mapCheckoutToCart(data.checkout) }, { status: 201 });
+		return signedJsonResponse(
+			{ ucp: ucpMeta, cart: mapCheckoutToCart(canonicalToLegacyProtocolCheckout(result.value.checkout)) },
+			{ status: 201 },
+		);
 	},
 );

@@ -11,28 +11,22 @@
 
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import {
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_CREATE_MUTATION,
-	CHECKOUT_EMAIL_UPDATE_MUTATION,
-	CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-	UPDATE_METADATA_MUTATION,
-	type CheckoutBillingAddressUpdateData,
-	type CheckoutByIdData,
-	type CheckoutCreateData,
-	type CheckoutEmailUpdateData,
-	type CheckoutShippingAddressUpdateData,
-	type SaleorCheckout,
-	type UpdateMetadataData,
-} from "@/lib/commerce/saleor/checkout.queries";
 import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import type { ProtocolAddress, UcpContext } from "@/lib/protocols/shared/types";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import {
+	applyBuyerDetails,
+	canonicalToLegacyProtocolCheckout,
+	createCheckout,
+	fetchCheckout,
+	joinErrors,
+	updateCheckoutMetadata,
+} from "@/lib/commerce/services/checkout";
 
 interface CreateCheckoutBody {
 	line_items: Array<{ variant_id: string; quantity: number }>;
@@ -85,99 +79,44 @@ export const POST = withUcpRoute(
 			quantity: item.quantity,
 		}));
 
-		const createResult = await saleorQuery<CheckoutCreateData>(CHECKOUT_CREATE_MUTATION, {
-			input: { channel, lines },
-		});
-
-		if (!createResult.ok) {
-			return signedJsonResponse(
-				{ error: { code: "server_error", message: createResult.error } },
-				{ status: 500 },
-			);
+		const created = await createCheckout({ channel, lines });
+		if (!created.ok) {
+			const error = legacyServiceError(created.error, "Checkout session not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
-
-		const createData = createResult.data.checkoutCreate;
-		if (createData.errors.length > 0) {
+		if (created.value.errors.length > 0) {
 			return signedJsonResponse(
-				{ error: { code: "bad_request", message: createData.errors.map((e) => e.message).join("; ") } },
+				{ error: { code: "bad_request", message: joinErrors(created.value.errors) } },
 				{ status: 400 },
 			);
 		}
-
-		let checkout: SaleorCheckout | null = createData.checkout;
-		if (!checkout) {
+		if (!created.value.checkout) {
 			return signedJsonResponse(
 				{ error: { code: "server_error", message: "Checkout creation returned no data" } },
 				{ status: 500 },
 			);
 		}
 
-		// Update email if provided
-		if (body.buyer?.email) {
-			const emailResult = await saleorQuery<CheckoutEmailUpdateData>(CHECKOUT_EMAIL_UPDATE_MUTATION, {
-				id: checkout.id,
-				email: body.buyer.email,
-			});
-
-			if (emailResult.ok && emailResult.data.checkoutEmailUpdate.checkout) {
-				checkout = emailResult.data.checkoutEmailUpdate.checkout;
-			}
-		}
-
-		// Update shipping address if provided
-		if (body.buyer?.shipping_address) {
-			const addr = body.buyer.shipping_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-
-			const shippingResult = await saleorQuery<CheckoutShippingAddressUpdateData>(
-				CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-				{ id: checkout.id, shippingAddress: saleorAddr },
-			);
-
-			if (shippingResult.ok && shippingResult.data.checkoutShippingAddressUpdate.checkout) {
-				checkout = shippingResult.data.checkoutShippingAddressUpdate.checkout;
-			}
-		}
-
-		// Update billing address if provided
-		if (body.buyer?.billing_address) {
-			const addr = body.buyer.billing_address;
-			const saleorAddr = protocolToSaleor(addr, {
-				firstName: addr.first_name,
-				lastName: addr.last_name,
-				phone: addr.phone,
-			});
-
-			const billingResult = await saleorQuery<CheckoutBillingAddressUpdateData>(
-				CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-				{ id: checkout.id, billingAddress: saleorAddr },
-			);
-
-			if (billingResult.ok && billingResult.data.checkoutBillingAddressUpdate.checkout) {
-				checkout = billingResult.data.checkoutBillingAddressUpdate.checkout;
-			}
-		}
+		// Buyer details (email, shipping, billing), best effort.
+		const buyerAddress = (addr: NonNullable<CreateCheckoutBody["buyer"]>["shipping_address"]) =>
+			addr
+				? protocolToSaleor(addr, { firstName: addr.first_name, lastName: addr.last_name, phone: addr.phone })
+				: undefined;
+		let checkout = await applyBuyerDetails(created.value.checkout, {
+			email: body.buyer?.email,
+			shippingAddress: buyerAddress(body.buyer?.shipping_address),
+			billingAddress: buyerAddress(body.buyer?.billing_address),
+		});
 
 		// SECURITY (IDOR, CWE-639): always bind the checkout to the creating agent
 		// so a different agent can't complete/read it by guessing its ID. Also
 		// persist agent context metadata when provided (Phase A7).
 		const contextMetadata = contextToMetadataInput(body.context, contextValidation.buyerPreferencesJson);
 		const metadataInput = [...ownershipBindingMetadata(auth), ...(contextMetadata ?? [])];
-		{
-			const metaResult = await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
-				id: checkout.id,
-				input: metadataInput,
-			});
-			if (metaResult.ok) {
-				const refetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id: checkout.id });
-				if (refetch.ok && refetch.data.checkout) {
-					checkout = refetch.data.checkout;
-				}
-			}
+		const meta = await updateCheckoutMetadata(checkout.saleor.id, metadataInput);
+		if (meta.ok) {
+			const refetch = await fetchCheckout(checkout.saleor.id);
+			if (refetch.ok && refetch.value) checkout = refetch.value;
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
@@ -185,7 +124,7 @@ export const POST = withUcpRoute(
 		return signedJsonResponse(
 			{
 				ucp: ucpMeta,
-				checkout_session: mapCheckoutToProtocol(checkout),
+				checkout_session: mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(checkout)),
 			},
 			{ status: 201 },
 		);

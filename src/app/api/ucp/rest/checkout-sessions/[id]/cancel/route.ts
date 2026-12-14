@@ -9,12 +9,11 @@
  */
 
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData } from "@/lib/commerce/saleor/checkout.queries";
-import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { canonicalToLegacyProtocolCheckout, getOwnedCheckout } from "@/lib/commerce/services/checkout";
 
 interface CheckoutParams {
 	id: string;
@@ -27,18 +26,10 @@ export const POST = withUcpRoute<CheckoutParams>(
 		resourceId: (p) => p.id,
 	},
 	async (_request, auth, { id }) => {
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
-			return signedJsonResponse(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: "Checkout session not found" } },
-				{ status: 404 },
-			);
+		const owned = await getOwnedCheckout(id, auth);
+		if (!owned.ok) {
+			const error = legacyServiceError(owned.error, "Checkout session not found");
+			return signedJsonResponse(legacyErrorBody(error), { status: error.status });
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
@@ -46,7 +37,7 @@ export const POST = withUcpRoute<CheckoutParams>(
 		return signedJsonResponse({
 			ucp: ucpMeta,
 			checkout_session: {
-				...mapCheckoutToProtocol(fetchResult.data.checkout),
+				...mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(owned.value)),
 				status: "cancelled" as const,
 			},
 		});
