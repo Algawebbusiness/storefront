@@ -60,6 +60,17 @@ Je to hrubý odhad rozsahu, ne časový závazek.
 
 Kroky 1 a 5 jsou na ostatních nezávislé a dají se udělat hned.
 
+## Stav rozhodnutí (14. 12. 2026)
+
+Schválil majitel:
+
+- **R1** UCP: dnešní vlastní rozhraní nahradit implementací shodnou se specifikací (po ověření, že ho nikdo reálně nepoužívá).
+- **R4** ACP: zmrazit, udělat jen krok 0 (označit jako experimentální, vypnout ve výchozím stavu).
+- **R7** WebMCP: vlastní nástroje v šabloně jako hlavní cesta, balíček Cloudflare „Site MCP Server“ vypnutý.
+- **R9** Pořadí prací podle doporučení: bezpečnostní opravy → MCP ve dvou revizích → jádro kroky 1–4 → přihlašování MCP → jádro 5–8 → WebMCP → UCP → (ACP) → feedy.
+
+Ostatní (R2, R3, R5, R6, R8, R10–R12) zatím platí doporučení z textu níže, dokud je majitel nezmění.
+
 ## Rozhodnutí, která potřebuji od majitele
 
 Čísla odpovídají odkazům „decision D…" v anglických specifikacích (R1 = D1 atd.).
