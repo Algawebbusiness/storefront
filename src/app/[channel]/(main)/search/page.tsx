@@ -15,6 +15,8 @@ export const metadata = {
 
 type SearchParams = {
 	query?: string | string[];
+	/** Legacy alias (older SearchAction markup used `?q=`); redirected to `?query=`. */
+	q?: string | string[];
 	cursor?: string | string[];
 	direction?: string | string[];
 	sort?: string | string[];
@@ -48,6 +50,15 @@ async function SearchContent({
 	params: Promise<{ channel: string }>;
 }) {
 	const [searchParams, params] = await Promise.all([searchParamsPromise, paramsPromise]);
+
+	// `?q=` was the parameter older Sitelinks SearchAction markup advertised.
+	if (searchParams.query === undefined && searchParams.q !== undefined) {
+		const legacy = Array.isArray(searchParams.q) ? searchParams.q.find((v) => v.length > 0) : searchParams.q;
+		if (!legacy) {
+			notFound();
+		}
+		redirect(`/${params.channel}/search?query=${encodeURIComponent(legacy)}`);
+	}
 
 	// Extract and validate query
 	const queryParam = searchParams.query;

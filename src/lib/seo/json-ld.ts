@@ -183,7 +183,7 @@ export function buildWebSiteJsonLd(channel: string): WithContext<WebSite> | null
 		url: baseUrl,
 		potentialAction: {
 			"@type": "SearchAction",
-			target: `${baseUrl}/${channel}/search?q={search_term_string}`,
+			target: `${baseUrl}/${channel}/search?query={search_term_string}`,
 			"query-input": "required name=search_term_string",
 		} as unknown as import("schema-dts").SearchAction,
 	};

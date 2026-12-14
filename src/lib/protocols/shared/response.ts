@@ -59,8 +59,11 @@ export function parseSignatureHeader(
 	if (!header) return null;
 	const parts = Object.fromEntries(
 		header.split(",").map((segment) => {
-			const [k, v] = segment.trim().split("=");
-			return [k ?? "", (v ?? "").replace(/^"|"$/g, "")];
+			// Split on the FIRST "=" only — base64 values end in "=" padding.
+			const trimmed = segment.trim();
+			const idx = trimmed.indexOf("=");
+			if (idx === -1) return [trimmed, ""];
+			return [trimmed.slice(0, idx), trimmed.slice(idx + 1).replace(/^"|"$/g, "")];
 		}),
 	);
 	if (!parts.keyid || !parts.alg || !parts.sig) return null;

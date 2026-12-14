@@ -31,7 +31,8 @@ export default async function BlogPage(props: {
 		getTranslations("blog"),
 	]);
 
-	const page = parseInt(searchParams.page || "1", 10);
+	const parsedPage = Number.parseInt(searchParams.page ?? "1", 10);
+	const page = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 	const posts = await getPublishedPosts(page, 12);
 
 	const breadcrumbJsonLd = buildBreadcrumbListJsonLd([

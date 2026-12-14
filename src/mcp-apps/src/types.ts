@@ -248,13 +248,17 @@ export interface OrderReceiptPayload {
 	number: string;
 	status: string;
 	statusDisplay: string;
-	currency: string;
-	total: number;
+	/** null when the order was created but could not be re-read (complete_checkout fallback). */
+	currency: string | null;
+	/** null when the order was created but could not be re-read (complete_checkout fallback). */
+	total: number | null;
 	isPaid: boolean;
 }
 
 /** App-only — full lines + totals + addresses + buyer email. */
 export interface OrderReceiptFullPayload extends OrderReceiptPayload {
+	currency: string;
+	total: number;
 	created: string;
 	deliveryMethod: string | null;
 	lines: OrderLineSummary[];

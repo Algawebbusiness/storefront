@@ -73,6 +73,8 @@ export function mapOrderToOrderReceiptFull(order: SaleorOrder): OrderReceiptFull
 	const discount = order.discounts.reduce((acc, d) => acc + d.amount.amount, 0);
 	return {
 		...mapOrderToOrderReceipt(order),
+		currency: order.total.gross.currency,
+		total: order.total.gross.amount,
 		created: order.created,
 		deliveryMethod: order.deliveryMethod?.name ?? null,
 		lines: order.lines.map(mapLine),
