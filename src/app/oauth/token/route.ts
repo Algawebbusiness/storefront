@@ -13,6 +13,7 @@
  * - No tokens in URL — only POST body
  */
 
+import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
 import { getAgentForOauthClient, getClient, verifyClientSecret } from "@/lib/oauth/config";
 import { consumeAuthorizationCode } from "@/lib/oauth/codes";
 import { verifyPkce } from "@/lib/oauth/pkce";
@@ -126,6 +127,12 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 	// ── Issue tokens ──
 
 	const agentId = getAgentForOauthClient(clientId) ?? undefined;
+	// SEC-08: never mint tokens for a suspended/revoked/unknown agent binding.
+	const agentStatus = await checkOAuthAgentStatus(agentId);
+	if (!agentStatus.ok) {
+		console.warn(`[OAuth] Code exchange refused for client=${clientId}: ${agentStatus.reason}`);
+		return errorResponse("invalid_grant", agentStatus.reason, 400);
+	}
 	const tokens = await createTokenPair({
 		userId: stored.userId,
 		email: stored.userEmail,
@@ -174,6 +181,15 @@ async function handleRefreshTokenGrant(body: TokenRequest, clientId: string) {
 	if (await isRefreshTokenRevoked(payload.jti)) {
 		console.warn(`[OAuth] Revoked refresh token reuse attempt: client=${clientId} user=${payload.sub}`);
 		return errorResponse("invalid_grant", "Refresh token has been revoked", 400);
+	}
+
+	// SEC-08: a refresh must not keep a suspended/revoked agent binding alive.
+	const agentStatus = await checkOAuthAgentStatus(
+		payload.agent_id ?? getAgentForOauthClient(clientId) ?? undefined,
+	);
+	if (!agentStatus.ok) {
+		console.warn(`[OAuth] Refresh refused for client=${clientId}: ${agentStatus.reason}`);
+		return errorResponse("invalid_grant", agentStatus.reason, 400);
 	}
 
 	// ── Look up the server-side Saleor refresh token bound to this jti ──

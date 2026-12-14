@@ -248,13 +248,26 @@ async function verifyOAuthBearer(
 	let isLegacy = true;
 	if (payload.agent_id) {
 		const lookup = await lookupAgent(payload.agent_id);
-		if (lookup.found) {
-			isLegacy = false;
-			agent = {
-				...lookup.agent,
-				scope: lookup.agent.scope.filter((s) => consentedScopes.includes(s)),
+		if (!lookup.found) {
+			// SECURITY (SEC-08): a token bound to a suspended/revoked (or unknown)
+			// agent must NOT fall back to the synthetic full-scope agent — that
+			// turned a suspension into a $10k-cap upgrade for up to 30 days.
+			return {
+				ok: false,
+				status: lookup.reason === "unknown" ? 401 : 403,
+				reason:
+					lookup.reason === "unknown"
+						? "Unknown agent"
+						: lookup.reason === "suspended"
+							? "Agent suspended"
+							: "Agent revoked",
 			};
 		}
+		isLegacy = false;
+		agent = {
+			...lookup.agent,
+			scope: lookup.agent.scope.filter((s) => consentedScopes.includes(s)),
+		};
 	}
 
 	return {
