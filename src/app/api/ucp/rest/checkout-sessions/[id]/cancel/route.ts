@@ -9,12 +9,12 @@
  */
 
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData } from "@/lib/protocols/shared/checkout-queries";
+import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData } from "@/lib/commerce/saleor/checkout.queries";
 import { ownsCheckout } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 interface CheckoutParams {
 	id: string;

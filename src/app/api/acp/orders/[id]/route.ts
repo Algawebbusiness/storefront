@@ -11,8 +11,8 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery } from "@/mcp-server/saleor-client";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
 import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
 import { ownsOrder } from "@/lib/protocols/shared/ownership";
 

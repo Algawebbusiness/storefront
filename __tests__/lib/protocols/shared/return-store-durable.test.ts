@@ -11,7 +11,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(): SaleorOrder {
 	return {

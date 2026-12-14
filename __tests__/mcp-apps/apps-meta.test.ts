@@ -21,12 +21,12 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 	saleorQuery: vi.fn(),
 }));
 
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { registerSearchTools } from "@/mcp-server/tools/search";
 import { registerCategoryTools } from "@/mcp-server/tools/categories";
 import { registerCollectionTools } from "@/mcp-server/tools/collections";
@@ -44,8 +44,8 @@ import {
 	mapCheckoutToCheckoutSummaryFull,
 } from "@/mcp-server/apps/checkout-summary-mapper";
 import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "@/mcp-server/apps/order-receipt-mapper";
-import type { SaleorCheckout } from "@/lib/protocols/shared/checkout-queries";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 interface CapturedCall {
 	method: "tool" | "registerTool";

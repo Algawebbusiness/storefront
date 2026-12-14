@@ -3,7 +3,11 @@
  */
 
 import type { CheckoutStatus, ProtocolLineItem, ProtocolMoney, UcpContext, UcpTotals } from "./types";
-import type { SaleorCheckout, SaleorCheckoutAddress, SaleorShippingMethod } from "./checkout-queries";
+import type {
+	SaleorCheckout,
+	SaleorCheckoutAddress,
+	SaleorShippingMethod,
+} from "@/lib/commerce/saleor/checkout.queries";
 import { normalizeCurrency, toMinorUnits } from "./money";
 import { saleorToProtocol } from "./address";
 import { extractContextFromMetadata } from "./context-mapper";

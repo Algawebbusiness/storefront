@@ -8,11 +8,11 @@
  */
 
 import { mapCategoryToCatalogCategory } from "@/lib/protocols/shared/catalog-mapper";
-import { CATALOG_CATEGORIES_QUERY, type CatalogCategoriesData } from "@/lib/protocols/shared/catalog-queries";
+import { CATALOG_CATEGORIES_QUERY, type CatalogCategoriesData } from "@/lib/commerce/saleor/catalog.queries";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/mcp-server/saleor-client";
+import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
 
 export const GET = withUcpRoute(
 	{ action: "catalog.list_categories", scope: "catalog.read" },

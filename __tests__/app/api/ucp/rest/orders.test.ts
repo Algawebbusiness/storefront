@@ -13,7 +13,7 @@ import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types"
 
 const mockSaleorQuery = vi.fn();
 
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
 	getDefaultChannel: () => "default-channel",
 }));

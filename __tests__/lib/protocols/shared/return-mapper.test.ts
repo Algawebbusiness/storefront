@@ -12,7 +12,7 @@ import {
 	listReturnsForOrder,
 	type OrderReturn,
 } from "@/lib/protocols/shared/return-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(overrides: Partial<SaleorOrder> = {}): SaleorOrder {
 	return {

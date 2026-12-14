@@ -9,8 +9,12 @@
  * `ownsCheckout` in `./ownership`.
  */
 
-import { saleorQuery } from "@/mcp-server/saleor-client";
-import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData, type SaleorCheckout } from "./checkout-queries";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
+import {
+	CHECKOUT_BY_ID_QUERY,
+	type CheckoutByIdData,
+	type SaleorCheckout,
+} from "@/lib/commerce/saleor/checkout.queries";
 import { checkoutCompletionLockKey, isLocked } from "./idempotency";
 import { ownsCheckout } from "./ownership";
 import type { UcpRouteAuth } from "./route-handler";

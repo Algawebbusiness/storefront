@@ -3,7 +3,7 @@
  */
 
 import type { ProtocolAddress, ProtocolLineItem, ProtocolMoney, UcpTotals } from "./types";
-import type { SaleorOrder, SaleorOrderAddress } from "./order-queries";
+import type { SaleorOrder, SaleorOrderAddress } from "@/lib/commerce/saleor/order.queries";
 import { normalizeCurrency, toMinorUnits } from "./money";
 
 const STOREFRONT_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000";

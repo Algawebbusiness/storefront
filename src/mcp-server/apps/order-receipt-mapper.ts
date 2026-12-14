@@ -17,7 +17,7 @@
  * reuse `<AddressBlock />` across F6 and F7 surfaces.
  */
 
-import type { SaleorOrder, SaleorOrderAddress } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder, SaleorOrderAddress } from "@/lib/commerce/saleor/order.queries";
 import type {
 	CartAddressSummary,
 	OrderLineSummary,

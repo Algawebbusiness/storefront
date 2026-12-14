@@ -26,7 +26,7 @@
  */
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
-import type { SaleorCheckout } from "@/lib/protocols/shared/checkout-queries";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import type {
 	CartAddressSummary,
 	CartBuyerSummary,

@@ -13,7 +13,7 @@ import {
 	createReturnRecord,
 	getReturnRecord,
 } from "@/lib/protocols/shared/return-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(): SaleorOrder {
 	return {

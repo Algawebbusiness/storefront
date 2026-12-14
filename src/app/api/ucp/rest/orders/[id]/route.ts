@@ -7,12 +7,12 @@
  */
 
 import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
+import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
 import { ownsOrder } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 interface OrderParams {
 	id: string;

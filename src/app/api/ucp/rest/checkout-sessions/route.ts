@@ -25,14 +25,14 @@ import {
 	type CheckoutShippingAddressUpdateData,
 	type SaleorCheckout,
 	type UpdateMetadataData,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
 import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import type { ProtocolAddress, UcpContext } from "@/lib/protocols/shared/types";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/mcp-server/saleor-client";
+import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
 
 interface CreateCheckoutBody {
 	line_items: Array<{ variant_id: string; quantity: number }>;

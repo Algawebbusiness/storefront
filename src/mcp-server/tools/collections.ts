@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { saleorQuery, getDefaultChannel } from "../saleor-client";
+import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 
 const ALL_COLLECTIONS_QUERY = `
 	query MCPAllCollections($channel: String!, $first: Int!) {

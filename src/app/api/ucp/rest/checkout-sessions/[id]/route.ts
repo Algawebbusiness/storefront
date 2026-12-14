@@ -33,13 +33,13 @@ import {
 	type CheckoutRemovePromoCodeData,
 	type CheckoutShippingAddressUpdateData,
 	type SaleorCheckout,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import { ownsCheckout } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 interface UpdateCheckoutBody {
 	email?: string;

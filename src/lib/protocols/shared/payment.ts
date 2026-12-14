@@ -5,7 +5,7 @@
  * to process Stripe payment tokens provided by AI agents.
  */
 
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 import {
 	TRANSACTION_INITIALIZE_MUTATION,
 	TRANSACTION_PROCESS_MUTATION,
@@ -13,7 +13,7 @@ import {
 	type SaleorTransactionSummary,
 	type TransactionInitializeData,
 	type TransactionProcessData,
-} from "./checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 
 /** Result of a payment processing attempt */
 export interface PaymentResult {

@@ -17,7 +17,7 @@ vi.mock("@/lib/protocols/shared/auth", () => ({
 import { GET as pollReturn } from "@/app/api/ucp/rest/orders/[id]/return/[returnId]/route";
 import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
 import { _resetReturnsStore, createReturnRecord } from "@/lib/protocols/shared/return-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function agentWithScopes(id: string, scopes: AgentIdentity["scope"]): AgentIdentity {
 	return {

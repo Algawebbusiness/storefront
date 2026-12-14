@@ -16,7 +16,7 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery, getDefaultChannel } from "@/mcp-server/saleor-client";
+import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
 import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
@@ -34,7 +34,7 @@ import {
 	type CheckoutBillingAddressUpdateData,
 	type UpdateMetadataData,
 	type SaleorCheckout,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";
 
 interface CreateAcpCheckoutBody {

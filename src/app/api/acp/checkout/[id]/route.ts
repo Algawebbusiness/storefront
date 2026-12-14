@@ -10,7 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
@@ -31,7 +31,7 @@ import {
 	type CheckoutAddPromoCodeData,
 	type CheckoutRemovePromoCodeData,
 	type SaleorCheckout,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";
 
 interface CheckoutParams {

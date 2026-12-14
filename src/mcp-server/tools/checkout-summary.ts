@@ -21,7 +21,7 @@ import {
 } from "../apps/checkout-summary-mapper";
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
-import { getDefaultChannel } from "../saleor-client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { guardMcpTool, mcpError, type McpRequestContext } from "../caller";
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 

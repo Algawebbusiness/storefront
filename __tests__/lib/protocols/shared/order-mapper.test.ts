@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(overrides: Partial<SaleorOrder> = {}): SaleorOrder {
 	const base: SaleorOrder = {

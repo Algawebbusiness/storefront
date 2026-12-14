@@ -20,7 +20,7 @@ import {
 } from "./disclosures";
 import { checkEligibility, type EligibilityClaim, type EligibilityRequirement } from "./eligibility";
 import { toMinorUnits } from "./money";
-import type { SaleorCheckout } from "./checkout-queries";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import type { ProtocolMoney, UcpContext } from "./types";
 
 registerDisclosureEligibilityChecker();

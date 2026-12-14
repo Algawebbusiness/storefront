@@ -18,8 +18,8 @@ import {
 	type CheckoutAddPromoCodeData,
 	type CheckoutRemovePromoCodeData,
 	type SaleorCheckout,
-} from "./checkout-queries";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+} from "@/lib/commerce/saleor/checkout.queries";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 export type LoyaltyApplyOutcome = { ok: true; checkout: SaleorCheckout } | { ok: false; response: Response };
 

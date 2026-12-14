@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "../saleor-client";
+import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 import type { ProductCardPayload, ProductListPayload } from "@/mcp-apps/src/types";
 
 const SEARCH_QUERY = `

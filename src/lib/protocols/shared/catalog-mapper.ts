@@ -12,7 +12,11 @@
  */
 
 import { toMinorUnits } from "./money";
-import type { SaleorCatalogProduct, SaleorCatalogVariant, SaleorCategoryNode } from "./catalog-queries";
+import type {
+	SaleorCatalogProduct,
+	SaleorCatalogVariant,
+	SaleorCategoryNode,
+} from "@/lib/commerce/saleor/catalog.queries";
 
 const STOREFRONT_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000";
 

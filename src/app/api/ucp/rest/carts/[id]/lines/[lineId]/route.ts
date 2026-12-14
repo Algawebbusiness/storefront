@@ -13,12 +13,12 @@ import {
 	CHECKOUT_LINES_UPDATE_MUTATION,
 	type CheckoutLinesDeleteData,
 	type CheckoutLinesUpdateData,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 interface UpdateLineBody {
 	quantity: number;

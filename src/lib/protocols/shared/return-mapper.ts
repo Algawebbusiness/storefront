@@ -20,7 +20,7 @@
  * a TypeScript error rather than a runtime fallback.
  */
 
-import type { SaleorOrder } from "./order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 import { _resetStore, getStore } from "@/lib/store";
 
 /** Reason the customer / agent gives for initiating the return. */

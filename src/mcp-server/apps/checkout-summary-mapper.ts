@@ -12,7 +12,7 @@
  * convention as F6. Iframe pulls full via `bridge.fetchAppData("get_checkout")`.
  */
 
-import type { SaleorCheckout } from "@/lib/protocols/shared/checkout-queries";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import type {
 	CartLineSummary,
 	CheckoutSummaryFullPayload,

@@ -6,10 +6,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 const mockSaleorQuery = vi.fn();
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
 	getDefaultChannel: () => "default-channel",
 }));

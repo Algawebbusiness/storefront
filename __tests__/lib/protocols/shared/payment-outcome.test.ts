@@ -15,14 +15,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockSaleorQuery = vi.fn();
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
 	getDefaultChannel: () => "default-channel",
 }));
 
 const { processStripePayment } = await import("@/lib/protocols/shared/payment");
 const { TRANSACTION_INITIALIZE_MUTATION, TRANSACTION_PROCESS_MUTATION } =
-	await import("@/lib/protocols/shared/checkout-queries");
+	await import("@/lib/commerce/saleor/checkout.queries");
 
 const money = (amount: number) => ({ amount, currency: "USD" });
 function tx(charged = 0, authorized = 0) {
@@ -132,9 +132,9 @@ describe("saleorQuery failure classification", () => {
 	async function realSaleorQuery() {
 		vi.stubEnv("NEXT_PUBLIC_SALEOR_API_URL", "https://saleor.example/graphql/");
 		vi.resetModules();
-		vi.doUnmock("@/mcp-server/saleor-client");
-		const mod = await import("@/mcp-server/saleor-client");
-		vi.doMock("@/mcp-server/saleor-client", () => ({
+		vi.doUnmock("@/lib/commerce/saleor/client");
+		const mod = await import("@/lib/commerce/saleor/client");
+		vi.doMock("@/lib/commerce/saleor/client", () => ({
 			saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
 			getDefaultChannel: () => "default-channel",
 		}));

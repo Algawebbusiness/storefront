@@ -15,7 +15,7 @@ import { mapCheckoutToCartPreview } from "../apps/cart-preview-mapper";
 import { mapCheckoutToCheckoutSummary } from "../apps/checkout-summary-mapper";
 import { mapOrderToOrderReceipt } from "../apps/order-receipt-mapper";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "../saleor-client";
+import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 import {
 	CHECKOUT_CREATE_MUTATION,
 	CHECKOUT_BY_ID_QUERY,
@@ -33,10 +33,10 @@ import {
 	type CheckoutDeliveryMethodUpdateData,
 	type CheckoutAddPromoCodeData,
 	type UpdateMetadataData,
-} from "@/lib/protocols/shared/checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
+import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
 import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
 import { buildApprovalUrl } from "@/lib/protocols/shared/approvals";
 import { guardMcpTool, logMcpToolCall, mcpError, type McpRequestContext } from "../caller";

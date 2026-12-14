@@ -4,7 +4,7 @@ import type {
 	SaleorCatalogProduct,
 	SaleorCatalogVariant,
 	SaleorCategoryNode,
-} from "@/lib/protocols/shared/catalog-queries";
+} from "@/lib/commerce/saleor/catalog.queries";
 
 function makeVariant(overrides: Partial<SaleorCatalogVariant> = {}): SaleorCatalogVariant {
 	return {

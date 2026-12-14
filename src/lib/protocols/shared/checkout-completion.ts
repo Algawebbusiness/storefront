@@ -55,7 +55,7 @@ import {
 	type CheckoutByIdData,
 	type CheckoutCompleteData,
 	type SaleorCheckout,
-} from "./checkout-queries";
+} from "@/lib/commerce/saleor/checkout.queries";
 import { acquireLock, checkoutCompletionLockKey, releaseLock } from "./idempotency";
 import { exceedsSessionCap, releaseSpend, reserveSpend, type SpendReservation } from "./limits";
 import { toMinorUnits } from "./money";
@@ -64,7 +64,7 @@ import { processStripePayment, type StripePaymentMethod } from "./payment";
 import type { UcpRouteAuth } from "./route-handler";
 import { sha256Hex } from "./signing";
 import { getStore } from "@/lib/store";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 /** How long we remember that a checkout was charged (covers manual follow-up). */
 const PAID_MARKER_TTL_S = 7 * 24 * 60 * 60;

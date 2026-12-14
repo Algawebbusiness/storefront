@@ -21,7 +21,7 @@
  * estimated refund amount.
  */
 
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/protocols/shared/order-queries";
+import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
 import { acquireLock, releaseLock } from "@/lib/protocols/shared/idempotency";
 import { ownsOrder } from "@/lib/protocols/shared/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
@@ -36,11 +36,11 @@ import {
 	type ReturnLineRequest,
 	type ReturnReason,
 } from "@/lib/protocols/shared/return-mapper";
-import { fetchSaleorRefundState, triggerSaleorRefund } from "@/lib/protocols/shared/return-queries";
+import { fetchSaleorRefundState, triggerSaleorRefund } from "@/lib/commerce/saleor/return.queries";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
 import { getStore } from "@/lib/store";
-import { saleorQuery } from "@/mcp-server/saleor-client";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
 
 /**
  * Durable "this order has been (or may have been) refunded" marker (SEC-07).
