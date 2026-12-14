@@ -144,3 +144,38 @@ describe("withAgentActivityLog — wrapper", () => {
 		expect(parsed.status_code).toBe(500);
 	});
 });
+
+describe("writeEntry — Payload persistence (PERF-05)", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+		vi.restoreAllMocks();
+	});
+
+	it("persists each entry with a single POST — no discarded GET of the collection first", async () => {
+		vi.stubEnv("PAYLOAD_API_URL", "https://cms.example/api");
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.resetModules();
+		const { logAgentAction: log } = await import("@/lib/protocols/shared/agent-log");
+
+		log({
+			timestamp: new Date().toISOString(),
+			agent_id: "agent-1",
+			action: "cart.read",
+			scope: "cart.create",
+			result: "success",
+			status_code: 200,
+			duration_ms: 1,
+		} as AgentActivityEntry);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 20));
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toBe("https://cms.example/api/agent-activity");
+		expect(init.method).toBe("POST");
+	});
+});

@@ -14,7 +14,6 @@
  * `request_summary` builder caps at 200 chars and strips obvious patterns.
  */
 
-import { payloadFetch } from "@/lib/payload/client";
 import { classifyLogKey, redactionFor } from "@/lib/log-redaction";
 
 /** Outcome of one agent call. */
@@ -142,10 +141,9 @@ async function writeEntry(entry: AgentActivityEntry): Promise<void> {
 	if (!process.env.PAYLOAD_API_URL) return;
 
 	try {
-		// Payload REST: POST /api/agent-activity
-		// We use a non-cached fetch (revalidate=0); writes don't need ISR.
-		await payloadFetch(`/agent-activity`, 0).catch(() => null);
-		// payloadFetch is GET-only in current shape; use raw fetch for POST.
+		// Payload REST: POST /api/agent-activity (payloadFetch is GET-only, so a
+		// raw fetch). PERF-05: no preceding GET of the collection any more — it
+		// was discarded and doubled the Payload load on every agent API call.
 		await fetch(`${process.env.PAYLOAD_API_URL}/agent-activity`, {
 			method: "POST",
 			headers: {

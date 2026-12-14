@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { type Metadata } from "next";
 import { PageGetBySlugDocument } from "@/gql/graphql";
@@ -7,24 +8,33 @@ import { getPageBySlug } from "@/lib/payload/queries";
 import { PayloadRichTextRenderer } from "@/ui/components/payload-rich-text";
 import { buildPageMetadata } from "@/lib/seo";
 
+/**
+ * PERF-05: Payload and Saleor are queried in parallel (CLAUDE.md: never
+ * sequentially) and the pair is memoised per request, so generateMetadata
+ * and the page share one round-trip. Payload content still wins when both
+ * have the slug.
+ */
+const loadPage = cache(async (slug: string) => {
+	const [payloadPage, saleorResult] = await Promise.all([
+		getPageBySlug(slug),
+		executePublicGraphQL(PageGetBySlugDocument, {
+			variables: { slug },
+			revalidate: 60,
+		}),
+	]);
+	return { payloadPage, saleorPage: saleorResult.ok ? saleorResult.data.page : null };
+});
+
 export const generateMetadata = async (props: { params: Promise<{ slug: string }> }): Promise<Metadata> => {
 	const params = await props.params;
+	const { payloadPage, saleorPage: page } = await loadPage(params.slug);
 
-	// Try Payload first, then Saleor
-	const payloadPage = await getPageBySlug(params.slug);
 	if (payloadPage) {
 		return buildPageMetadata({
 			title: payloadPage.seoTitle || payloadPage.title,
 			description: payloadPage.seoDescription,
 		});
 	}
-
-	const result = await executePublicGraphQL(PageGetBySlugDocument, {
-		variables: { slug: params.slug },
-		revalidate: 60,
-	});
-
-	const page = result.ok ? result.data.page : null;
 
 	return buildPageMetadata({
 		title: page?.seoTitle || page?.title || "Page",
@@ -35,9 +45,9 @@ export const generateMetadata = async (props: { params: Promise<{ slug: string }
 export default async function Page(props: { params: Promise<{ slug: string }> }) {
 	const params = await props.params;
 
-	// ── Try Payload CMS first ──
-	const payloadPage = await getPageBySlug(params.slug);
+	const { payloadPage, saleorPage: page } = await loadPage(params.slug);
 
+	// ── Payload CMS content wins ──
 	if (payloadPage) {
 		return (
 			<div className="mx-auto max-w-7xl p-8 pb-16">
@@ -50,16 +60,10 @@ export default async function Page(props: { params: Promise<{ slug: string }> })
 	}
 
 	// ── Fall back to Saleor page ──
-	const result = await executePublicGraphQL(PageGetBySlugDocument, {
-		variables: { slug: params.slug },
-		revalidate: 60,
-	});
-
-	if (!result.ok || !result.data.page) {
+	if (!page) {
 		notFound();
 	}
 
-	const page = result.data.page;
 	const { title, content } = page;
 	const contentHtml = parseEditorJSToHtml(content);
 

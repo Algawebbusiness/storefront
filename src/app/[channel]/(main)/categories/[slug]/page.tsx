@@ -72,6 +72,15 @@ async function CategoryContent({
 	params: PageProps["params"];
 	searchParams: PageProps["searchParams"];
 }) {
+	// PERF-05: start the product-grid query now, in parallel with the hero
+	// query, instead of only after the hero has resolved (saves one Saleor
+	// round-trip when the hero cache is cold). The grid still streams in its
+	// own Suspense boundary below.
+	const productsData = loadCategoryProducts(paramsPromise, searchParams);
+	// Awaited by <CategoryProducts>; this only prevents an "unhandled rejection"
+	// report when notFound() below short-circuits before the grid renders.
+	productsData.catch(() => {});
+
 	const params = await paramsPromise;
 	const category = await getCategoryData(params.slug, params.channel);
 
@@ -100,19 +109,16 @@ async function CategoryContent({
 				breadcrumbs={breadcrumbs}
 			/>
 			<Suspense fallback={<ProductsGridSkeleton />}>
-				<CategoryProducts params={paramsPromise} searchParams={searchParams} />
+				<CategoryProducts data={productsData} />
 			</Suspense>
 		</>
 	);
 }
 
-async function CategoryProducts({
-	params: paramsPromise,
-	searchParams: searchParamsPromise,
-}: {
-	params: PageProps["params"];
-	searchParams: PageProps["searchParams"];
-}) {
+async function loadCategoryProducts(
+	paramsPromise: PageProps["params"],
+	searchParamsPromise: PageProps["searchParams"],
+) {
 	const [params, searchParams] = await Promise.all([paramsPromise, searchParamsPromise]);
 
 	const paginationVariables = getPaginatedListVariables({ params: searchParams });
@@ -130,12 +136,16 @@ async function CategoryProducts({
 		revalidate: 300,
 	});
 
-	const products = result.ok ? result.data.category?.products : null;
+	return { channel: params.channel, products: (result.ok ? result.data.category?.products : null) ?? null };
+}
+
+async function CategoryProducts({ data }: { data: ReturnType<typeof loadCategoryProducts> }) {
+	const { channel, products } = await data;
 	if (!products) {
 		notFound();
 	}
 
-	const productCards = products.edges.map((e) => transformToProductCard(e.node, params.channel));
+	const productCards = products.edges.map((e) => transformToProductCard(e.node, channel));
 
 	return (
 		<CategoryPageClient
