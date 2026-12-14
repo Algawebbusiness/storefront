@@ -8,26 +8,28 @@
  */
 
 import { mapCategoryToCatalogCategory } from "@/lib/protocols/shared/catalog-mapper";
-import { CATALOG_CATEGORIES_QUERY, type CatalogCategoriesData } from "@/lib/commerce/saleor/catalog.queries";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { canonicalToLegacyProtocolCategory, listCatalogCategories } from "@/lib/commerce/services/catalog";
 
 export const GET = withUcpRoute(
 	{ action: "catalog.list_categories", scope: "catalog.read" },
 	async (_request, auth) => {
 		const channel = getDefaultChannel();
-		const result = await saleorQuery<CatalogCategoriesData>(CATALOG_CATEGORIES_QUERY, {
-			first: 100,
-			channel,
-		});
+		const result = await listCatalogCategories({ first: 100, channel });
 
 		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
+			return signedJsonResponse(
+				{ error: { code: "server_error", message: result.error.message } },
+				{ status: 500 },
+			);
 		}
 
-		const categories = result.data.categories.edges.map((edge) => mapCategoryToCatalogCategory(edge.node));
+		const categories = result.value.map((snapshot) =>
+			mapCategoryToCatalogCategory(canonicalToLegacyProtocolCategory(snapshot)),
+		);
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
 		return signedJsonResponse({ ucp: ucpMeta, categories });

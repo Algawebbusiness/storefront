@@ -3,36 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { searchProductCards } from "@/lib/commerce/services/catalog";
 import type { ProductCardPayload, ProductListPayload } from "@/mcp-apps/src/types";
-
-const SEARCH_QUERY = `
-	query MCPSearchProducts($search: String!, $first: Int!, $channel: String!) {
-		products(
-			first: $first
-			channel: $channel
-			filter: { search: $search }
-		) {
-			totalCount
-			edges {
-				node {
-					id
-					name
-					slug
-					isAvailable
-					category { name slug }
-					pricing {
-						priceRange {
-							start { gross { amount currency } }
-							stop { gross { amount currency } }
-						}
-					}
-					thumbnail(size: 512, format: WEBP) { url alt }
-				}
-			}
-		}
-	}
-`;
 
 export function registerSearchTools(server: McpServer) {
 	registerAppTool(
@@ -52,37 +25,13 @@ export function registerSearchTools(server: McpServer) {
 			},
 		},
 		async ({ query, first, channel }) => {
-			const result = await saleorQuery(SEARCH_QUERY, {
-				search: query,
-				first,
-				channel,
-			});
+			const result = await searchProductCards({ search: query, first, channel });
 
 			if (!result.ok) {
-				return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
+				return { content: [{ type: "text" as const, text: `Error: ${result.error.message}` }] };
 			}
 
-			const data = result.data as {
-				products: {
-					totalCount: number;
-					edges: Array<{
-						node: {
-							id: string;
-							name: string;
-							slug: string;
-							isAvailable: boolean;
-							category: { name: string; slug: string } | null;
-							pricing: {
-								priceRange: {
-									start: { gross: { amount: number; currency: string } };
-									stop: { gross: { amount: number; currency: string } };
-								};
-							} | null;
-							thumbnail: { url: string; alt: string | null } | null;
-						};
-					}>;
-				};
-			};
+			const data = result.value;
 
 			const products: ProductCardPayload[] = data.products.edges.map((e) => {
 				const min = e.node.pricing?.priceRange?.start?.gross?.amount ?? 0;

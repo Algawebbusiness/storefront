@@ -1,22 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
-
-const ALL_COLLECTIONS_QUERY = `
-	query MCPAllCollections($channel: String!, $first: Int!) {
-		collections(channel: $channel, first: $first) {
-			edges {
-				node {
-					id
-					name
-					slug
-					description
-					products(first: 0) { totalCount }
-				}
-			}
-		}
-	}
-`;
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { listCollections } from "@/lib/commerce/services/catalog";
 
 export function registerCollectionTools(server: McpServer) {
 	server.registerTool(
@@ -28,24 +13,13 @@ export function registerCollectionTools(server: McpServer) {
 			}),
 		},
 		async ({ channel }) => {
-			const result = await saleorQuery(ALL_COLLECTIONS_QUERY, { channel, first: 100 });
+			const result = await listCollections({ channel, first: 100 });
 
 			if (!result.ok) {
-				return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
+				return { content: [{ type: "text" as const, text: `Error: ${result.error.message}` }] };
 			}
 
-			const data = result.data as {
-				collections: {
-					edges: Array<{
-						node: {
-							name: string;
-							slug: string;
-							description: string | null;
-							products: { totalCount: number };
-						};
-					}>;
-				};
-			};
+			const data = result.value;
 
 			const collections = data.collections.edges.map((e) => ({
 				name: e.node.name,

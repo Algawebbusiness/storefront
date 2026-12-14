@@ -1,7 +1,7 @@
 import { getBaseUrl } from "@/lib/seo";
 import { mapProductToAcp, type SaleorProductNode } from "@/lib/protocols/acp/product-mapper";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { collectAllPages } from "@/lib/paginate";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -104,7 +104,7 @@ export const GET = withAcpRoute({ action: "catalog.feed", scope: "catalog.read" 
 	const channel = DEFAULT_CHANNEL;
 
 	// Fetch all products with pagination
-	const allProducts: SaleorProductNode[] = await collectAllPages(
+	const allProducts: SaleorProductNode[] = await collectCatalog(
 		async (after) =>
 			(await fetchSaleorQuery<FeedQueryData>(PRODUCTS_QUERY, { channel, first: 100, after }))?.products ??
 			null,

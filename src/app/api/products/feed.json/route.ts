@@ -1,5 +1,5 @@
 import { getBaseUrl } from "@/lib/seo";
-import { collectAllPages } from "@/lib/paginate";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -183,7 +183,7 @@ export async function GET() {
 	const baseUrl = getBaseUrl();
 	const channel = DEFAULT_CHANNEL;
 
-	const allProducts: ProductNode[] = await collectAllPages(
+	const allProducts: ProductNode[] = await collectCatalog(
 		async (after) =>
 			(await fetchQuery<FeedQueryData>(PRODUCTS_QUERY, { channel, first: 100, after }))?.products ?? null,
 		{ label: "products/feed.json" },

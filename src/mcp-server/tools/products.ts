@@ -3,79 +3,11 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { APP_RESOURCES } from "../apps/registry";
 import { sanitizeForLlm, wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import type { ProductDetailData } from "@/lib/commerce/saleor/product-card.queries";
+import { getProductDetail } from "@/lib/commerce/services/catalog";
 import { parseEditorJSToText } from "@/lib/editorjs";
 import type { ProductDetailPayload, ProductFull } from "@/mcp-apps/src/types";
-
-const PRODUCT_DETAIL_QUERY = `
-	query MCPProductDetail($slug: String!, $channel: String!) {
-		product(slug: $slug, channel: $channel) {
-			id
-			name
-			slug
-			description
-			isAvailable
-			category { name slug }
-			productType { name }
-			pricing {
-				priceRange {
-					start { gross { amount currency } }
-					stop { gross { amount currency } }
-				}
-			}
-			media { url alt type }
-			variants {
-				id
-				name
-				sku
-				quantityAvailable
-				pricing { price { gross { amount currency } } }
-				attributes {
-					attribute { slug name }
-					values { name slug }
-				}
-			}
-			attributes {
-				attribute { slug name }
-				values { name slug }
-			}
-		}
-	}
-`;
-
-interface ProductDetailData {
-	product: {
-		id: string;
-		name: string;
-		slug: string;
-		description: string | null;
-		isAvailable: boolean;
-		category: { name: string; slug: string } | null;
-		productType: { name: string };
-		pricing: {
-			priceRange: {
-				start: { gross: { amount: number; currency: string } };
-				stop: { gross: { amount: number; currency: string } };
-			};
-		} | null;
-		media: Array<{ url: string; alt: string | null; type: string }>;
-		variants: Array<{
-			id: string;
-			name: string;
-			sku: string | null;
-			quantityAvailable: number | null;
-			pricing: { price: { gross: { amount: number; currency: string } } } | null;
-			attributes: Array<{
-				attribute: { slug: string; name: string };
-				values: Array<{ name: string; slug: string }>;
-			}>;
-		}>;
-		attributes: Array<{
-			attribute: { slug: string; name: string };
-			values: Array<{ name: string; slug: string }>;
-		}>;
-	} | null;
-}
 
 /**
  * Map a Saleor product to the iframe-bound `ProductFull` shape.
@@ -143,19 +75,19 @@ export function registerProductTools(server: McpServer) {
 			},
 		},
 		async ({ slug, channel }) => {
-			const result = await saleorQuery<ProductDetailData>(PRODUCT_DETAIL_QUERY, { slug, channel });
+			const result = await getProductDetail({ slug, channel });
 
 			if (!result.ok) {
-				return { content: [{ type: "text" as const, text: `Error: ${result.error}` }] };
+				return { content: [{ type: "text" as const, text: `Error: ${result.error.message}` }] };
 			}
 
-			if (!result.data.product) {
+			if (!result.value.product) {
 				return { content: [{ type: "text" as const, text: "Product not found" }] };
 			}
 
 			const payload: ProductDetailPayload = {
 				mode: "single",
-				product: formatProduct(result.data.product),
+				product: formatProduct(result.value.product),
 			};
 
 			return {
@@ -185,13 +117,11 @@ export function registerProductTools(server: McpServer) {
 			},
 		},
 		async ({ slugs, channel }) => {
-			const results = await Promise.all(
-				slugs.map((slug) => saleorQuery<ProductDetailData>(PRODUCT_DETAIL_QUERY, { slug, channel })),
-			);
+			const results = await Promise.all(slugs.map((slug) => getProductDetail({ slug, channel })));
 
-			const products = results
-				.filter((r): r is { ok: true; data: ProductDetailData } => r.ok && r.data.product !== null)
-				.map((r) => formatProduct(r.data.product!));
+			const products = results.flatMap((r) =>
+				r.ok && r.value.product ? [formatProduct(r.value.product)] : [],
+			);
 
 			if (products.length === 0) {
 				return {

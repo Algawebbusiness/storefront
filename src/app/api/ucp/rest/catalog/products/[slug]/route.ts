@@ -8,14 +8,11 @@
  */
 
 import { mapProductToCatalogItem } from "@/lib/protocols/shared/catalog-mapper";
-import {
-	CATALOG_PRODUCT_BY_SLUG_QUERY,
-	type CatalogProductBySlugData,
-} from "@/lib/commerce/saleor/catalog.queries";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { canonicalToLegacyProtocolProduct, getCatalogProduct } from "@/lib/commerce/services/catalog";
 
 interface ProductParams {
 	slug: string;
@@ -29,26 +26,25 @@ export const GET = withUcpRoute<ProductParams>(
 	},
 	async (_request, auth, { slug }) => {
 		const channel = getDefaultChannel();
-		const result = await saleorQuery<CatalogProductBySlugData>(CATALOG_PRODUCT_BY_SLUG_QUERY, {
-			slug,
-			channel,
-		});
+		const result = await getCatalogProduct({ slug, channel });
 
 		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
-		}
-
-		if (!result.data.product) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: `Product ${slug} not found` } },
-				{ status: 404 },
-			);
+			if (result.error.kind === "not_found") {
+				return signedJsonResponse(
+					{ error: { code: "not_found", message: `Product ${slug} not found` } },
+					{ status: 404 },
+				);
+			}
+			const message = result.error.kind === "upstream" ? result.error.message : "Catalog lookup failed";
+			return signedJsonResponse({ error: { code: "server_error", message } }, { status: 500 });
 		}
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
 		return signedJsonResponse({
 			ucp: ucpMeta,
-			item: mapProductToCatalogItem(result.data.product, channel, { includeVariants: true }),
+			item: mapProductToCatalogItem(canonicalToLegacyProtocolProduct(result.value), channel, {
+				includeVariants: true,
+			}),
 		});
 	},
 );

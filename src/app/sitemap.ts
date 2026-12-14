@@ -1,6 +1,6 @@
 import { type MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/seo";
-import { collectAllPages } from "@/lib/paginate";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -99,7 +99,7 @@ const PAGES_QUERY = `
 `;
 
 async function getAllProducts(): Promise<Array<{ slug: string; updatedAt: string }>> {
-	return collectAllPages(
+	return collectCatalog(
 		async (after) =>
 			(
 				await sitemapQuery<SitemapProductsData>(PRODUCTS_QUERY, {

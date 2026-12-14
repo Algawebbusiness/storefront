@@ -19,20 +19,18 @@
  */
 
 import { mapProductToCatalogItem } from "@/lib/protocols/shared/catalog-mapper";
-import { CATALOG_SEARCH_QUERY, type CatalogSearchData } from "@/lib/commerce/saleor/catalog.queries";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getDefaultChannel, saleorQuery } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
+import {
+	canonicalToLegacyProtocolProduct,
+	searchCatalog,
+	type CatalogFilter,
+} from "@/lib/commerce/services/catalog";
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
-
-interface ProductFilterInput {
-	search?: string;
-	categories?: string[];
-	price?: { gte?: number; lte?: number };
-}
 
 export const GET = withUcpRoute(
 	{ action: "catalog.search", scope: "catalog.read" },
@@ -53,7 +51,7 @@ export const GET = withUcpRoute(
 			);
 		}
 
-		const filter: ProductFilterInput = {};
+		const filter: CatalogFilter = {};
 		if (q) filter.search = q;
 		if (category) filter.categories = [category];
 
@@ -78,7 +76,7 @@ export const GET = withUcpRoute(
 		}
 
 		const channel = getDefaultChannel();
-		const result = await saleorQuery<CatalogSearchData>(CATALOG_SEARCH_QUERY, {
+		const result = await searchCatalog({
 			channel,
 			first: limit,
 			after: cursor,
@@ -86,21 +84,27 @@ export const GET = withUcpRoute(
 		});
 
 		if (!result.ok) {
-			return signedJsonResponse({ error: { code: "server_error", message: result.error } }, { status: 500 });
+			return signedJsonResponse(
+				{ error: { code: "server_error", message: result.error.message } },
+				{ status: 500 },
+			);
 		}
 
-		const items = result.data.products.edges.map((edge) =>
-			mapProductToCatalogItem(edge.node, channel, { includeVariants: false }),
+		const page = result.value;
+		const items = page.products.map((snapshot) =>
+			mapProductToCatalogItem(canonicalToLegacyProtocolProduct(snapshot), channel, {
+				includeVariants: false,
+			}),
 		);
 
 		const ucpMeta = await buildUcpMeta(auth.profileUrl);
 		return signedJsonResponse({
 			ucp: ucpMeta,
 			items,
-			total_count: result.data.products.totalCount,
+			total_count: page.totalCount,
 			page_info: {
-				has_next_page: result.data.products.pageInfo.hasNextPage,
-				next_cursor: result.data.products.pageInfo.endCursor,
+				has_next_page: page.hasNextPage,
+				next_cursor: page.endCursor,
 			},
 		});
 	},
