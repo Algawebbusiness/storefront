@@ -11,6 +11,9 @@
  * - Refresh tokens are single-use (rotated on each exchange)
  * - Timing-safe comparisons for all secrets
  * - No tokens in URL — only POST body
+ * - RFC 8707: a token requested for a resource (at /oauth/authorize or here)
+ *   carries it as `aud`, kept across refreshes; an unknown or conflicting
+ *   resource is `invalid_target`
  */
 
 import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
@@ -20,6 +23,7 @@ import { verifyPkce } from "@/lib/oauth/pkce";
 import { parseScopes } from "@/lib/oauth/scopes";
 import { saleorTokenRefresh } from "@/lib/oauth/saleor-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { publicOrigin, sameResource, validateResource } from "@/lib/oauth/discovery";
 import {
 	claimRefreshToken,
 	createTokenPair,
@@ -43,6 +47,7 @@ interface TokenRequest {
 	client_secret?: string;
 	code_verifier?: string;
 	refresh_token?: string;
+	resource?: string;
 }
 
 /** Parse both application/x-www-form-urlencoded and application/json */
@@ -99,17 +104,36 @@ export async function POST(request: Request) {
 
 	// ── Route by grant type ──
 
+	const origin = publicOrigin(request);
 	switch (grant_type) {
 		case "authorization_code":
-			return handleAuthorizationCodeGrant(body, client_id);
+			return handleAuthorizationCodeGrant(body, client_id, origin);
 		case "refresh_token":
-			return handleRefreshTokenGrant(body, client);
+			return handleRefreshTokenGrant(body, client, origin);
 		default:
 			return errorResponse("unsupported_grant_type", `Unsupported grant_type: ${grant_type}`, 400);
 	}
 }
 
-async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string) {
+/**
+ * RFC 8707 audience for a token: the resource already bound (code or refresh
+ * token), else the one named in this token request. A resource we don't
+ * protect, or one that contradicts the binding, is `invalid_target`.
+ */
+function resolveAudience(
+	bound: string | undefined,
+	requested: unknown,
+	origin: string,
+): { ok: true; audience: string | undefined } | { ok: false } {
+	if (requested === undefined || requested === null || requested === "") return { ok: true, audience: bound };
+	if (typeof requested !== "string") return { ok: false };
+	const validated = validateResource(requested, origin);
+	if (!validated) return { ok: false };
+	if (bound && !sameResource(bound, validated)) return { ok: false };
+	return { ok: true, audience: bound ?? validated };
+}
+
+async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string, origin: string) {
 	const { code, redirect_uri, code_verifier } = body;
 
 	if (!code || !redirect_uri || !code_verifier) {
@@ -131,6 +155,11 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 		return errorResponse("invalid_grant", "PKCE verification failed", 400);
 	}
 
+	const audience = resolveAudience(stored.resource, body.resource, origin);
+	if (!audience.ok) {
+		return errorResponse("invalid_target", "Unknown or mismatched resource", 400);
+	}
+
 	// ── Issue tokens ──
 
 	const agentId = getAgentForOauthClient(clientId) ?? undefined;
@@ -148,6 +177,7 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 		saleorToken: stored.saleorAccessToken,
 		saleorRefreshToken: stored.saleorRefreshToken,
 		agentId,
+		audience: audience.audience,
 	});
 
 	console.log(
@@ -167,7 +197,7 @@ async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string
 	);
 }
 
-async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient) {
+async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient, origin: string) {
 	const clientId = client.client_id;
 	const { refresh_token } = body;
 
@@ -195,6 +225,12 @@ async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient) 
 		.join(" ");
 	if (!scope) {
 		return errorResponse("invalid_grant", "No granted scope is still allowed for this client", 400);
+	}
+
+	// Checked before the claim so a bad `resource` doesn't burn the token.
+	const audience = resolveAudience(payload.aud, body.resource, origin);
+	if (!audience.ok) {
+		return errorResponse("invalid_target", "Unknown or mismatched resource", 400);
 	}
 
 	// SEC-08: a refresh must not keep a suspended/revoked agent binding alive.
@@ -251,6 +287,7 @@ async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient) 
 		saleorToken: refreshed.token,
 		saleorRefreshToken,
 		agentId,
+		audience: audience.audience,
 	});
 
 	console.log(`[OAuth] Token refreshed: client=${clientId} user=${payload.sub}`);

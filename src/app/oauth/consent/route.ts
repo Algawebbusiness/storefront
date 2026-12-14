@@ -10,7 +10,8 @@
  * - Authenticates customer with Saleor (tokenCreate)
  * - Generic error messages (don't leak user existence)
  * - Redirect only to registered redirect_uris (exact match)
- * - Authorization code bound to client + redirect_uri + PKCE
+ * - Authorization code bound to client + redirect_uri + PKCE (+ RFC 8707 resource)
+ * - RFC 9207 `iss` added to the authorization response
  */
 
 import { NextResponse } from "next/server";
@@ -20,6 +21,7 @@ import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { createAuthorizationCode } from "@/lib/oauth/codes";
 import { saleorLogin } from "@/lib/oauth/saleor-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { publicOrigin, validateResource } from "@/lib/oauth/discovery";
 
 export async function POST(request: Request) {
 	const formData = await request.formData();
@@ -32,6 +34,8 @@ export async function POST(request: Request) {
 	const state = formData.get("state") as string | null;
 	const codeChallenge = formData.get("code_challenge") as string | null;
 	const codeChallengeMethod = formData.get("code_challenge_method") as string | null;
+	const requestedResource = formData.get("resource") as string | null;
+	const issuer = publicOrigin(request);
 
 	// ── Re-validate all parameters ──
 
@@ -73,6 +77,20 @@ export async function POST(request: Request) {
 		return errorResponse("Invalid redirect_uri");
 	}
 
+	// RFC 8707: a requested resource must be one we protect; the code (and the
+	// token issued for it) is then bound to it.
+	let resource: string | undefined;
+	if (requestedResource) {
+		const validated = validateResource(requestedResource, issuer);
+		if (!validated) {
+			return NextResponse.json(
+				{ error: "invalid_target", error_description: "Unknown resource" },
+				{ status: 400 },
+			);
+		}
+		resource = validated;
+	}
+
 	// ── Brute-force / credential-stuffing protection (CWE-307) ──
 	const ip = clientIp(request);
 	const [ipLimit, emailLimit] = await Promise.all([
@@ -101,6 +119,7 @@ export async function POST(request: Request) {
 		authorizeUrl.searchParams.set("state", state);
 		authorizeUrl.searchParams.set("code_challenge", codeChallenge);
 		authorizeUrl.searchParams.set("code_challenge_method", codeChallengeMethod);
+		if (resource) authorizeUrl.searchParams.set("resource", resource);
 		authorizeUrl.searchParams.set("error", "login_failed");
 
 		console.log(`[OAuth] Login failed for client=${clientId} (generic message shown to user)`);
@@ -122,6 +141,7 @@ export async function POST(request: Request) {
 		saleorRefreshToken: data.refreshToken,
 		userId: data.user.id,
 		userEmail: data.user.email,
+		...(resource ? { resource } : {}),
 	});
 
 	console.log(`[OAuth] Authorization granted: client=${clientId} user=${data.user.id} scope=${grantedScope}`);
@@ -131,6 +151,7 @@ export async function POST(request: Request) {
 	const callbackUrl = new URL(redirectUri);
 	callbackUrl.searchParams.set("code", code);
 	callbackUrl.searchParams.set("state", state);
+	callbackUrl.searchParams.set("iss", issuer);
 
 	return NextResponse.redirect(callbackUrl);
 }

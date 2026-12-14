@@ -23,6 +23,7 @@ import { buildSigningString, sha256Hex, verifyDetached } from "@/lib/protocols/s
 import { getAgentForOauthClient } from "@/lib/oauth/config";
 import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
 import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
+import { sameResource } from "@/lib/oauth/discovery";
 import { getStore } from "@/lib/store";
 import { matchesAnySecret, timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
@@ -91,6 +92,17 @@ export interface AgentAuthFailure {
 
 export type AgentAuthOutcome = AgentAuthSuccess | AgentAuthFailure;
 
+export interface VerifyAgentRequestOptions {
+	/**
+	 * RFC 8707 resource identifier of the endpoint being called (e.g. the
+	 * absolute `/mcp/shop` URL). OAuth access tokens must carry it as `aud`.
+	 * When omitted (UCP/ACP REST), only tokens WITHOUT an audience are accepted,
+	 * so a token issued for one resource cannot be replayed at another.
+	 * Signed requests and API-key bearers are not audience-bound.
+	 */
+	expectedResource?: string;
+}
+
 /**
  * Authenticate an incoming UCP/ACP request.
  *
@@ -103,7 +115,10 @@ export type AgentAuthOutcome = AgentAuthSuccess | AgentAuthFailure;
  * The body is consumed exactly once (via `request.text()`) and returned
  * in `bodyText` so the caller doesn't need to clone or re-read the stream.
  */
-export async function verifyAgentRequest(request: Request): Promise<AgentAuthOutcome> {
+export async function verifyAgentRequest(
+	request: Request,
+	options: VerifyAgentRequestOptions = {},
+): Promise<AgentAuthOutcome> {
 	const signatureHeader = request.headers.get("UCP-Signature");
 	const agentIdHeader = request.headers.get("UCP-Agent");
 
@@ -119,7 +134,7 @@ export async function verifyAgentRequest(request: Request): Promise<AgentAuthOut
 
 		// ── 2. OAuth2 JWT (orthogonal customer-scoped path) ──
 		if (token.startsWith("eyJ")) {
-			return verifyOAuthBearer(token, request, bodyText);
+			return verifyOAuthBearer(token, request, bodyText, options.expectedResource);
 		}
 
 		// ── 3. Legacy bearer fallback (B9 dual-mode) ──
@@ -239,6 +254,7 @@ async function verifyOAuthBearer(
 	token: string,
 	request: Request,
 	bodyText: string,
+	expectedResource: string | undefined,
 ): Promise<AgentAuthOutcome> {
 	let payload: JwtPayload | null;
 	try {
@@ -248,6 +264,16 @@ async function verifyOAuthBearer(
 	}
 	if (!payload || payload.type !== "access") {
 		return { ok: false, status: 401, reason: "Invalid OAuth token type" };
+	}
+
+	// RFC 8707 audience restriction: a resource-bound token is accepted only by
+	// that resource, and an audience-requiring resource only takes bound tokens.
+	if (expectedResource) {
+		if (!payload.aud || !sameResource(payload.aud, expectedResource)) {
+			return { ok: false, status: 401, reason: "OAuth token audience mismatch" };
+		}
+	} else if (payload.aud) {
+		return { ok: false, status: 401, reason: "OAuth token is bound to another resource" };
 	}
 
 	const profileUrl = extractProfileUrl(request.headers.get("UCP-Agent"));

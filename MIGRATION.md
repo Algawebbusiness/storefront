@@ -178,3 +178,13 @@ Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators
 - **`complete_checkout` requires `idempotency_key`** (8–200 chars, e.g. a UUID). A retry with the same key returns the first completed result without charging again; the same key on another checkout returns `idempotency_conflict`; a retry while the first call runs returns `in_progress`.
 - Commerce tool calls now go through the same guard chain as the REST routes (`runGuarded`): per-agent rate limits, and `sessions_per_day` counted per checkout ID like UCP/ACP. Every call writes one activity-log entry (`action: mcp.<tool>`).
 - Until anonymous carts are decided (spec step 5, open decision), the product-detail view's "add to cart" button only works when the host is connected to `/mcp/shop`.
+
+**OAuth discovery and resource-bound tokens (MCP step 6)**
+
+- New public discovery documents: `/.well-known/oauth-authorization-server` (RFC 8414) and `/.well-known/oauth-protected-resource/mcp/shop` (RFC 9728). MCP hosts find them from the `401` challenge on `/mcp/shop`.
+- **OAuth tokens for `/mcp/shop` must be requested for it**: send `resource=<origin>/mcp/shop` (RFC 8707) on `/oauth/authorize` (and optionally on `/oauth/token`). The token then carries `aud` and is accepted **only** on `/mcp/shop`; it keeps the `aud` across refreshes. An OAuth token without `aud` gets the `401` challenge on `/mcp/shop`. Agent API keys and signed requests are not affected.
+- **UCP/ACP REST is unchanged for existing tokens** (no `aud`). A token bound to `/mcp/shop` is rejected there (`401`), so a client that uses both channels needs two authorizations.
+- An unknown `resource` is `invalid_target` (consent `400`, token `400`), as is a token-request `resource` that contradicts the one authorized.
+- The authorization response now includes `iss` (RFC 9207, equal to the metadata `issuer`). Clients that check `iss` compare it against the discovered issuer; others can ignore it.
+- **Operators:** the issuer and resource identifiers derive from `NEXT_PUBLIC_STOREFRONT_URL` (else the request origin). In production it must be the public `https` origin; a plain-http issuer makes the metadata routes answer `500` instead of publishing a wrong document.
+- Client ID Metadata Documents (CIMD) are not supported yet (open decision); clients stay registered through `OAUTH_CLIENTS`.

@@ -12,6 +12,7 @@ import type { AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
 import { toPrincipal } from "@/lib/commerce/identity/principal";
 import { recordMcpRequest, type McpEra } from "./apps/telemetry";
 import type { McpShopContext } from "./caller";
+import { mcpShopResource, publicOrigin } from "@/lib/oauth/discovery";
 
 export type McpEndpoint = "/mcp" | "/mcp/shop";
 
@@ -114,24 +115,7 @@ export async function serveMcp(
 	return response;
 }
 
-/**
- * Public origin of this deployment, for OAuth resource identifiers. Prefers the
- * configured storefront URL (the request URL may be an internal hop behind a
- * proxy), falling back to the request origin.
- */
-export function publicOrigin(request: Request): string {
-	const configured = process.env.NEXT_PUBLIC_STOREFRONT_URL;
-	if (configured) {
-		try {
-			return new URL(configured).origin;
-		} catch {
-			// fall through to the request origin
-		}
-	}
-	return new URL(request.url).origin;
-}
-
 /** RFC 8707 resource identifier of the authenticated MCP endpoint. */
 export function shopResourceUrl(request: Request): URL {
-	return new URL("/mcp/shop", publicOrigin(request));
+	return new URL(mcpShopResource(publicOrigin(request)));
 }

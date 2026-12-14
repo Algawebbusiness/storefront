@@ -44,6 +44,12 @@ export interface JwtPayload {
 	 * the agent platform behind them.
 	 */
 	agent_id?: string;
+	/**
+	 * RFC 8707 audience: the resource the token was issued for (e.g.
+	 * `https://shop.example/mcp/shop`). Absent on tokens requested without a
+	 * `resource` parameter; those are not accepted where an audience is required.
+	 */
+	aud?: string;
 	type: "access" | "refresh";
 	jti: string; // unique token ID (for refresh token rotation + server-side token lookup)
 	iat: number;
@@ -137,6 +143,8 @@ export async function createTokenPair(params: {
 	saleorRefreshToken: string;
 	/** Phase B7: optional agent identity bound to this OAuth client. */
 	agentId?: string;
+	/** RFC 8707 resource the token is bound to (`aud`). Kept across refreshes. */
+	audience?: string;
 }): Promise<{ access_token: string; refresh_token: string; expires_in: number }> {
 	const basePayload = {
 		sub: params.userId,
@@ -144,6 +152,7 @@ export async function createTokenPair(params: {
 		scope: params.scope,
 		client_id: params.clientId,
 		...(params.agentId ? { agent_id: params.agentId } : {}),
+		...(params.audience ? { aud: params.audience } : {}),
 	};
 
 	const access = makeJwt({ ...basePayload, type: "access" as const }, ACCESS_TOKEN_TTL);

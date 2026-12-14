@@ -1,7 +1,9 @@
+import { headers } from "next/headers";
 import { getTranslations, getLocale } from "next-intl/server";
 import { getClient, validateRedirectUri } from "@/lib/oauth/config";
 import { validateScopes, parseScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
+import { publicOriginFor, validateResource } from "@/lib/oauth/discovery";
 import { brandConfig } from "@/config/brand";
 
 /**
@@ -15,6 +17,8 @@ import { brandConfig } from "@/config/brand";
  * - Invalid requests show error page (never redirect to unvalidated URIs)
  * - PKCE (S256) is required
  * - State parameter is required for CSRF protection
+ * - An optional RFC 8707 `resource` must name a resource this server
+ *   protects (`/mcp/shop`); the issued token is then bound to it (`aud`)
  */
 
 interface AuthorizeParams {
@@ -25,6 +29,7 @@ interface AuthorizeParams {
 	state?: string;
 	code_challenge?: string;
 	code_challenge_method?: string;
+	resource?: string | string[];
 }
 
 export default async function AuthorizePage({
@@ -42,6 +47,7 @@ export default async function AuthorizePage({
 		state,
 		code_challenge: codeChallenge,
 		code_challenge_method: codeChallengeMethod,
+		resource,
 	} = searchParams;
 
 	// ── Validate all required parameters ──
@@ -78,6 +84,20 @@ export default async function AuthorizePage({
 
 	if (!scope || !validateScopes(scope)) {
 		errors.push("scope is required and must contain valid scopes (profile, checkout, orders, addresses)");
+	}
+
+	// RFC 8707: at most one resource, and only one we protect.
+	let validatedResource: string | null = null;
+	if (Array.isArray(resource)) {
+		errors.push("Only one resource parameter is supported");
+	} else if (resource !== undefined) {
+		const requestHeaders = await headers();
+		const host = requestHeaders.get("host");
+		const proto = requestHeaders.get("x-forwarded-proto") === "https" ? "https" : "http";
+		const origin = publicOriginFor(host ? `${proto}://${host}` : "");
+		validatedResource = origin ? validateResource(resource, origin) : null;
+		if (!validatedResource)
+			errors.push("resource is not a protected resource of this server (invalid_target)");
 	}
 
 	// Validate client exists
@@ -172,6 +192,7 @@ export default async function AuthorizePage({
 					<input type="hidden" name="state" value={state!} />
 					<input type="hidden" name="code_challenge" value={codeChallenge!} />
 					<input type="hidden" name="code_challenge_method" value={codeChallengeMethod!} />
+					{validatedResource ? <input type="hidden" name="resource" value={validatedResource} /> : null}
 
 					<div className="space-y-1.5">
 						<label htmlFor="oauth-email" className="block py-0.5 text-sm font-medium">
