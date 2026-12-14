@@ -4,6 +4,8 @@ import { Header } from "@/ui/components/header";
 import { CartProvider, CartDrawerWrapper } from "@/ui/components/cart";
 import { brandConfig } from "@/config/brand";
 import { Logo } from "@/ui/components/shared/logo";
+import { WebMcpTools } from "@/ui/components/webmcp-tools";
+import { isWebMcpEnabled } from "@/lib/channels/webmcp/config";
 
 export const metadata = {
 	title: brandConfig.siteName,
@@ -96,6 +98,7 @@ export default async function RootLayout(props: {
 			<Suspense fallback={null}>
 				<CartDrawerWrapper channel={channel} />
 			</Suspense>
+			{isWebMcpEnabled() && <WebMcpTools channel={channel} />}
 		</CartProvider>
 	);
 }
