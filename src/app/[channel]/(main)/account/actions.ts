@@ -14,6 +14,7 @@ import {
 	AddressTypeEnum,
 } from "@/gql/graphql";
 import { executeAuthenticatedGraphQL } from "@/lib/graphql";
+import { isValidChannelSlug, resolveAuthRedirectUrl } from "@/lib/auth/redirect-url";
 import { getFormString, getFormStringOptional } from "@/ui/components/account/form-utils";
 
 type ActionResult = { success: true } | { success: false; error: string };
@@ -159,8 +160,13 @@ export async function setDefaultAddress(formData: FormData): Promise<ActionResul
 }
 
 export async function requestAccountDeletion(formData: FormData): Promise<ActionResult> {
-	const redirectUrl = getFormString(formData, "redirectUrl");
 	const channel = getFormStringOptional(formData, "channel");
+	if (!isValidChannelSlug(channel)) {
+		return { success: false, error: "Invalid channel" };
+	}
+	// SEC-14: the deletion-confirmation link carries a one-time token; it may
+	// only point back at this storefront.
+	const redirectUrl = resolveAuthRedirectUrl(getFormStringOptional(formData, "redirectUrl"), channel, "");
 
 	const result = await executeAuthenticatedGraphQL(AccountRequestDeletionDocument, {
 		variables: { redirectUrl, channel },
