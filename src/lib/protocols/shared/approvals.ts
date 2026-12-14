@@ -23,9 +23,16 @@
  * Use `requiresApproval(amountCents, agent)` to decide. Use
  * `createPendingApproval(...)` to enqueue. Use `getApprovalStatus(id)` for
  * the polling endpoint.
+ *
+ * QUAL-03: the completion route looks up the approval it already requested
+ * for the same action + resource + agent (+ customer) via
+ * `findApprovalForResource` — a pending one is re-used (no new record, no new
+ * merchant e-mail), an approved one is consumed exactly once
+ * (`consumeApproval`, durable SETNX) for the amount that was approved.
  */
 
 import { payloadFetch } from "@/lib/payload/client";
+import { getStore } from "@/lib/store";
 import type { AgentIdentity } from "./agent-registry-types";
 
 /**
@@ -64,6 +71,20 @@ export interface CreateApprovalInput {
 
 const inMemoryApprovals = new Map<string, PendingApproval>();
 
+/** Who/what an approval is for — the key under which it can be found again. */
+export interface ApprovalPrincipal {
+	action: string;
+	resource_id: string;
+	agent_id: string;
+	user_id?: string;
+}
+
+const resourceIndexKey = (p: ApprovalPrincipal) =>
+	`approval:resource:${p.action}:${p.resource_id}:${p.agent_id}:${p.user_id ?? "-"}`;
+const usedKey = (id: string) => `approval:used:${id}`;
+/** An approval can be consumed long after it was granted; keep the marker well past any TTL. */
+const USED_MARKER_TTL_S = 30 * 24 * 60 * 60;
+
 /**
  * Should this checkout require approval? Reads APPROVAL_THRESHOLD_CENTS env
  * (Phase B6 — per-tenant Payload override comes in Phase E).
@@ -98,6 +119,7 @@ export async function createPendingApproval(input: CreateApprovalInput): Promise
 	};
 
 	inMemoryApprovals.set(id, approval);
+	await getStore().set(resourceIndexKey(input), id, Math.max(1, Math.ceil(ttl / 1000)));
 
 	// Persist to Payload if configured (best-effort).
 	if (process.env.PAYLOAD_API_URL) {
@@ -152,6 +174,35 @@ export async function getApprovalStatus(id: string): Promise<PendingApproval | n
 }
 
 /**
+ * QUAL-03: the most recent approval requested for exactly this principal
+ * (action + resource + agent + customer), with its current status (Payload
+ * first, so the merchant's decision is visible). Null when none is on record
+ * or it does not belong to this principal.
+ */
+export async function findApprovalForResource(principal: ApprovalPrincipal): Promise<PendingApproval | null> {
+	const id = await getStore().get(resourceIndexKey(principal));
+	if (!id) return null;
+	const approval = await getApprovalStatus(id);
+	if (!approval) return null;
+	const samePrincipal =
+		approval.action === principal.action &&
+		approval.resource_id === principal.resource_id &&
+		approval.agent_id === principal.agent_id &&
+		(approval.user_id ?? undefined) === (principal.user_id ?? undefined);
+	return samePrincipal ? approval : null;
+}
+
+/** Use an approved approval exactly once (atomic across instances). */
+export async function consumeApproval(id: string): Promise<boolean> {
+	return getStore().setnx(usedKey(id), "1", USED_MARKER_TTL_S);
+}
+
+/** Give a consumed approval back when nothing was charged (definite decline, cap refusal). */
+export async function releaseApprovalUse(id: string): Promise<void> {
+	await getStore().del(usedKey(id));
+}
+
+/**
  * Build the agent-facing approval URL. Returned in 202 responses so the
  * agent knows where to poll.
  */
@@ -165,6 +216,15 @@ export function buildApprovalUrl(id: string): string {
  */
 export function _resetApprovalsState(): void {
 	inMemoryApprovals.clear();
+}
+
+/**
+ * Test-only: simulate the merchant's decision on an in-memory approval (in
+ * production the decision arrives through the Payload collection).
+ */
+export function _setApprovalStatusForTest(id: string, status: ApprovalStatus): void {
+	const approval = inMemoryApprovals.get(id);
+	if (approval) inMemoryApprovals.set(id, { ...approval, status });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,156 @@
+/**
+ * QUAL-03 (point 4): the high-value approval gate must be able to finish.
+ *
+ * Before: every POST /complete over APPROVAL_THRESHOLD_CENTS created a NEW
+ * pending approval (and a new merchant e-mail) and returned 202 — even after
+ * the merchant approved, so an approved checkout could never be paid.
+ * Now: a still-pending approval for the same agent/customer/checkout/amount is
+ * reused; an approved one is consumed exactly once and the checkout is paid;
+ * a changed amount needs a fresh approval.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+
+const mockSaleorQuery = vi.fn();
+vi.mock("@/mcp-server/saleor-client", () => ({
+	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
+	getDefaultChannel: () => "default-channel",
+}));
+const mockVerifyAgentRequest = vi.fn();
+vi.mock("@/lib/protocols/shared/auth", () => ({
+	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
+}));
+const mockProcessStripePayment = vi.fn();
+vi.mock("@/lib/protocols/shared/payment", () => ({
+	processStripePayment: (...args: unknown[]) => mockProcessStripePayment(...args),
+}));
+
+const { POST: completeCheckout } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/complete/route");
+const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
+const approvals = await import("@/lib/protocols/shared/approvals");
+const { _resetStore } = await import("@/lib/store");
+
+const AGENT: AgentIdentity = {
+	id: "approval-agent",
+	display_name: "Approval agent",
+	platform: "custom",
+	status: "active",
+	public_key: "",
+	scope: ["checkout.create", "checkout.complete"],
+	spending_limit: { per_session_cents: 10_000_00, per_day_cents: 10_000_00, per_month_cents: null },
+	rate_limit: { requests_per_minute: 10_000, sessions_per_day: 10_000 },
+	created_at: "2026-05-01T00:00:00Z",
+	updated_at: "2026-05-01T00:00:00Z",
+};
+
+let total = 200;
+function checkout(id: string) {
+	return {
+		id,
+		email: null,
+		channel: { id: "ch", slug: "default-channel" },
+		lines: [],
+		totalPrice: { gross: { amount: total, currency: "USD" }, tax: { amount: 0, currency: "USD" } },
+		subtotalPrice: { gross: { amount: total, currency: "USD" } },
+		shippingPrice: { gross: { amount: 0, currency: "USD" } },
+		discount: null,
+		shippingAddress: null,
+		billingAddress: null,
+		deliveryMethod: null,
+		shippingMethods: [],
+		isShippingRequired: false,
+		authorizeStatus: "NONE",
+		chargeStatus: "NONE",
+		metadata: [{ key: "ucp.agent_id", value: AGENT.id }],
+	};
+}
+
+function completeReq(id = "co_big") {
+	mockVerifyAgentRequest.mockResolvedValueOnce({
+		ok: true,
+		agent: AGENT,
+		bodyText: JSON.stringify({ payment: { type: "com.stripe.shared_payment_token", token: "tok_1" } }),
+		isLegacy: false,
+	});
+	return completeCheckout(
+		new Request(`https://store.example/api/ucp/rest/checkout-sessions/${id}/complete`, { method: "POST" }),
+		{ params: Promise.resolve({ id }) },
+	);
+}
+
+async function approvalIdOf(res: Response): Promise<string> {
+	expect(res.status).toBe(202);
+	return ((await res.json()) as { approval_id: string }).approval_id;
+}
+
+describe("QUAL-03: high-value approval gate completes once approved", () => {
+	beforeEach(() => {
+		total = 200; // $200 = 20000¢ > threshold
+		mockSaleorQuery.mockReset();
+		mockVerifyAgentRequest.mockReset();
+		mockProcessStripePayment.mockReset();
+		mockSaleorQuery.mockImplementation(async (query: string, vars: Record<string, unknown>) => {
+			if (query.includes("query ProtocolCheckoutById"))
+				return { ok: true, data: { checkout: checkout(String(vars.id)) } };
+			if (query.includes("checkoutComplete(")) {
+				return {
+					ok: true,
+					data: { checkoutComplete: { order: { id: "ord_big", number: "7" }, errors: [] } },
+				};
+			}
+			throw new Error(`unexpected Saleor call ${query.slice(0, 60)}`);
+		});
+		mockProcessStripePayment.mockResolvedValue({ ok: true, transactionId: "tr", status: "CHARGED" });
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		_resetStore();
+		_resetLimitBuckets();
+		approvals._resetApprovalsState();
+		vi.stubEnv("UCP_ENABLED", "true");
+		vi.stubEnv("PAYLOAD_API_URL", "");
+		vi.stubEnv("APPROVAL_THRESHOLD_CENTS", "10000");
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+	});
+
+	it("a retry while still pending re-uses the same approval (no new record / e-mail)", async () => {
+		const first = await approvalIdOf(await completeReq());
+		const second = await approvalIdOf(await completeReq());
+		expect(second).toBe(first);
+		expect(mockProcessStripePayment).not.toHaveBeenCalled();
+	});
+
+	it("once the merchant approves, the next POST /complete charges and completes", async () => {
+		const id = await approvalIdOf(await completeReq());
+		approvals._setApprovalStatusForTest(id, "approved");
+
+		const res = await completeReq();
+		expect(res.status).toBe(200);
+		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
+		expect(mockProcessStripePayment.mock.calls[0]![3]).toBe(200);
+	});
+
+	it("an approval for a different amount does not authorise the changed cart", async () => {
+		const id = await approvalIdOf(await completeReq());
+		approvals._setApprovalStatusForTest(id, "approved");
+		total = 900; // cart grew after approval
+
+		const fresh = await approvalIdOf(await completeReq());
+		expect(fresh).not.toBe(id);
+		expect(mockProcessStripePayment).not.toHaveBeenCalled();
+	});
+
+	it("an approval is single-use, but a declined card gives it back", async () => {
+		const id = await approvalIdOf(await completeReq());
+		approvals._setApprovalStatusForTest(id, "approved");
+		mockProcessStripePayment.mockResolvedValueOnce({ ok: false, error: "card_declined" });
+
+		expect((await completeReq()).status).toBe(400);
+		// Definite decline: the approval was not used up, the retry pays.
+		expect((await completeReq()).status).toBe(200);
+		expect(mockProcessStripePayment).toHaveBeenCalledTimes(2);
+	});
+});

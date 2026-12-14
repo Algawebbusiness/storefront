@@ -28,7 +28,15 @@
  * depends on the channel's "allow unpaid orders" setting (keep it off).
  */
 
-import { createPendingApproval, requiresApproval, type PendingApproval } from "./approvals";
+import {
+	consumeApproval,
+	createPendingApproval,
+	findApprovalForResource,
+	releaseApprovalUse,
+	requiresApproval,
+	type ApprovalPrincipal,
+	type PendingApproval,
+} from "./approvals";
 import { loadOwnedCheckout } from "./checkout-access";
 import {
 	CHECKOUT_BY_ID_QUERY,
@@ -133,20 +141,41 @@ export async function completeCheckoutForAgent(
 
 		const alreadyPaid = paidCents !== null || saleorReportsPaid(checkout);
 		if (!alreadyPaid) {
+			let usedApprovalId: string | null = null;
 			if (requiresApproval(totalCents)) {
-				const approval = await createPendingApproval({
-					agent_id: auth.agent.id,
-					...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
+				// QUAL-03: re-use the approval already requested for this
+				// agent/customer/checkout instead of opening a new one per retry; an
+				// approval only covers the amount the merchant actually approved.
+				const principal: ApprovalPrincipal = {
 					action: "checkout.complete",
 					resource_id: id,
-					amount_cents: totalCents,
-					reason: `Cart total ${totalCents}¢ exceeds APPROVAL_THRESHOLD_CENTS`,
-				});
-				return { kind: "pending_approval", approval, amountCents: totalCents };
+					agent_id: auth.agent.id,
+					...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
+				};
+				const existing = await findApprovalForResource(principal);
+				const sameAmount = existing !== null && existing.amount_cents === totalCents;
+				if (
+					existing &&
+					sameAmount &&
+					existing.status === "approved" &&
+					(await consumeApproval(existing.id))
+				) {
+					usedApprovalId = existing.id;
+				} else if (existing && sameAmount && existing.status === "pending") {
+					return { kind: "pending_approval", approval: existing, amountCents: totalCents };
+				} else {
+					const approval = await createPendingApproval({
+						...principal,
+						amount_cents: totalCents,
+						reason: `Cart total ${totalCents}¢ exceeds APPROVAL_THRESHOLD_CENTS`,
+					});
+					return { kind: "pending_approval", approval, amountCents: totalCents };
+				}
 			}
 
 			const reserved = await reserveSpend(auth.agent, totalCents);
 			if (!reserved.allowed) {
+				if (usedApprovalId) await releaseApprovalUse(usedApprovalId);
 				return { kind: "error", status: 429, code: "rate_limited", message: reserved.reason };
 			}
 			const reservation: SpendReservation | null = reserved.reservation;
@@ -160,7 +189,10 @@ export async function completeCheckoutForAgent(
 				checkout.totalPrice.gross.amount,
 			);
 			if (!payment.ok) {
-				if (!payment.uncertain) await releaseSpend(reservation);
+				if (!payment.uncertain) {
+					await releaseSpend(reservation);
+					if (usedApprovalId) await releaseApprovalUse(usedApprovalId);
+				}
 				return {
 					kind: "error",
 					status: 400,
