@@ -25,6 +25,7 @@ import type { withAgentActivityLog } from "@/lib/commerce/identity/activity-log"
 import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
 import { toPrincipal } from "@/lib/commerce/identity/principal";
 import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry-types";
+import { publicOrigin, ucpRestResource } from "@/lib/oauth/discovery";
 import { ucpAuthContextFor } from "../ucp/platform-profile";
 import { signedJsonResponse, signedProtocolDisabled, signedUnauthorized } from "./response";
 
@@ -110,7 +111,10 @@ export function withUcpRoute<P = Record<string, never>>(
 	return async (request, ctx) => {
 		if (process.env.UCP_ENABLED !== "true") return signedProtocolDisabled("UCP");
 		const ucp = ucpAuthContextFor(request);
-		const verify = await verifyAgentRequest(request, ucp ? { ucp } : {});
+		const verify = await verifyAgentRequest(request, {
+			expectedResource: ucpRestResource(publicOrigin(request)),
+			...(ucp && { ucp }),
+		});
 		if (!verify.ok) {
 			if (verify.code) {
 				return signedJsonResponse(

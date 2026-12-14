@@ -11,7 +11,7 @@ import {
 import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
 import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 import { contentDigestHeader, signMessage, type Jwk } from "@/lib/http/http-signatures";
-import { createTokenPair } from "@/lib/oauth/tokens";
+import { createTokenPair, revokeGrant, verifyJwt } from "@/lib/oauth/tokens";
 import { _resetStore } from "@/lib/store";
 
 const PLATFORM_ORIGIN = "https://platform.example";
@@ -378,8 +378,15 @@ describe("verifyAgentRequest — OAuth identity binding on UCP endpoints", () =>
 		expect((await verifyAgentRequest(bearerRequest(access))).ok).toBe(true);
 	});
 
-	it("a signed request may carry the buyer's token of the same platform; scopes intersect", async () => {
-		const access = await token({ clientId: "chatgpt", agentId: "openai-test", scope: "profile" });
+	it("a signed request may carry the buyer's token of the same platform: the platform keeps its own operations", async () => {
+		// Identity linking: a token consented for order history only must not
+		// take checkout away from the platform that signs the request.
+		setRegistry([makeAgent({ scope: ["catalog.read", "cart.create", "checkout.complete", "order.read"] })]);
+		const access = await token({
+			clientId: "chatgpt",
+			agentId: "openai-test",
+			scope: "dev.ucp.shopping.order:read",
+		});
 		const result = await verifyAgentRequest(await signedRequest(key, { authorization: `Bearer ${access}` }), {
 			ucp: ucpContext(resolverFor([key.publicJwk])),
 		});
@@ -387,8 +394,56 @@ describe("verifyAgentRequest — OAuth identity binding on UCP endpoints", () =>
 		if (result.ok) {
 			expect(result.authMethod).toBe("http-signature");
 			expect(result.userContext?.email).toBe("alice@example.com");
-			expect(result.agent.scope).not.toContain("checkout.complete");
+			expect(result.agent.scope).toEqual(["catalog.read", "cart.create", "checkout.complete", "order.read"]);
 		}
+	});
+
+	it("a signed request with the buyer's token reaches the buyer's data only with the buyer's consent", async () => {
+		setRegistry([makeAgent({ scope: ["catalog.read", "checkout.complete", "order.read", "customer.read"] })]);
+		const access = await token({
+			clientId: "chatgpt",
+			agentId: "openai-test",
+			scope: "dev.ucp.shopping.checkout:manage",
+		});
+		const result = await verifyAgentRequest(await signedRequest(key, { authorization: `Bearer ${access}` }), {
+			ucp: ucpContext(resolverFor([key.publicJwk])),
+		});
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.agent.scope).toContain("checkout.complete");
+			expect(result.agent.scope).not.toContain("order.read");
+			expect(result.agent.scope).not.toContain("customer.read");
+		}
+	});
+
+	it("a signed request with an unusable buyer token fails as invalid_token", async () => {
+		const forged = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.bm9wZQ";
+		const result = await verifyAgentRequest(await signedRequest(key, { authorization: `Bearer ${forged}` }), {
+			ucp: ucpContext(resolverFor([key.publicJwk])),
+		});
+		expect(result).toMatchObject({ ok: false, status: 401, code: "invalid_token" });
+	});
+
+	it("a revoked grant's access token is refused (refresh-token revocation cascades)", async () => {
+		const pair = await createTokenPair({
+			userId: "VXNlcjox",
+			email: "alice@example.com",
+			scope: "profile checkout orders",
+			clientId: "chatgpt",
+			agentId: "openai-test",
+			saleorToken: "saleor-at",
+			saleorRefreshToken: "saleor-rt",
+		});
+		const ok = await verifyAgentRequest(bearerRequest(pair.access_token), {
+			ucp: ucpContext(resolverFor([])),
+		});
+		expect(ok.ok).toBe(true);
+		const refresh = verifyJwt(pair.refresh_token)!;
+		await revokeGrant(refresh.gid!);
+		const revoked = await verifyAgentRequest(bearerRequest(pair.access_token), {
+			ucp: ucpContext(resolverFor([])),
+		});
+		expect(revoked).toMatchObject({ ok: false, status: 401, code: "invalid_token" });
 	});
 
 	it("a signed request carrying another platform's buyer token is refused", async () => {

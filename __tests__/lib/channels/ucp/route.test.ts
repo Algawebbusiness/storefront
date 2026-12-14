@@ -121,7 +121,10 @@ describe("withUcpOperation — gates", () => {
 		const handler = okHandler();
 		const res = await withUcpOperation(CREATE, handler)(req({ body: "{}", headers: { Authorization: "" } }));
 		expect(res.status).toBe(401);
-		expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="ucp"');
+		// Realm = the issuer of the RFC 8414 metadata; no token sent → no `error`.
+		expect(res.headers.get("WWW-Authenticate")).toMatch(
+			/^Bearer realm="https?:\/\/[^"/]+", resource_metadata="https?:\/\/[^"/]+\/\.well-known\/oauth-protected-resource\/api\/ucp\/rest"$/,
+		);
 		expect(handler).not.toHaveBeenCalled();
 		expect(safeFetchMock).not.toHaveBeenCalled();
 	});

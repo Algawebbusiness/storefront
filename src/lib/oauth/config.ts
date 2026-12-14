@@ -15,7 +15,7 @@
  */
 
 import { createHash, timingSafeEqual } from "crypto";
-import { type OAuthScope, VALID_SCOPES } from "./scopes";
+import { type OAuthScope, UCP_SCOPES, VALID_SCOPES } from "./scopes";
 
 export type OAuthGrantType = "authorization_code" | "refresh_token";
 
@@ -44,10 +44,11 @@ export const AUTH_CODE_TTL = 5 * 60 * 1000; // 5 minutes in ms
 
 /**
  * Scopes a metadata-document client may be granted unless
- * `OAUTH_CIMD_DEFAULT_SCOPES` says otherwise: everything an MCP host needs to
- * shop and show orders, but no write access to the customer's address book.
+ * `OAUTH_CIMD_DEFAULT_SCOPES` says otherwise: everything an MCP host or a UCP
+ * platform needs to shop and show orders, but no write access to the
+ * customer's address book.
  */
-export const CIMD_DEFAULT_SCOPES: readonly OAuthScope[] = ["profile", "checkout", "orders"];
+export const CIMD_DEFAULT_SCOPES: readonly OAuthScope[] = ["profile", "checkout", "orders", ...UCP_SCOPES];
 
 /**
  * Allowed scopes of a metadata-document client: its own `OAUTH_CLIENT_SCOPES`

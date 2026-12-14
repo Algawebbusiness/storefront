@@ -86,6 +86,7 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 			},
 		]);
 		expect(Object.keys(profile.ucp.capabilities).sort()).toEqual([
+			"dev.ucp.common.identity_linking",
 			"dev.ucp.shopping.cart",
 			"dev.ucp.shopping.catalog.lookup",
 			"dev.ucp.shopping.catalog.search",
@@ -107,6 +108,21 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 			"dev.ucp.shopping.cart",
 			"dev.ucp.shopping.checkout",
 		]);
+	});
+
+	it("declares identity linking with the order history scope as its only hard gate", async () => {
+		const profile = await profileFor(version);
+		const [entry] = profile.ucp.capabilities["dev.ucp.common.identity_linking"] as Json[];
+		expect(entry!.spec).toBe(
+			version === "2026-08-25"
+				? "https://ucp.dev/2026-08-25/specification/common/identity-linking/"
+				: "https://ucp.dev/2026-04-08/specification/identity-linking/",
+		);
+		expect(Object.keys(entry!.config.scopes)).toEqual(["dev.ucp.shopping.order:read"]);
+		expect(entry!.config.providers).toBeUndefined();
+		const business =
+			"schemas/common/identity_linking.json#/$defs/dev.ucp.common.identity_linking/business_schema";
+		expect(validateUcp(version, business, entry).errors).toBe("");
 	});
 
 	it("publishes the ES256 response-signing key as a public EC JWK", async () => {

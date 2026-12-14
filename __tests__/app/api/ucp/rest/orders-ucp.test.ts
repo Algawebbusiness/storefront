@@ -260,18 +260,21 @@ describe.each([["2026-08-25"], ["2026-04-08"]])("UCP %s order capability", (vers
 		});
 	});
 
-	it("another platform, and an unknown order, get the same not_found", async () => {
+	it("another platform, and an unknown order, get the same identity_required (identity linking gates the rest)", async () => {
 		const orderId = await placeOrder();
+		const bodies: Json[] = [];
 		for (const [id, key] of [
 			[orderId, KEY_B],
 			["T3JkZXI6OTk5OQ==", KEY_A],
 		] as const) {
 			const res = await call(getOrder(request("GET", `/orders/${id}`, undefined, key), params(id)));
-			expect(res.status).toBe(200);
+			expect(res.status).toBe(401);
 			expect(validateUcp(version, ERROR_RESPONSE[version]!, res.body).errors).toBe("");
 			expect(res.body.id).toBeUndefined();
-			expect(res.body.messages[0]).toMatchObject({ code: "not_found", severity: "unrecoverable" });
+			expect(res.body.messages[0]).toMatchObject({ code: "identity_required" });
+			bodies.push(res.body);
 		}
+		expect(bodies[0]).toEqual(bodies[1]);
 	});
 
 	it("the buyer reads their order through identity linking, from any platform", async () => {

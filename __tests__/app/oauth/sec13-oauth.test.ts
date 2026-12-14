@@ -198,7 +198,18 @@ describe("SEC-13: OAuth refresh rotation, revoke, cache headers, client scopes",
 		vi.stubEnv("OAUTH_CLIENT_SCOPES", JSON.stringify({ [CLIENT_ID]: ["profile", "checkout", "bogus"] }));
 		const { config } = await loadAll();
 		expect(config.getClient(CLIENT_ID)!.allowed_scopes).toEqual(["profile", "checkout"]);
-		expect(config.getClient("other")!.allowed_scopes).toEqual(["profile", "checkout", "orders", "addresses"]);
+		expect(config.getClient("other")!.allowed_scopes).toEqual([
+			"profile",
+			"checkout",
+			"orders",
+			"addresses",
+			"dev.ucp.shopping.checkout:manage",
+			"dev.ucp.shopping.cart:manage",
+			"dev.ucp.shopping.order:read",
+			"dev.ucp.shopping.order:manage",
+			"dev.ucp.shopping.catalog.search:read",
+			"dev.ucp.shopping.catalog.lookup:read",
+		]);
 	});
 
 	it("malformed OAUTH_CLIENT_SCOPES fails closed (no scopes for anyone)", async () => {

@@ -24,8 +24,8 @@ import type { AuthMethod } from "@/lib/commerce/model/principal";
 import type { AgentIdentity, AgentLookup, AgentScope } from "@/lib/commerce/identity/registry-types";
 import { verifyMessage, type Jwk, type SignatureFailure } from "@/lib/http/http-signatures";
 import { getAgentForOauthClient } from "@/lib/oauth/config";
-import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
-import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
+import { isGrantRevoked, verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
+import { mapOAuthToAgentScopes, USER_DATA_AGENT_SCOPES } from "@/lib/oauth/scopes";
 import { publicOrigin, sameResource } from "@/lib/oauth/discovery";
 import { matchesAnySecret, timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
@@ -135,6 +135,9 @@ export interface AgentAuthSuccess {
 /**
  * Spec error codes for a failed authentication (UCP signatures.md, "Error
  * Handling"; overview, negotiation errors). Absent for plain 401/403.
+ * `invalid_token`: an OAuth access token was presented and is unusable
+ * (malformed, expired, wrong audience, revoked grant, unknown agent) — the
+ * RFC 6750 `error="invalid_token"` case (UCP identity linking: `identity_required`).
  */
 export type AgentAuthFailureCode =
 	| SignatureFailure
@@ -142,7 +145,8 @@ export type AgentAuthFailureCode =
 	| "invalid_profile_url"
 	| "profile_unreachable"
 	| "profile_malformed"
-	| "service_unavailable";
+	| "service_unavailable"
+	| "invalid_token";
 
 /** Failed authentication: status code + machine-readable reason. */
 export interface AgentAuthFailure {
@@ -182,11 +186,12 @@ export type AgentAuthOutcome = AgentAuthSuccess | AgentAuthFailure;
 
 export interface VerifyAgentRequestOptions {
 	/**
-	 * RFC 8707 resource identifier of the endpoint being called (e.g. the
-	 * absolute `/mcp/shop` URL). OAuth access tokens must carry it as `aud`.
-	 * When omitted (UCP/ACP REST), only tokens WITHOUT an audience are accepted,
-	 * so a token issued for one resource cannot be replayed at another.
-	 * Signed requests and API-key bearers are not audience-bound.
+	 * RFC 8707 resource identifier of the endpoint being called (the absolute
+	 * `/mcp/shop` URL, or the UCP REST endpoint). OAuth access tokens must
+	 * carry it as `aud`. When omitted (ACP REST), only tokens WITHOUT an
+	 * audience are accepted, so a token issued for one resource cannot be
+	 * replayed at another. Signed requests and API-key bearers are not
+	 * audience-bound (a buyer token riding on a signed request is).
 	 */
 	expectedResource?: string;
 	/** Set by UCP endpoints: accept RFC 9421 signatures and enforce the identity binding. */
@@ -275,6 +280,7 @@ const FAILURE_STATUS: Record<AgentAuthFailureCode, AgentAuthFailure["status"]> =
 	profile_unreachable: 424,
 	profile_malformed: 422,
 	service_unavailable: 503,
+	invalid_token: 401,
 };
 
 function fail(code: AgentAuthFailureCode, reason: string): AgentAuthFailure {
@@ -390,7 +396,7 @@ async function verifySignedRequest(
 	if (authHeader?.startsWith("Bearer ")) {
 		const token = authHeader.slice(7).trim();
 		if (!token.startsWith("eyJ")) {
-			return { ok: false, status: 401, reason: "Only an OAuth access token may accompany a signed request" };
+			return fail("invalid_token", "Only an OAuth access token may accompany a signed request");
 		}
 		const buyer = await verifyOAuthToken(token, expectedResource);
 		if (!buyer.ok) return buyer;
@@ -400,10 +406,17 @@ async function verifySignedRequest(
 		if (!tokenForSigner) {
 			return { ok: false, status: 403, reason: "The OAuth token was issued to a different platform" };
 		}
+		// The signer keeps its own operations (a token consented for order
+		// history must not take checkout away from it: identity linking upgrades
+		// access, it does not gate it); the buyer's records need the buyer's
+		// consent on top of the platform's own scope.
 		const consented = mapOAuthToAgentScopes(buyer.payload.scope || "");
 		return {
 			...success,
-			agent: { ...bound.agent, scope: bound.agent.scope.filter((s) => consented.includes(s)) },
+			agent: {
+				...bound.agent,
+				scope: bound.agent.scope.filter((s) => !USER_DATA_AGENT_SCOPES.has(s) || consented.includes(s)),
+			},
 			userContext: userContextOf(buyer.payload),
 		};
 	}
@@ -431,20 +444,27 @@ async function verifyOAuthToken(
 	try {
 		payload = verifyJwt(token);
 	} catch {
-		return { ok: false, status: 401, reason: "Invalid OAuth token" };
+		return fail("invalid_token", "Invalid OAuth token");
 	}
 	if (!payload || payload.type !== "access") {
-		return { ok: false, status: 401, reason: "Invalid OAuth token type" };
+		return fail("invalid_token", "Invalid or expired OAuth access token");
 	}
 
 	// RFC 8707 audience restriction: a resource-bound token is accepted only by
 	// that resource, and an audience-requiring resource only takes bound tokens.
 	if (expectedResource) {
 		if (!payload.aud || !sameResource(payload.aud, expectedResource)) {
-			return { ok: false, status: 401, reason: "OAuth token audience mismatch" };
+			return fail("invalid_token", "OAuth token audience mismatch");
 		}
 	} else if (payload.aud) {
-		return { ok: false, status: 401, reason: "OAuth token is bound to another resource" };
+		return fail("invalid_token", "OAuth token is bound to another resource");
+	}
+
+	// Revocation: any token of the grant sent to /oauth/revoke ends it.
+	try {
+		if (await isGrantRevoked(payload)) return fail("invalid_token", "OAuth token has been revoked");
+	} catch {
+		return fail("service_unavailable", "Token revocation state is unavailable; retry shortly");
 	}
 	return { ok: true, payload };
 }
@@ -517,7 +537,7 @@ async function verifyOAuthBearer(
 			// agent must NOT fall back to the synthetic full-scope agent — that
 			// turned a suspension into a $10k-cap upgrade for up to 30 days.
 			return lookup.reason === "unknown"
-				? { ok: false, status: 401, reason: "Unknown agent" }
+				? fail("invalid_token", "The OAuth token names an unknown agent")
 				: inactiveAgentFailure(lookup.reason);
 		}
 		isLegacy = false;

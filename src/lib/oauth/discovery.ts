@@ -1,16 +1,20 @@
 /**
- * OAuth discovery for MCP hosts (docs/specs/mcp-2026-07-28.md §4.3, step 6):
+ * OAuth discovery for MCP hosts (docs/specs/mcp-2026-07-28.md §4.3, step 6)
+ * and UCP identity linking (docs/specs/ucp-2026-08-25.md §4.8):
  *
  *   - RFC 8414 authorization server metadata  → /.well-known/oauth-authorization-server
  *   - RFC 9728 protected resource metadata    → /.well-known/oauth-protected-resource/mcp/shop
+ *                                               /.well-known/oauth-protected-resource/api/ucp/rest
  *   - RFC 9207 `iss` in authorization responses
  *   - RFC 8707 resource indicators: a token requested for a resource carries
- *     it as `aud` and is accepted only by that resource.
+ *     it as `aud` and is accepted only by that resource. A UCP platform does
+ *     not send `resource` (identity linking, "Account Linking Flow"), so an
+ *     authorization for UCP scope tokens is bound to the UCP REST endpoint.
  *
  * The issuer and resource identifiers are derived from the public storefront
  * origin, so they are stable behind proxies.
  */
-import { VALID_SCOPES } from "./scopes";
+import { isUcpScope, VALID_SCOPES } from "./scopes";
 import { isCimdEnabled } from "./cimd";
 
 /**
@@ -52,14 +56,41 @@ export function sameResource(a: string, b: string): boolean {
 	return canonical(a) === canonical(b);
 }
 
+/** Path of the UCP REST endpoint (the `dev.ucp.shopping` service `endpoint`). */
+export const UCP_REST_PATH = "/api/ucp/rest";
+
+/** RFC 8707 resource identifier of the UCP REST endpoint — byte-for-byte the profile's service endpoint. */
+export function ucpRestResource(origin: string): string {
+	return `${origin}${UCP_REST_PATH}`;
+}
+
+/** The UCP resource exists only while UCP is enabled. */
+function ucpEnabled(): boolean {
+	return process.env.UCP_ENABLED === "true";
+}
+
+/** Resource identifiers this server protects at `origin`. */
+export function protectedResources(origin: string): string[] {
+	return [mcpShopResource(origin), ...(ucpEnabled() ? [ucpRestResource(origin)] : [])];
+}
+
 /**
  * Validate an RFC 8707 `resource` parameter. Only resources this server
  * protects are accepted; returns the canonical identifier, or `null` for an
  * unknown target (`invalid_target`).
  */
 export function validateResource(resource: string, origin: string): string | null {
-	const known = mcpShopResource(origin);
-	return sameResource(resource, known) ? known : null;
+	return protectedResources(origin).find((known) => sameResource(resource, known)) ?? null;
+}
+
+/**
+ * Audience of an authorization that named no `resource`: the UCP REST
+ * endpoint when the granted scope holds a UCP scope token (identity linking:
+ * the business verifies `aud`), else none (ACP / legacy clients).
+ */
+export function defaultAudience(grantedScope: string, origin: string): string | undefined {
+	if (!ucpEnabled()) return undefined;
+	return grantedScope.split(/\s+/).some(isUcpScope) ? ucpRestResource(origin) : undefined;
 }
 
 /** RFC 8414 metadata for our authorization server (`src/app/oauth/**`). */

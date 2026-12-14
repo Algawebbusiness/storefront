@@ -33,6 +33,7 @@ import {
 	createTokenPair,
 	deleteSaleorRefreshToken,
 	getSaleorRefreshToken,
+	isGrantRevoked,
 	releaseRefreshTokenClaim,
 	verifyJwt,
 } from "@/lib/oauth/tokens";
@@ -246,6 +247,18 @@ async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient, 
 		return errorResponse("invalid_grant", "Token was not issued to this client", 400);
 	}
 
+	// A revoked grant (any of its tokens went to /oauth/revoke) mints nothing,
+	// so a rotated refresh token dies with the one that was revoked.
+	let grantRevoked: boolean;
+	try {
+		grantRevoked = await isGrantRevoked(payload);
+	} catch {
+		return errorResponse("temporarily_unavailable", "Please retry the refresh later", 503);
+	}
+	if (grantRevoked) {
+		return errorResponse("invalid_grant", "Refresh token has been revoked", 400);
+	}
+
 	// Narrow the scope to what this client is allowed *now* (SEC-13): tightening
 	// OAUTH_CLIENT_SCOPES takes effect at the next refresh, not after 30 days.
 	const scope = parseScopes(payload.scope)
@@ -316,6 +329,7 @@ async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient, 
 		saleorRefreshToken,
 		agentId,
 		audience: audience.audience,
+		...(payload.gid && { grantId: payload.gid }),
 	});
 
 	console.log(`[OAuth] Token refreshed: client=${clientId} user=${payload.sub}`);

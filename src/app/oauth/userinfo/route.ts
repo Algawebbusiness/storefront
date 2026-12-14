@@ -10,7 +10,7 @@
 
 import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
 import { getAgentForOauthClient } from "@/lib/oauth/config";
-import { verifyJwt, getSaleorAccessToken } from "@/lib/oauth/tokens";
+import { verifyJwt, getSaleorAccessToken, isGrantRevoked } from "@/lib/oauth/tokens";
 import { hasScope } from "@/lib/oauth/scopes";
 import { saleorUserInfo } from "@/lib/oauth/saleor-auth";
 
@@ -30,6 +30,23 @@ export async function GET(request: Request) {
 	if (!payload || payload.type !== "access") {
 		return Response.json(
 			{ error: "invalid_token", error_description: "Token is invalid or expired" },
+			{ status: 401, headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' } },
+		);
+	}
+
+	// A revoked grant's access tokens die with it (fail closed if the store is down).
+	let revoked: boolean;
+	try {
+		revoked = await isGrantRevoked(payload);
+	} catch {
+		return Response.json(
+			{ error: "temporarily_unavailable" },
+			{ status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } },
+		);
+	}
+	if (revoked) {
+		return Response.json(
+			{ error: "invalid_token", error_description: "Token has been revoked" },
 			{ status: 401, headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' } },
 		);
 	}

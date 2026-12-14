@@ -100,6 +100,7 @@ export const ADVERTISED_CAPABILITIES: readonly string[] = [
 	ORDER,
 	CATALOG_SEARCH,
 	CATALOG_LOOKUP,
+	IDENTITY_LINKING,
 ];
 
 /** One capability entry as it appears in a profile or response `ucp.capabilities`. */

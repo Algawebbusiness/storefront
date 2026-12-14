@@ -7,10 +7,12 @@
  *   3. `UCP-Agent` — RFC 8941 dictionary with a `profile` string (400).
  *   4. Authentication — `verifyAgentRequest` with the UCP context: RFC 9421
  *      signature (keys from the platform profile, agent from its origin) /
- *      OAuth / API key, plus the `UCP-Agent` identity binding. Signature and
- *      profile failures carry their spec codes (`signature_invalid`,
- *      `digest_mismatch`, `profile_not_trusted`, …); other failures are 401
- *      with `WWW-Authenticate: Bearer realm="ucp"`, or 403.
+ *      OAuth (audience: the UCP REST endpoint) / API key, plus the `UCP-Agent`
+ *      identity binding. Signature and profile failures carry their spec codes
+ *      (`signature_invalid`, `digest_mismatch`, `profile_not_trusted`, …);
+ *      an unusable buyer token is 401 `identity_required` (identity linking);
+ *      every 401 carries `WWW-Authenticate: Bearer realm="<issuer>"` with the
+ *      RFC 9728 `resource_metadata` URL.
  *   5. Platform profile resolution and version negotiation
  *      (400 / 424 / 422 / 422, 503 when the discovery budget is spent).
  *   6. The operation's root capability must be in the intersection, else a
@@ -18,7 +20,9 @@
  *   7. `Idempotency-Key` — per agent + customer + operation, fingerprint =
  *      method + path + raw body; replay, 409 on mismatch or while in flight,
  *      503 when the store is unavailable (fail closed).
- *   8. `runGuarded` — scope (403), amount + limits (429), activity log.
+ *   8. `runGuarded` — scope (403; `insufficient_scope` with a Bearer challenge
+ *      when a buyer token lacks a scope of {@link UcpOperation.identityScopes}),
+ *      amount + limits (429), activity log.
  *   9. The handler, which returns a {@link UcpReply}.
  *
  * Idempotency sits outside the guard chain on purpose: a replayed completion
@@ -45,8 +49,10 @@ import { toPrincipal } from "@/lib/commerce/identity/principal";
 import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry-types";
 import type { Principal } from "@/lib/commerce/model/principal";
 import { contentDigestMatches } from "@/lib/http/http-signatures";
+import { publicOrigin, ucpRestResource } from "@/lib/oauth/discovery";
 import { signResponseHeaders } from "../shared/signing";
 import { businessErrorReply, errorMessage, transportError, type UcpReply } from "./errors";
+import { bearerChallenge, identityRequiredReply, insufficientScopeReply } from "./identity";
 import { isActive, negotiate, parseUcpAgentHeader, responseCapabilities, type Negotiated } from "./negotiate";
 import {
 	CONFORMANCE_AGENT_ID,
@@ -56,7 +62,7 @@ import {
 	validateProfileUrl,
 } from "./platform-profile";
 import type { CapabilityMap } from "./registry";
-import type { UcpVersion } from "./versions";
+import { currentUcpVersion, type UcpVersion } from "./versions";
 
 /** Default request body cap: a large cart or checkout is a few KiB. */
 const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
@@ -72,6 +78,11 @@ export interface UcpOperation<P> {
 	/** Activity-log action, e.g. `checkout.create`. */
 	action: string;
 	scope: AgentScope;
+	/**
+	 * Identity linking scopes (`config.scopes`) that gate this operation. A
+	 * buyer token without them gets 403 `insufficient_scope` naming this set.
+	 */
+	identityScopes?: readonly string[];
 	/** Root capability the operation belongs to (e.g. `dev.ucp.shopping.checkout`). */
 	root: string;
 	/** State-changing: `Idempotency-Key` is honoured. */
@@ -281,6 +292,7 @@ async function handle<P>(
 
 	// 4. Authentication.
 	const verified = await verifyAgentRequest(withBody(request, bodyText), {
+		expectedResource: ucpRestResource(publicOrigin(request)),
 		ucp: { profileUrl: agentHeader.profileUrl, resolveKeys: resolveSignerKeys },
 	});
 	let auth: AgentAuthSuccess;
@@ -290,7 +302,7 @@ async function handle<P>(
 		const unauthenticated =
 			verified.status === 401 && (verified.code === undefined || verified.code === "signature_missing");
 		const anonymous = unauthenticated ? conformanceIdentity(request, bodyText, agentHeader.profileUrl) : null;
-		if (!anonymous) return authFailureReply(verified, continueUrl);
+		if (!anonymous) return authFailureReply(verified, continueUrl, request);
 		auth = anonymous;
 	}
 
@@ -366,8 +378,13 @@ async function handle<P>(
 			(guard) => handler({ ...pre, capabilities: responseCapabilities(negotiated, op.root), guard }),
 		);
 		if (outcome.kind === "ok") return { reply: outcome.value, fromHandler: true };
-		if (outcome.kind === "forbidden")
-			return { reply: transportError("insufficient_scope", outcome.reason), fromHandler: false };
+		if (outcome.kind === "forbidden") {
+			const reply =
+				op.identityScopes && op.identityScopes.length > 0 && caller.userContext
+					? insufficientScopeReply(request, version, op.identityScopes)
+					: transportError("insufficient_scope", outcome.reason);
+			return { reply, fromHandler: false };
+		}
 		return {
 			reply: transportError("rate_limited", outcome.reason, {
 				...(outcome.retryAfterSeconds !== undefined && { retryAfterS: outcome.retryAfterSeconds }),
@@ -429,12 +446,27 @@ async function handle<P>(
 	}
 }
 
-function authFailureReply(failure: AgentAuthFailure, continueUrl: string): UcpReply {
+function authFailureReply(failure: AgentAuthFailure, continueUrl: string, request: Request): UcpReply {
+	// Authentication runs before the platform profile is read, so the version
+	// of an `identity_required` body is the current release.
+	if (failure.code === "invalid_token") {
+		return identityRequiredReply(request, currentUcpVersion(), { invalidToken: failure.reason });
+	}
+	if (failure.status === 401) {
+		const bearer = request.headers.get("authorization")?.startsWith("Bearer ") ?? false;
+		const headers = {
+			"WWW-Authenticate": bearerChallenge(
+				request,
+				bearer ? { error: "invalid_token", errorDescription: failure.reason } : {},
+			),
+		};
+		return failure.code === undefined
+			? transportError("unauthorized", failure.reason, { headers })
+			: transportError(failure.code, failure.reason, { headers });
+	}
 	switch (failure.code) {
 		case undefined:
-			return failure.status === 403
-				? transportError("forbidden", failure.reason)
-				: transportError("unauthorized", failure.reason);
+			return transportError("forbidden", failure.reason);
 		case "service_unavailable":
 			return transportError("service_unavailable", failure.reason, { retryAfterS: 60 });
 		case "invalid_profile_url":

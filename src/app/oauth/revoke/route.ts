@@ -12,11 +12,17 @@
  *
  * Public (metadata-document) clients revoke with client_id alone (RFC 7009
  * §2.1); they must not send a secret. Registered clients authenticate.
+ *
+ * Either token type ends its whole grant (UCP identity linking: revoking a
+ * refresh token MUST invalidate the access tokens issued from it; RFC 7009
+ * §2.1 lets an access-token revocation take the refresh token along). Tokens
+ * minted before grants existed: a refresh token is revoked alone, an access
+ * token just expires.
  */
 
 import { verifyClientSecret } from "@/lib/oauth/config";
 import { resolveClient } from "@/lib/oauth/clients";
-import { deleteSaleorRefreshToken, revokeRefreshToken, verifyJwt } from "@/lib/oauth/tokens";
+import { deleteSaleorRefreshToken, revokeGrant, revokeRefreshToken, verifyJwt } from "@/lib/oauth/tokens";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store", Pragma: "no-cache" } as const;
@@ -77,10 +83,13 @@ export async function POST(request: Request) {
 
 	// Verify and revoke
 	const payload = verifyJwt(token);
-	if (payload && payload.type === "refresh" && payload.client_id === client_id) {
-		await revokeRefreshToken(payload.jti);
-		await deleteSaleorRefreshToken(payload.jti);
-		console.log(`[OAuth] Token revoked: client=${client_id} user=${payload.sub}`);
+	if (payload && payload.client_id === client_id) {
+		if (payload.gid) await revokeGrant(payload.gid);
+		if (payload.type === "refresh") {
+			await revokeRefreshToken(payload.jti);
+			await deleteSaleorRefreshToken(payload.jti);
+		}
+		console.log(`[OAuth] Token revoked: client=${client_id} user=${payload.sub} type=${payload.type}`);
 	}
 
 	// RFC 7009: always return 200, even if token was invalid

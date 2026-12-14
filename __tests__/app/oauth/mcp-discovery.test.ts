@@ -158,7 +158,19 @@ describe("MCP step 6: OAuth discovery, iss and resource-bound tokens", () => {
 			authorization_response_iss_parameter_supported: true,
 			client_id_metadata_document_supported: true,
 		});
-		expect(meta.scopes_supported).toEqual(["profile", "checkout", "orders", "addresses"]);
+		// The legacy scopes plus the standard UCP scope tokens (identity linking).
+		expect(meta.scopes_supported).toEqual([
+			"profile",
+			"checkout",
+			"orders",
+			"addresses",
+			"dev.ucp.shopping.checkout:manage",
+			"dev.ucp.shopping.cart:manage",
+			"dev.ucp.shopping.order:read",
+			"dev.ucp.shopping.order:manage",
+			"dev.ucp.shopping.catalog.search:read",
+			"dev.ucp.shopping.catalog.lookup:read",
+		]);
 	});
 
 	it("stops advertising Client ID Metadata Documents when OAUTH_CIMD_ENABLED=false", async () => {

@@ -1,10 +1,37 @@
 import { oauthMetadataResponse } from "@modelcontextprotocol/server";
-import { authorizationServerMetadata, mcpShopResource, publicOrigin } from "./discovery";
-import { VALID_SCOPES } from "./scopes";
+import {
+	authorizationServerMetadata,
+	mcpShopResource,
+	publicOrigin,
+	UCP_REST_PATH,
+	ucpRestResource,
+} from "./discovery";
+import { UCP_SCOPES, VALID_SCOPES } from "./scopes";
+
+const UCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${UCP_REST_PATH}`;
+
+/** The protected resource a metadata request names (RFC 9728 §3.1 path insertion). */
+function resourceFor(request: Request, origin: string) {
+	const path = new URL(request.url).pathname.replace(/\/+$/, "");
+	if (path === UCP_RESOURCE_METADATA_PATH) {
+		if (process.env.UCP_ENABLED !== "true") return null;
+		return {
+			resourceServerUrl: new URL(ucpRestResource(origin)),
+			scopesSupported: [...UCP_SCOPES],
+			resourceName: "Storefront UCP REST endpoint",
+		};
+	}
+	return {
+		resourceServerUrl: new URL(mcpShopResource(origin)),
+		scopesSupported: [...VALID_SCOPES],
+		resourceName: "Storefront MCP commerce endpoint",
+	};
+}
 
 /**
- * Serve the two discovery documents (RFC 8414 + RFC 9728) for this request,
- * with the SDK's CORS / OPTIONS / 405 handling. Returns 404 for any other path.
+ * Serve the discovery documents (RFC 8414 + RFC 9728 for `/mcp/shop` and the
+ * UCP REST endpoint) for this request, with the SDK's CORS / OPTIONS / 405
+ * handling. Returns 404 for any other path.
  */
 export function oauthDiscoveryResponse(request: Request): Response {
 	// Production must name its public origin: deriving the issuer from the
@@ -17,12 +44,12 @@ export function oauthDiscoveryResponse(request: Request): Response {
 		);
 	}
 	const origin = publicOrigin(request);
+	const resource = resourceFor(request, origin);
+	if (!resource) return Response.json({ error: "not_found" }, { status: 404 });
 	try {
 		const response = oauthMetadataResponse(request, {
 			oauthMetadata: authorizationServerMetadata(origin),
-			resourceServerUrl: new URL(mcpShopResource(origin)),
-			scopesSupported: [...VALID_SCOPES],
-			resourceName: "Storefront MCP commerce endpoint",
+			...resource,
 			// HTTPS is enforced for real deployments; plain http is only
 			// accepted outside production (localhost is always accepted).
 			dangerouslyAllowInsecureIssuerUrl: process.env.NODE_ENV !== "production",

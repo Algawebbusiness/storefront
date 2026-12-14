@@ -15,6 +15,7 @@ import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
 import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
+import { publicOrigin, ucpRestResource } from "@/lib/oauth/discovery";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
 	if (process.env.UCP_ENABLED !== "true") {
@@ -22,7 +23,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 	}
 
 	const ucp = ucpAuthContextFor(request);
-	const verify = await verifyAgentRequest(request, ucp ? { ucp } : {});
+	const verify = await verifyAgentRequest(request, {
+		expectedResource: ucpRestResource(publicOrigin(request)),
+		...(ucp && { ucp }),
+	});
 	if (!verify.ok) {
 		return signedJsonResponse(
 			{

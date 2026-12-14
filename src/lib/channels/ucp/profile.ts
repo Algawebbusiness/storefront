@@ -22,7 +22,8 @@
 import "../handlers";
 import { buildChargeablePaymentHandlers } from "../shared/payment-handlers";
 import { publishedSigningKeys } from "../shared/signing";
-import { type CapabilityMap, profileCapabilities } from "./registry";
+import { identityLinkingConfig } from "./identity";
+import { type CapabilityMap, IDENTITY_LINKING, profileCapabilities } from "./registry";
 import type { UcpPaymentHandler, UcpSigningKey } from "./types";
 import { currentUcpVersion, ucpReleaseBase, UCP_PUBLISHED_VERSIONS, type UcpVersion } from "./versions";
 
@@ -91,7 +92,7 @@ export async function buildBusinessProfile(
 					},
 				],
 			},
-			capabilities: profileCapabilities(version),
+			capabilities: profileCapabilities(version, { [IDENTITY_LINKING]: identityLinkingConfig() }),
 			payment_handlers: buildChargeablePaymentHandlers(),
 		},
 		keys,

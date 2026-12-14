@@ -22,7 +22,7 @@ import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { createAuthorizationCode } from "@/lib/oauth/codes";
 import { saleorLogin } from "@/lib/oauth/saleor-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { publicOrigin, validateResource } from "@/lib/oauth/discovery";
+import { defaultAudience, publicOrigin, validateResource } from "@/lib/oauth/discovery";
 
 export async function POST(request: Request) {
 	const formData = await request.formData();
@@ -84,7 +84,8 @@ export async function POST(request: Request) {
 	}
 
 	// RFC 8707: a requested resource must be one we protect; the code (and the
-	// token issued for it) is then bound to it.
+	// token issued for it) is then bound to it. Without one, UCP scope tokens
+	// bind the code to the UCP REST endpoint (UCP platforms send no resource).
 	let resource: string | undefined;
 	if (requestedResource) {
 		const validated = validateResource(requestedResource, issuer);
@@ -95,6 +96,8 @@ export async function POST(request: Request) {
 			);
 		}
 		resource = validated;
+	} else {
+		resource = defaultAudience(grantedScope, issuer);
 	}
 
 	// ── Brute-force / credential-stuffing protection (CWE-307) ──

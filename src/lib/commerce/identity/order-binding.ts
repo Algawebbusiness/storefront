@@ -5,7 +5,7 @@
  * callers (API keys, signed agents) can never read an order — not even the one
  * they just paid for, which broke the MCP receipt view. The completion core
  * records the completing agent (and customer, if any) here; the MCP order
- * tools accept either proof. REST `orders/[id]` is unchanged (customer only).
+ * tools and UCP Get Order accept either proof.
  */
 
 import { getStore } from "@/lib/store";
@@ -32,6 +32,21 @@ export async function recordOrderOwner(
 		...(auth.userContext ? { user_id: auth.userContext.userId } : {}),
 	};
 	await getStore().set(key(orderId), JSON.stringify(record), ORDER_OWNER_TTL_S);
+}
+
+/**
+ * Whether `agentId` completed the order (its owner record names it). Reads
+ * only the store — no upstream call, so it reveals nothing about orders the
+ * agent did not complete, existing or not.
+ */
+export async function agentCompletedOrder(orderId: string, agentId: string): Promise<boolean> {
+	const raw = await getStore().get(key(orderId));
+	if (!raw) return false;
+	try {
+		return (JSON.parse(raw) as OrderOwnerRecord).agent_id === agentId;
+	} catch {
+		return false;
+	}
 }
 
 /** The customer who placed the order, or the agent that completed it. */

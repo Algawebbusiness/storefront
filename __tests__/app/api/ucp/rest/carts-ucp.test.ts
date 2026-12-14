@@ -473,7 +473,9 @@ describe("UCP cart transport", () => {
 		const res = await createCart(req);
 		expect(res.status).toBe(401);
 		expect(((await res.json()) as Json).code).toBe("unauthorized");
-		expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="ucp"');
+		expect(res.headers.get("WWW-Authenticate")).toMatch(
+			/^Bearer realm="https?:\/\/[^"/]+", resource_metadata="https?:\/\/[^"/]+\/\.well-known\/oauth-protected-resource\/api\/ucp\/rest"$/,
+		);
 		expect(saleor.current.checkouts.size).toBe(0);
 	});
 
