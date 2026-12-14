@@ -21,38 +21,12 @@
  * estimated refund amount.
  */
 
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
-import { acquireLock, releaseLock } from "@/lib/commerce/identity/idempotency";
-import { ownsOrder } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { validateOutboundWebhookUrl } from "@/lib/commerce/identity/url-guard";
-import {
-	checkReturnEligibility,
-	createReturnRecord,
-	listReturnsForOrder,
-	updateReturnStatus,
-	type CreateReturnInput,
-	type RefundMethod,
-	type ReturnLineRequest,
-	type ReturnReason,
-} from "@/lib/protocols/shared/return-mapper";
-import { fetchSaleorRefundState, triggerSaleorRefund } from "@/lib/commerce/saleor/return.queries";
+import type { RefundMethod, ReturnLineRequest, ReturnReason } from "@/lib/commerce/services/return-records";
+import { requestReturn } from "@/lib/commerce/services/returns";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { getStore } from "@/lib/store";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
-
-/**
- * Durable "this order has been (or may have been) refunded" marker (SEC-07).
- * Claimed with an atomic setnx before Saleor's orderRefund runs and kept
- * after a successful or uncertain refund, so a repeat request is refused on
- * any instance and after restarts — the returns list itself is still an
- * in-memory cache. Outlives any sane return window.
- */
-const REFUND_MARKER_TTL_S = 400 * 24 * 60 * 60;
-function refundMarkerKey(orderId: string): string {
-	return `order-refund:${orderId}`;
-}
 
 interface ReturnRouteBody {
 	reason?: string;
@@ -157,87 +131,46 @@ export const POST = withUcpRoute<OrderParams>(
 			}
 		}
 
-		const orderResult = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id });
-		if (!orderResult.ok) {
-			return signedJsonResponse(
-				{ error: { code: "server_error", message: orderResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!orderResult.data.order) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: `Order ${id} not found` } },
-				{ status: 404 },
-			);
-		}
+		// Ownership (404 to a non-owner — IDOR/BOLA, CWE-639), the per-order lock
+		// (CWE-367) and the SEC-07 double-refund guards live in the service.
+		const result = await requestReturn({
+			orderId: id,
+			caller: { agent: auth.agent, userContext: auth.userContext },
+			reason,
+			...(body.note ? { note: body.note } : {}),
+			...(lines ? { lines } : {}),
+			refundMethod,
+			...(body.webhook_url ? { webhookUrl: body.webhook_url } : {}),
+		});
 
-		const order = orderResult.data.order;
-
-		// SECURITY (IDOR/BOLA, CWE-639): a full-order `original_payment` return
-		// triggers a real refund below. Without this check any OAuth customer
-		// could refund (and read) ANY order by ID. Require ownership; 404 to a
-		// non-owner so we don't confirm the order exists.
-		if (!ownsOrder(order, auth)) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: `Order ${id} not found` } },
-				{ status: 404 },
-			);
-		}
-
-		// Saleor decodes global IDs leniently ("<id>", "<id>=", ".<id>" all load
-		// the same order), so every lock, marker and index below is keyed on the
-		// canonical id Saleor returned — never on the caller's spelling.
-		const orderId = order.id;
-
-		if (!(await acquireLock(`order-return:${orderId}`))) {
-			return signedJsonResponse(
-				{ error: { code: "conflict", message: "A return for this order is already being processed" } },
-				{ status: 409 },
-			);
-		}
-
-		// SECURITY (CWE-367): hold a per-order lock across eligibility + refund so
-		// concurrent requests can't double-refund the same order.
-		try {
-			const eligibility = checkReturnEligibility(order, lines, await listReturnsForOrder(orderId));
-			if (!eligibility.ok) {
-				const status =
-					eligibility.code === "unknown_line" || eligibility.code === "invalid_quantity" ? 400 : 409;
-				return signedJsonResponse(
-					{ error: { code: eligibility.code, message: eligibility.message } },
-					{ status },
-				);
-			}
-
-			const store = getStore();
-			if ((await store.get(refundMarkerKey(orderId))) !== null) {
-				return signedJsonResponse(
-					{ error: { code: "already_returned", message: "A refund for this order was already initiated" } },
-					{ status: 409 },
-				);
-			}
-
-			const isFullOrderRefund = (!lines || lines.length === 0) && refundMethod === "original_payment";
-			if (isFullOrderRefund) {
-				// Atomic claim: only one request (on any instance) may refund this order.
-				const claimed = await store.setnx(
-					refundMarkerKey(orderId),
-					JSON.stringify({ agent_id: auth.agent.id, at: new Date().toISOString() }),
-					REFUND_MARKER_TTL_S,
-				);
-				if (!claimed) {
+		if (!result.ok) {
+			const error = result.error;
+			switch (error.kind) {
+				case "not_found":
 					return signedJsonResponse(
-						{ error: { code: "already_returned", message: "A refund for this order was already initiated" } },
+						{ error: { code: "not_found", message: `Order ${id} not found` } },
+						{ status: 404 },
+					);
+				case "upstream":
+					return signedJsonResponse(
+						{ error: { code: "server_error", message: error.message } },
+						{ status: 500 },
+					);
+				case "in_progress":
+					return signedJsonResponse(
+						{ error: { code: "conflict", message: "A return for this order is already being processed" } },
 						{ status: 409 },
 					);
+				case "ineligible": {
+					const status = error.code === "unknown_line" || error.code === "invalid_quantity" ? 400 : 409;
+					return signedJsonResponse({ error: { code: error.code, message: error.message } }, { status });
 				}
-				// Saleor is the source of truth for refunds made elsewhere (admin,
-				// an expired marker). Keep the marker: the order IS refunded.
-				const state = await fetchSaleorRefundState(orderId);
-				if (!state.ok && state.reason !== "unconfigured") {
-					// Can't tell whether Saleor already refunded it: fail closed, and
-					// give the claim back since nothing was refunded here.
-					await store.del(refundMarkerKey(orderId));
+				case "already_returned":
+					return signedJsonResponse(
+						{ error: { code: "already_returned", message: error.message } },
+						{ status: 409 },
+					);
+				case "refund_state_unknown":
 					return signedJsonResponse(
 						{
 							error: {
@@ -247,79 +180,26 @@ export const POST = withUcpRoute<OrderParams>(
 						},
 						{ status: 502 },
 					);
-				}
-				if (state.ok && state.refundedOrPendingMajorUnits > 0) {
+				case "refund_failed":
 					return signedJsonResponse(
-						{ error: { code: "already_returned", message: "Order has already been refunded" } },
-						{ status: 409 },
-					);
-				}
-			}
-
-			const input: CreateReturnInput = {
-				order_id: orderId,
-				agent_id: auth.agent.id,
-				user_id: auth.userContext.userId,
-				reason,
-				...(body.note ? { note: body.note } : {}),
-				...(lines ? { lines } : {}),
-				refund_method: refundMethod,
-				...(body.webhook_url ? { webhook_url: body.webhook_url } : {}),
-			};
-
-			let record = await createReturnRecord(input, order);
-
-			// C2: for full-order returns (no specific lines + original_payment) we
-			// trigger the Saleor orderRefund immediately. Partial / store-credit
-			// flows stay `pending` and the merchant completes them from Saleor
-			// admin until a later phase handles fulfillment-line mapping.
-			if (isFullOrderRefund) {
-				const refundResult = await triggerSaleorRefund({
-					orderId: order.id,
-					amountMajorUnits: order.total.gross.amount,
-				});
-				if (refundResult.ok) {
-					// Saleor accepted the refund; webhook (ORDER_REFUNDED) will move
-					// us to `refunded` once payment settles.
-					record = (await updateReturnStatus(record.id, "approved")) ?? record;
-				} else if (refundResult.reason === "unconfigured") {
-					// No refund happened; keep `pending` and let the merchant finish it
-					// in Saleor admin. Release the claim — nothing was refunded.
-					await store.del(refundMarkerKey(orderId));
-				} else {
-					console.warn(`[returns] Saleor refund failed for ${record.id}: ${refundResult.reason}`);
-					// A definite refusal can be retried; an uncertain outcome keeps the
-					// claim so nothing refunds twice — the merchant reconciles it.
-					if (!refundResult.uncertain) await store.del(refundMarkerKey(orderId));
-					return signedJsonResponse(
-						{
-							error: {
-								code: "refund_failed",
-								message: refundResult.uncertain
-									? "Refund outcome unknown; it will not be retried automatically. Contact the merchant."
-									: `Refund could not be initiated: ${refundResult.reason}`,
-							},
-							return_id: record.id,
-						},
+						{ error: { code: "refund_failed", message: error.message }, return_id: error.returnId },
 						{ status: 502 },
 					);
-				}
 			}
-
-			const ucpMeta = await buildUcpMeta(auth.profileUrl);
-			return signedJsonResponse(
-				{
-					ucp: ucpMeta,
-					return_id: record.id,
-					status: record.status,
-					estimated_refund_cents: record.estimated_refund_cents,
-					currency: record.currency,
-				},
-				{ status: 200 },
-			);
-		} finally {
-			await releaseLock(`order-return:${id}`);
 		}
+
+		const record = result.value;
+		const ucpMeta = await buildUcpMeta(auth.profileUrl);
+		return signedJsonResponse(
+			{
+				ucp: ucpMeta,
+				return_id: record.id,
+				status: record.status,
+				estimated_refund_cents: record.estimated_refund_cents,
+				currency: record.currency,
+			},
+			{ status: 200 },
+		);
 	},
 );
 

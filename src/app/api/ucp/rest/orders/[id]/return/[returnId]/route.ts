@@ -19,7 +19,7 @@
 
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
-import { getReturnRecord } from "@/lib/protocols/shared/return-mapper";
+import { getReturnRecord } from "@/lib/commerce/services/return-records";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
 

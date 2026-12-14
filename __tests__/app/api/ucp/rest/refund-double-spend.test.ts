@@ -69,6 +69,8 @@ let refundCalls = 0;
 let refundBehaviour: "ok" | "decline" | "network" = "ok";
 let saleorAlreadyRefunded = 0;
 let refundStateFails = false;
+/** When set, the Saleor refund-state read waits on it (holds the per-order lock). */
+let refundStateGate: Promise<void> | null = null;
 
 function op(init: RequestInit | undefined): string {
 	const body = JSON.parse(String(init?.body ?? "{}")) as { query?: string };
@@ -99,6 +101,7 @@ describe("SEC-07: refunds cannot be doubled", () => {
 		refundBehaviour = "ok";
 		saleorAlreadyRefunded = 0;
 		refundStateFails = false;
+		refundStateGate = null;
 		mockSaleorQuery.mockReset();
 		mockSaleorQuery.mockResolvedValue({ ok: true, data: { order: ORDER } });
 		mockVerifyAgentRequest.mockReset();
@@ -123,6 +126,7 @@ describe("SEC-07: refunds cannot be doubled", () => {
 				});
 			}
 			if (name === "ProtocolOrderRefundState") {
+				if (refundStateGate) await refundStateGate;
 				if (refundStateFails) return new Response("upstream down", { status: 503 });
 				return Response.json({
 					data: {
@@ -211,5 +215,35 @@ describe("SEC-07: refunds cannot be doubled", () => {
 			],
 		});
 		expect(res.status).toBe(400);
+	});
+
+	it("a second concurrent return is refused while the first holds the lock, and again after it is released", async () => {
+		let open!: () => void;
+		refundStateGate = new Promise<void>((resolve) => (open = resolve));
+
+		const first = req(FULL);
+		const second = req(FULL);
+		// Let both requests reach the per-order lock before the refund proceeds.
+		await new Promise((r) => setTimeout(r, 20));
+		open();
+		const results = await Promise.all([first, second]);
+		const statuses = results.map((r) => r.status).sort();
+		expect(statuses).toEqual([200, 409]);
+		const loser = results.find((r) => r.status === 409)!;
+		expect(((await loser.json()) as { error: { code: string } }).error.code).toBe("conflict");
+
+		// The lock is released now; the durable refund marker still refuses.
+		const third = await req(FULL);
+		expect(third.status).toBe(409);
+		expect(((await third.json()) as { error: { code: string } }).error.code).toBe("already_returned");
+		expect(refundCalls).toBe(1);
+	});
+
+	it("a request under an ID alias releases the lock it took on the canonical ID", async () => {
+		const STORE_CREDIT = { reason: "changed_mind", refund_method: "store_credit" };
+		expect((await req(STORE_CREDIT, "ord_1=")).status).toBe(200);
+		// A leaked `order-return:ord_1` lock would turn this into 409 conflict.
+		expect((await req(STORE_CREDIT, "ord_1")).status).toBe(200);
+		expect(refundCalls).toBe(0);
 	});
 });

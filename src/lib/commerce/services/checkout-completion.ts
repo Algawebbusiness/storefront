@@ -71,7 +71,8 @@ import type { CommerceCaller } from "@/lib/commerce/identity/caller";
 import { recordOrderOwner } from "@/lib/commerce/identity/order-binding";
 import { getStore } from "@/lib/store";
 import { saleorQuery } from "@/lib/commerce/saleor/client";
-import { ORDER_BY_ID_QUERY, type OrderByIdData, type SaleorOrder } from "@/lib/commerce/saleor/order.queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
+import { fetchOrder } from "./orders";
 import type { CommerceResult } from "@/lib/commerce/model/error";
 
 /** How long we remember that a checkout was charged (covers manual follow-up). */
@@ -318,8 +319,6 @@ export async function completeCheckout(input: CompleteCheckoutInput): Promise<Co
  * Load the order a completion just created (for receipts: `checkoutComplete`
  * only echoes id/number/status). Ownership is established by the completion.
  */
-export async function fetchCompletedOrder(orderId: string): Promise<CommerceResult<SaleorOrder | null>> {
-	const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: orderId });
-	if (!result.ok) return { ok: false, error: { kind: "upstream", message: result.error } };
-	return { ok: true, value: result.data.order };
+export function fetchCompletedOrder(orderId: string): Promise<CommerceResult<SaleorOrder | null>> {
+	return fetchOrder(orderId);
 }

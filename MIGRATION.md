@@ -188,3 +188,7 @@ Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators
 - The authorization response now includes `iss` (RFC 9207, equal to the metadata `issuer`). Clients that check `iss` compare it against the discovered issuer; others can ignore it.
 - **Operators:** the issuer and resource identifiers derive from `NEXT_PUBLIC_STOREFRONT_URL` (else the request origin). In production it must be the public `https` origin; a plain-http issuer makes the metadata routes answer `500` instead of publishing a wrong document.
 - Client ID Metadata Documents (CIMD) are not supported yet (open decision); clients stay registered through `OAUTH_CLIENTS`.
+
+**Returns: per-order lock released correctly for ID aliases (core step 6)**
+
+- `POST /api/ucp/rest/orders/:id/return` sent with an alias of the order ID (Saleor decodes IDs leniently, e.g. a trailing `=`) used to leave the per-order lock held after the request finished, so the next return for that order got `409 conflict` until the lock expired. The lock is now released under the canonical ID it was taken under. No other change to the returns API; the durable refund marker (`order-refund:<orderId>`) and its semantics are unchanged.

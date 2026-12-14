@@ -11,10 +11,8 @@
 
 import { NextResponse } from "next/server";
 import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
+import { canonicalToLegacyProtocolOrder, getCustomerOrder } from "@/lib/commerce/services/orders";
 import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
-import { ownsOrder } from "@/lib/commerce/identity/ownership";
 
 interface OrderParams {
 	id: string;
@@ -23,13 +21,15 @@ interface OrderParams {
 export const GET = withAcpRoute<OrderParams>(
 	{ action: "order.read", scope: "order.read", resourceId: (p) => p.id },
 	async (_request, auth, { id }) => {
-		const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id });
+		const result = await getCustomerOrder(id, auth);
 
 		if (!result.ok) {
-			return NextResponse.json({ error: { code: "server_error", message: result.error } }, { status: 500 });
-		}
-
-		if (!result.data.order || !ownsOrder(result.data.order, auth)) {
+			if (result.error.kind === "upstream") {
+				return NextResponse.json(
+					{ error: { code: "server_error", message: result.error.message } },
+					{ status: 500 },
+				);
+			}
 			// 404 (not 403) so we don't confirm the order exists to a non-owner.
 			return NextResponse.json(
 				{ error: { code: "not_found", message: `Order ${id} not found` } },
@@ -37,6 +37,6 @@ export const GET = withAcpRoute<OrderParams>(
 			);
 		}
 
-		return NextResponse.json({ order: mapOrderToProtocol(result.data.order) });
+		return NextResponse.json({ order: mapOrderToProtocol(canonicalToLegacyProtocolOrder(result.value)) });
 	},
 );

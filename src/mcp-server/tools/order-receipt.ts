@@ -17,10 +17,8 @@ import { APP_RESOURCES } from "../apps/registry";
 import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "../apps/order-receipt-mapper";
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { runMcpTool, tagStatus, type McpCaller, type McpShopContext } from "../caller";
-import { callerOwnsOrder } from "@/lib/commerce/identity/order-binding";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
+import { canonicalToLegacyProtocolOrder, getCallerOrder } from "@/lib/commerce/services/orders";
 
 const RESOURCE_URI = APP_RESOURCES.orderReceipt.uri;
 const KIND = "order-receipt";
@@ -33,17 +31,17 @@ const orderNotFound = () => tagStatus({ content: [{ type: "text" as const, text:
  * the same "not found" as for a missing order.
  */
 async function loadCallerOrder(caller: McpCaller, orderId: string) {
-	const result = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: orderId });
+	const result = await getCallerOrder(orderId, caller);
 	if (!result.ok) {
-		return {
-			ok: false as const,
-			result: { content: [{ type: "text" as const, text: `Error: ${result.error}` }] },
-		};
-	}
-	const order = result.data.order;
-	if (!order || !(await callerOwnsOrder(order, caller)))
+		if (result.error.kind === "upstream") {
+			return {
+				ok: false as const,
+				result: { content: [{ type: "text" as const, text: `Error: ${result.error.message}` }] },
+			};
+		}
 		return { ok: false as const, result: orderNotFound() };
-	return { ok: true as const, order };
+	}
+	return { ok: true as const, order: canonicalToLegacyProtocolOrder(result.value) };
 }
 
 const inputSchema = {

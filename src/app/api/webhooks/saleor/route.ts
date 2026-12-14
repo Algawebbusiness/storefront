@@ -15,7 +15,7 @@ import {
 	type SaleorMetadataItem,
 } from "@/lib/protocols/shared/context-mapper";
 import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
-import { findPendingReturnForOrder, updateReturnStatus } from "@/lib/protocols/shared/return-mapper";
+import { findPendingReturnForOrder, updateReturnStatus } from "@/lib/commerce/services/return-records";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const SALEOR_APP_TOKEN = process.env.SALEOR_APP_TOKEN;
