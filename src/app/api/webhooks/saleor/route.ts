@@ -237,9 +237,9 @@ export async function POST(request: Request): Promise<Response> {
 		case "ORDER_REFUNDED":
 			console.log(`[Webhook/Saleor] ORDER_REFUNDED — order #${safeOrderNumber} (${safeOrderId})`);
 			if (orderData?.id) {
-				const pending = findPendingReturnForOrder(orderData.id);
+				const pending = await findPendingReturnForOrder(orderData.id);
 				if (pending) {
-					const updated = updateReturnStatus(pending.id, "refunded");
+					const updated = await updateReturnStatus(pending.id, "refunded");
 					console.log(`[Webhook/Saleor] return ${pending.id} → refunded (order ${safeOrderId})`);
 					// C3: push status to the agent's webhook if one was registered.
 					// Best-effort, fire-and-forget — we never block the Saleor

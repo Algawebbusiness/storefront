@@ -171,7 +171,7 @@ describe("createReturnRecord + getReturnRecord + listReturnsForOrder", () => {
 		expect(record.estimated_refund_cents).toBe(100_00);
 		expect(record.currency).toBe("USD");
 
-		const list = listReturnsForOrder(order.id);
+		const list = await listReturnsForOrder(order.id);
 		expect(list).toHaveLength(1);
 		expect(list[0]!.id).toBe(record.id);
 	});

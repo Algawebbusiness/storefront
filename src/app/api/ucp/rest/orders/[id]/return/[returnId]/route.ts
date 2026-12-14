@@ -35,7 +35,7 @@ export const GET = withUcpRoute<ReturnParams>(
 		resourceId: (p) => p.returnId,
 	},
 	async (_request, auth, { id, returnId }) => {
-		const record = getReturnRecord(returnId);
+		const record = await getReturnRecord(returnId);
 		if (!record || record.order_id !== id) {
 			return signedJsonResponse(
 				{ error: { code: "not_found", message: `Return ${returnId} not found on order ${id}` } },

@@ -6,12 +6,14 @@
  * Saleor `OrderRefund` / `FulfillmentReturnProducts` mutations are wired up
  * in C2. This split keeps each step shippable on its own.
  *
- * The store is hybrid:
- *   - In-memory `Map` for dev / single-process deployments (entries expire
- *     when the process restarts — acceptable for a record-keeping surface
- *     that's also written to Payload).
+ * Storage (QUAL-03):
+ *   - Records live in the durable KvStore (`@/lib/store`: Supabase / Upstash,
+ *     in-memory only in dev/tests), so the ORDER_REFUNDED webhook and the
+ *     polling endpoint find a return created on another instance or before a
+ *     restart. Keys: `returns:rec:<id>` (JSON) and `returns:order:<orderId>`
+ *     (JSON array of ids; appended under the route's per-order lock).
  *   - Payload `agent-order-returns` collection when `PAYLOAD_API_URL` is set
- *     (real persistence, audit, merchant UI).
+ *     (audit, merchant UI) — write-only from here.
  *
  * Refund reasons and refund-method strings come from the UCP 2026-04-08
  * returns spec; we keep them as closed unions so a typo at a call site is
@@ -19,6 +21,7 @@
  */
 
 import type { SaleorOrder } from "./order-queries";
+import { _resetStore, getStore } from "@/lib/store";
 
 /** Reason the customer / agent gives for initiating the return. */
 export type ReturnReason = "defective" | "not_as_described" | "changed_mind" | "wrong_item";
@@ -90,7 +93,35 @@ export type ReturnEligibility =
 	| { ok: false; code: "unknown_line"; message: string }
 	| { ok: false; code: "invalid_quantity"; message: string };
 
-const returnsStore = new Map<string, OrderReturn>();
+/** Records outlive the return window + refund settlement comfortably. */
+const RETURN_TTL_S = 400 * 24 * 60 * 60;
+const recordKey = (id: string) => `returns:rec:${id}`;
+const orderIndexKey = (orderId: string) => `returns:order:${orderId}`;
+
+async function readRecord(id: string): Promise<OrderReturn | undefined> {
+	const raw = await getStore().get(recordKey(id));
+	if (!raw) return undefined;
+	try {
+		return JSON.parse(raw) as OrderReturn;
+	} catch {
+		return undefined;
+	}
+}
+
+async function writeRecord(record: OrderReturn): Promise<void> {
+	await getStore().set(recordKey(record.id), JSON.stringify(record), RETURN_TTL_S);
+}
+
+async function readOrderIndex(orderId: string): Promise<string[]> {
+	const raw = await getStore().get(orderIndexKey(orderId));
+	if (!raw) return [];
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+	} catch {
+		return [];
+	}
+}
 
 /** Default cutoff in days. Override via `RETURN_WINDOW_DAYS` env var. */
 const DEFAULT_RETURN_WINDOW_DAYS = 30;
@@ -210,35 +241,40 @@ export function estimateRefundCents(
 }
 
 /**
- * Update the in-memory record's status. Returns the updated record or
- * `undefined` if no record with the given id exists. Used by the webhook
- * handler when Saleor confirms / rejects the refund and by the polling
- * endpoint when reading a state-changed record.
+ * Update a record's status. Returns the updated record or `undefined` if no
+ * record with the given id exists. Used by the return route (refund accepted
+ * → `approved`) and the webhook handler (ORDER_REFUNDED → `refunded`).
  */
-export function updateReturnStatus(id: string, status: ReturnStatus): OrderReturn | undefined {
-	const existing = returnsStore.get(id);
+export async function updateReturnStatus(id: string, status: ReturnStatus): Promise<OrderReturn | undefined> {
+	const existing = await readRecord(id);
 	if (!existing) return undefined;
 	const updated: OrderReturn = {
 		...existing,
 		status,
 		updated_at: new Date().toISOString(),
 	};
-	returnsStore.set(id, updated);
+	await writeRecord(updated);
 	return updated;
 }
 
 /**
- * Find the most recent pending return for a Saleor order. Used by webhook
- * handlers that receive an `ORDER_REFUNDED` event and need to attribute it
- * to a specific return record. We pick the newest by `created_at` so a
- * second refund (e.g., merchant manually refunds shipping later) doesn't
- * back-fill a previously settled return.
+ * Find the return an `ORDER_REFUNDED` event settles: one whose refund is not
+ * settled yet ("pending" in the broad sense).
+ *
+ * QUAL-03: a full-order return is moved to `approved` as soon as Saleor
+ * accepts the refund, so `approved` (refund in flight — the one we
+ * triggered) wins; otherwise the newest `pending` one (a partial return the
+ * merchant refunded manually). Settled (`refunded`) and `rejected` records
+ * are never back-filled.
  */
-export function findPendingReturnForOrder(orderId: string): OrderReturn | undefined {
-	const matches = Array.from(returnsStore.values())
-		.filter((r) => r.order_id === orderId && r.status === "pending")
-		.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-	return matches[0];
+export async function findPendingReturnForOrder(orderId: string): Promise<OrderReturn | undefined> {
+	const open = (await listReturnsForOrder(orderId))
+		.filter((r) => r.status === "approved" || r.status === "pending")
+		.sort((a, b) => {
+			if (a.status !== b.status) return a.status === "approved" ? -1 : 1;
+			return a.created_at < b.created_at ? 1 : -1;
+		});
+	return open[0];
 }
 
 /** Create a return record and persist it. C1 just stores `pending`. */
@@ -263,24 +299,34 @@ export async function createReturnRecord(input: CreateReturnInput, order: Saleor
 		updated_at: now,
 	};
 
-	returnsStore.set(id, record);
+	await writeRecord(record);
+	// Callers hold the per-order `order-return:<id>` lock, so this
+	// read-modify-write of the order index does not race.
+	const ids = await readOrderIndex(input.order_id);
+	ids.push(id);
+	await getStore().set(orderIndexKey(input.order_id), JSON.stringify(ids), RETURN_TTL_S);
 	await persistToPayload(record).catch(() => undefined);
 	return record;
 }
 
-/** Lookup the local cache. Used by the polling endpoint (added in C2). */
-export function getReturnRecord(id: string): OrderReturn | undefined {
-	return returnsStore.get(id);
+/** Look up one return. Used by the polling endpoint and the webhook. */
+export async function getReturnRecord(id: string): Promise<OrderReturn | undefined> {
+	return readRecord(id);
 }
 
-/** All returns currently held in memory for a given order — used by eligibility. */
-export function listReturnsForOrder(orderId: string): OrderReturn[] {
-	return Array.from(returnsStore.values()).filter((r) => r.order_id === orderId);
+/** All returns recorded for an order — used by eligibility and the webhook. */
+export async function listReturnsForOrder(orderId: string): Promise<OrderReturn[]> {
+	const ids = await readOrderIndex(orderId);
+	const records = await Promise.all(ids.map((id) => readRecord(id)));
+	return records.filter((r): r is OrderReturn => r !== undefined && r.order_id === orderId);
 }
 
-/** Test helper. */
+/**
+ * Test helper. Returns now live in the shared KvStore, so this resets the
+ * (in-memory, test) store as a whole.
+ */
 export function _resetReturnsStore(): void {
-	returnsStore.clear();
+	_resetStore();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -309,7 +355,7 @@ async function persistToPayload(record: OrderReturn): Promise<void> {
 		});
 	} catch (err) {
 		console.warn(
-			`[returns] Payload write failed (kept in memory): ${err instanceof Error ? err.message : String(err)}`,
+			`[returns] Payload write failed (kept in the KV store): ${err instanceof Error ? err.message : String(err)}`,
 		);
 	}
 }

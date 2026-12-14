@@ -194,7 +194,7 @@ export const POST = withUcpRoute<OrderParams>(
 		// SECURITY (CWE-367): hold a per-order lock across eligibility + refund so
 		// concurrent requests can't double-refund the same order.
 		try {
-			const eligibility = checkReturnEligibility(order, lines, listReturnsForOrder(id));
+			const eligibility = checkReturnEligibility(order, lines, await listReturnsForOrder(id));
 			if (!eligibility.ok) {
 				const status =
 					eligibility.code === "unknown_line" || eligibility.code === "invalid_quantity" ? 400 : 409;
@@ -262,7 +262,7 @@ export const POST = withUcpRoute<OrderParams>(
 				if (refundResult.ok) {
 					// Saleor accepted the refund; webhook (ORDER_REFUNDED) will move
 					// us to `refunded` once payment settles.
-					record = updateReturnStatus(record.id, "approved") ?? record;
+					record = (await updateReturnStatus(record.id, "approved")) ?? record;
 				} else if (refundResult.reason === "unconfigured") {
 					// No refund happened; keep `pending` and let the merchant finish it
 					// in Saleor admin. Release the claim — nothing was refunded.

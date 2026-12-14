@@ -143,7 +143,9 @@ describe("SEC-07: refunds cannot be doubled", () => {
 
 	it("a second full refund on another instance / after restart is refused", async () => {
 		expect((await req(FULL)).status).toBe(200);
-		_resetReturnsStore(); // the in-memory returns list is gone (other instance / restart)
+		// The return records are gone (expired, or a store that is not shared
+		// between instances); the durable refund marker must still refuse.
+		await (await import("@/lib/store")).getStore().del("returns:order:ord_1");
 		const second = await req(FULL);
 		expect(second.status).toBe(409);
 		expect(refundCalls).toBe(1);

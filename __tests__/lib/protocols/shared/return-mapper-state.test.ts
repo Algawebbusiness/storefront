@@ -68,16 +68,16 @@ describe("updateReturnStatus + findPendingReturnForOrder", () => {
 		// Tiny delay so updated_at strictly advances (1ms resolution is OK).
 		await new Promise((r) => setTimeout(r, 5));
 
-		const updated = updateReturnStatus(rec.id, "approved");
+		const updated = await updateReturnStatus(rec.id, "approved");
 		expect(updated).toBeDefined();
 		expect(updated!.status).toBe("approved");
 		expect(updated!.updated_at >= before).toBe(true);
 
-		expect(getReturnRecord(rec.id)!.status).toBe("approved");
+		expect((await getReturnRecord(rec.id))!.status).toBe("approved");
 	});
 
-	it("returns undefined when updating an unknown return id", () => {
-		expect(updateReturnStatus("ret_doesnotexist", "approved")).toBeUndefined();
+	it("returns undefined when updating an unknown return id", async () => {
+		expect(await updateReturnStatus("ret_doesnotexist", "approved")).toBeUndefined();
 	});
 
 	it("findPendingReturnForOrder returns the most recent pending record", async () => {
@@ -104,12 +104,12 @@ describe("updateReturnStatus + findPendingReturnForOrder", () => {
 			order,
 		);
 
-		const pending = findPendingReturnForOrder(order.id);
+		const pending = await findPendingReturnForOrder(order.id);
 		expect(pending?.id).toBe(second.id);
 
 		// Once `second` is settled, the older `first` becomes the next match.
-		updateReturnStatus(second.id, "refunded");
-		expect(findPendingReturnForOrder(order.id)?.id).toBe(first.id);
+		await updateReturnStatus(second.id, "refunded");
+		expect((await findPendingReturnForOrder(order.id))?.id).toBe(first.id);
 	});
 
 	it("ignores non-pending returns for the order", async () => {
@@ -124,7 +124,7 @@ describe("updateReturnStatus + findPendingReturnForOrder", () => {
 			},
 			order,
 		);
-		updateReturnStatus(rec.id, "rejected");
-		expect(findPendingReturnForOrder(order.id)).toBeUndefined();
+		await updateReturnStatus(rec.id, "rejected");
+		expect(await findPendingReturnForOrder(order.id)).toBeUndefined();
 	});
 });
