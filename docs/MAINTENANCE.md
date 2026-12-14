@@ -21,6 +21,8 @@ připomínka, nic se samo neaktualizuje.
 
 ## Vědomě odložené (stav 2026-12-14)
 
+Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/specs/README.md`](specs/README.md). Pozor: důvod u řádku „Specifikace MCP“ už neplatí (SDK 2.x revizi 2026-07-28 umí, jen se musí zapnout) — viz tamtéž.
+
 | Co | Máme | Nejnovější | Proč čekáme | Kdy znovu zkusit |
 |---|---|---|---|---|
 | TypeScript | 6.0.3 | 7.x | `typescript-eslint` a `eslint-config-next` podporují jen `<6.1` | až typescript-eslint vydá podporu TS 7 |
