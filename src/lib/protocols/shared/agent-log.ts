@@ -14,7 +14,7 @@
  * `request_summary` builder caps at 200 chars and strips obvious patterns.
  */
 
-import { classifyLogKey, redactionFor } from "@/lib/log-redaction";
+import { classifyLogKey, redactionFor, stripUrlSecrets } from "@/lib/log-redaction";
 
 /** Outcome of one agent call. */
 export type AgentActionStatus = "success" | "denied" | "error";
@@ -122,7 +122,9 @@ export function buildRequestSummary(rawBody: string | null | undefined): string 
 		const parsed = JSON.parse(rawBody) as unknown;
 		s = scrubPii(parsed);
 	} catch {
-		s = scrubText(rawBody);
+		// Can't tell keys from values, so nothing in it can be cleared for the
+		// log (a malformed body may still hold a payment token).
+		s = `<unparseable body, ${rawBody.length} chars>`;
 	}
 
 	if (s.length > 200) s = s.slice(0, 197) + "...";
@@ -191,7 +193,7 @@ function scrubPii(input: unknown, depth = 0): string {
 }
 
 function scrubText(s: string): string {
-	return s
+	return stripUrlSecrets(s)
 		.replace(/\b\d{13,19}\b/g, "***")
 		.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***");
 }

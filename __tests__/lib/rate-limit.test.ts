@@ -1,33 +1,48 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+/**
+ * Adversarial review M6/M7 (SEC-13/14 follow-up):
+ *  - off Cloudflare a client can send any `cf-connecting-ip`; the operator can
+ *    name the one header its proxy sets (`TRUSTED_IP_HEADER`);
+ *  - limiter keys are built from attacker-chosen text (e-mails, client ids,
+ *    header values), so the stored key must stay bounded.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { _resetStore } from "@/lib/store";
+import { _resetStore, getStore } from "@/lib/store";
 
-describe("rateLimit (CWE-307)", () => {
-	beforeEach(() => _resetStore());
-	afterEach(() => _resetStore());
+const req = (headers: Record<string, string>) => new Request("https://store.example/x", { headers });
 
-	it("allows up to max within the window, then blocks with a Retry-After", async () => {
-		for (let i = 0; i < 3; i++) {
-			expect((await rateLimit("k", 3, 600)).allowed).toBe(true);
-		}
-		const blocked = await rateLimit("k", 3, 600);
-		expect(blocked.allowed).toBe(false);
-		expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
-	});
-
-	it("tracks distinct keys independently", async () => {
-		expect((await rateLimit("a", 1, 600)).allowed).toBe(true);
-		expect((await rateLimit("a", 1, 600)).allowed).toBe(false);
-		expect((await rateLimit("b", 1, 600)).allowed).toBe(true);
-	});
+afterEach(() => {
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
+	_resetStore();
 });
 
 describe("clientIp", () => {
-	it("prefers cf-connecting-ip, falls back to x-forwarded-for", () => {
-		const cf = new Request("https://x/", { headers: { "cf-connecting-ip": "1.2.3.4" } });
-		expect(clientIp(cf)).toBe("1.2.3.4");
-		const xff = new Request("https://x/", { headers: { "x-forwarded-for": "5.6.7.8, 9.9.9.9" } });
-		expect(clientIp(xff)).toBe("5.6.7.8");
-		expect(clientIp(new Request("https://x/"))).toBe("unknown");
+	it("by default prefers cf-connecting-ip, then x-real-ip, then the first x-forwarded-for hop", () => {
+		expect(clientIp(req({ "cf-connecting-ip": "1.1.1.1", "x-real-ip": "2.2.2.2" }))).toBe("1.1.1.1");
+		expect(clientIp(req({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "3.3.3.3" }))).toBe("2.2.2.2");
+		expect(clientIp(req({ "x-forwarded-for": "3.3.3.3, 10.0.0.1" }))).toBe("3.3.3.3");
+	});
+
+	it("with TRUSTED_IP_HEADER set, reads only that header (a spoofed cf-connecting-ip is ignored)", () => {
+		vi.stubEnv("TRUSTED_IP_HEADER", "X-Real-IP");
+		expect(clientIp(req({ "cf-connecting-ip": "6.6.6.6", "x-real-ip": "2.2.2.2" }))).toBe("2.2.2.2");
+		expect(clientIp(req({ "cf-connecting-ip": "6.6.6.6" }))).toBe("unknown");
+	});
+
+	it("bounds an absurd header value", () => {
+		expect(clientIp(req({ "cf-connecting-ip": "9".repeat(5000) })).length).toBeLessThanOrEqual(64);
+	});
+});
+
+describe("rateLimit", () => {
+	it("limits per key and keeps the stored key bounded whatever the input", async () => {
+		const incr = vi.spyOn(getStore(), "incr");
+		const key = `register:email:${"a".repeat(10_000)}@example.com`;
+		expect((await rateLimit(key, 2, 60)).allowed).toBe(true);
+		expect((await rateLimit(key, 2, 60)).allowed).toBe(true);
+		expect((await rateLimit(key, 2, 60)).allowed).toBe(false);
+		expect((await rateLimit(`${key}x`, 2, 60)).allowed).toBe(true);
+		for (const call of incr.mock.calls) expect(String(call[0]).length).toBeLessThan(120);
 	});
 });

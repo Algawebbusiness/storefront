@@ -21,7 +21,16 @@ const CREDENTIAL_MARKERS = [
 	"cardnumber",
 	"cvc",
 	"cvv",
+	// Redeemable codes: loyalty / voucher / gift card / promo codes.
+	"voucher",
+	"giftcard",
+	"coupon",
+	"promocode",
+	"loyaltycode",
 ];
+
+/** Keys that are credentials only as a whole word (`code` vs `country_code`). */
+const CREDENTIAL_EXACT_KEYS: readonly string[] = ["code", "pin", "otp"];
 
 const PERSONAL_MARKERS = [
 	"firstname",
@@ -46,7 +55,8 @@ export type LogKeyClass = "credential" | "email" | "personal" | null;
 /** Classify an object key for logging purposes. */
 export function classifyLogKey(key: string): LogKeyClass {
 	const k = normalize(key);
-	if (CREDENTIAL_MARKERS.some((m) => k.includes(m))) return "credential";
+	if (CREDENTIAL_EXACT_KEYS.indexOf(k) !== -1 || CREDENTIAL_MARKERS.some((m) => k.includes(m)))
+		return "credential";
 	if (k.includes("email")) return "email";
 	if (PERSONAL_MARKERS.some((m) => k.includes(m))) return "personal";
 	return null;
@@ -55,6 +65,14 @@ export function classifyLogKey(key: string): LogKeyClass {
 /** Placeholder written instead of a redacted value. */
 export function redactionFor(cls: Exclude<LogKeyClass, null>): string {
 	return cls === "email" ? "***@***" : "<redacted>";
+}
+
+/**
+ * Strip query strings and fragments from URLs inside free text — they often
+ * carry signatures or tokens (`?sig=…`, `#access_token=…`).
+ */
+export function stripUrlSecrets(text: string): string {
+	return text.replace(/(https?:\/\/[^\s"'?#<>]+)[?#][^\s"'<>]*/gi, "$1?<redacted>");
 }
 
 /**
@@ -72,5 +90,6 @@ export function redactForLog(value: unknown, depth = 0): unknown {
 		}
 		return out;
 	}
+	if (typeof value === "string") return stripUrlSecrets(value);
 	return value;
 }

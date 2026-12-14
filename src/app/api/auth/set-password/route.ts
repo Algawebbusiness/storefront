@@ -65,12 +65,12 @@ export async function POST(request: NextRequest) {
 
 	// SEC-14: throttle reset-token guessing (CWE-307) per e-mail and per IP.
 	const ip = clientIp(request);
-	const [emailLimit, ipLimit] = await Promise.all([
-		rateLimit(`setpw:email:${email.toLowerCase()}`, 10, 900), // 10 / 15 min per e-mail
-		rateLimit(`setpw:ip:${ip}`, 30, 900), // 30 / 15 min per IP
-	]);
-	if (!emailLimit.allowed || !ipLimit.allowed) {
-		const retry = Math.max(emailLimit.retryAfterSeconds, ipLimit.retryAfterSeconds);
+	// Per IP only: Saleor reset tokens are not guessable, and a per-e-mail
+	// bucket would let anyone lock a victim out of their own reset with a few
+	// junk requests (adversarial review M7).
+	const ipLimit = await rateLimit(`setpw:ip:${ip}`, 30, 900); // 30 / 15 min per IP
+	if (!ipLimit.allowed) {
+		const retry = ipLimit.retryAfterSeconds;
 		return NextResponse.json(
 			{ errors: [{ message: "Too many attempts. Please try again later.", code: "RATE_LIMITED" }] },
 			{ status: 429, headers: { "Retry-After": String(retry) } },

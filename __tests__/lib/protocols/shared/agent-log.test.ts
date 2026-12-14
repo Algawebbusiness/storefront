@@ -55,10 +55,11 @@ describe("buildRequestSummary — PII scrubbing", () => {
 		expect(out!.length).toBeLessThanOrEqual(200);
 	});
 
-	it("falls back to text scrub when body is not valid JSON", () => {
+	it("does not echo a body that is not valid JSON (keys can't be told from values)", () => {
 		const out = buildRequestSummary("free text with 4111111111111111 and a@b.cz");
-		expect(out).toContain("***");
-		expect(out).toContain("***@***");
+		expect(out).toMatch(/^<unparseable body, \d+ chars>$/);
+		expect(out).not.toContain("4111111111111111");
+		expect(out).not.toContain("a@b.cz");
 	});
 });
 

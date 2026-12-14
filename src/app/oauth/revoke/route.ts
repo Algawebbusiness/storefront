@@ -43,12 +43,11 @@ export async function POST(request: Request) {
 
 	// ── Brute-force protection on client_secret guessing (CWE-307) ──
 	const ip = clientIp(request);
-	const [ipLimit, clientLimit] = await Promise.all([
-		rateLimit(`revoke:ip:${ip}`, 30, 60), // 30 / min per IP
-		rateLimit(`revoke:client:${client_id}`, 60, 60), // 60 / min per client
-	]);
-	if (!ipLimit.allowed || !clientLimit.allowed) {
-		const retry = Math.max(ipLimit.retryAfterSeconds, clientLimit.retryAfterSeconds);
+	// Per IP only: a per-client bucket counted before client authentication
+	// would let anyone with the (public) client_id block its revocations.
+	const ipLimit = await rateLimit(`revoke:ip:${ip}`, 30, 60); // 30 / min per IP
+	if (!ipLimit.allowed) {
+		const retry = ipLimit.retryAfterSeconds;
 		return Response.json(
 			{ error: "slow_down", error_description: "Too many revocation requests" },
 			{ status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(retry) } },

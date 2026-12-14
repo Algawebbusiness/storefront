@@ -1,4 +1,4 @@
-import { classifyLogKey, redactForLog, redactionFor } from "@/lib/log-redaction";
+import { classifyLogKey, redactForLog, redactionFor, stripUrlSecrets } from "@/lib/log-redaction";
 import { type TypedDocumentString } from "../gql/graphql";
 
 // ============================================================================
@@ -174,7 +174,7 @@ function sleep(ms: number): Promise<void> {
 
 /** Mask e-mail addresses that appear in free-text variable values. */
 function scrubLogText(s: string): string {
-	return s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***");
+	return stripUrlSecrets(s).replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***");
 }
 
 /**

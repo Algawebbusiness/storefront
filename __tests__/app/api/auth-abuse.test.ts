@@ -154,7 +154,7 @@ describe("SEC-14: auth endpoint abuse + redirectUrl", () => {
 			expect(cookieJar.set).not.toHaveBeenCalled();
 		});
 
-		it("is rate limited per email (reset-token guessing)", async () => {
+		it("is rate limited per IP", async () => {
 			gql.raw.mockResolvedValue({
 				ok: true,
 				data: {
@@ -163,14 +163,30 @@ describe("SEC-14: auth endpoint abuse + redirectUrl", () => {
 			});
 			const { POST } = await import("@/app/api/auth/set-password/route");
 			const statuses: number[] = [];
-			for (let i = 0; i < 15; i++) {
-				statuses.push(
-					(await POST(post("/api/auth/set-password", { ...body, token: `guess-${i}` }, `192.0.2.${i}`)))
-						.status,
-				);
+			for (let i = 0; i < 35; i++) {
+				statuses.push((await POST(post("/api/auth/set-password", { ...body, token: `guess-${i}` }))).status);
 			}
 			expect(statuses[0]).toBe(400);
 			expect(statuses).toContain(429);
+		});
+
+		it("junk attempts with a victim's e-mail from other IPs do not lock out the real reset", async () => {
+			gql.raw.mockResolvedValue({
+				ok: true,
+				data: {
+					setPassword: { errors: [{ field: "token", message: "Invalid token", code: "INVALID_TOKEN" }] },
+				},
+			});
+			const { POST } = await import("@/app/api/auth/set-password/route");
+			for (let i = 0; i < 20; i++) {
+				await POST(post("/api/auth/set-password", { ...body, token: `junk-${i}` }, `192.0.2.${i}`));
+			}
+			gql.raw.mockResolvedValue({
+				ok: true,
+				data: { setPassword: { token: "saleor-jwt", refreshToken: "saleor-rt", errors: [] } },
+			});
+			const res = await POST(post("/api/auth/set-password", body, "198.51.100.77"));
+			expect(res.status).toBe(200);
 		});
 	});
 
