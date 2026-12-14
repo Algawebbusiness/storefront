@@ -2,6 +2,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { DefaultChannelSlug } from "@/app/config";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
 /**
@@ -21,55 +22,17 @@ import { timingSafeEqualStr } from "@/lib/timing-safe-equal";
 const WEBHOOK_SECRET = process.env.SALEOR_WEBHOOK_SECRET;
 
 // ============================================================================
-// Rate Limiting (in-memory, suitable for single-instance deployments)
-// For multi-instance deployments, use Redis or similar
+// Rate Limiting — shared durable limiter (SEC-11): bounded (TTL'd keys, no
+// per-instance Map that grows forever), shared across instances, and keyed by
+// the edge-provided client IP where available.
 // ============================================================================
 
-const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
+const RATE_LIMIT_WINDOW_S = 60;
 const RATE_LIMIT_MAX_REQUESTS = 10; // Max requests per window
 
-interface RateLimitEntry {
-	count: number;
-	resetTime: number;
-}
-
-const rateLimitStore = new Map<string, RateLimitEntry>();
-
-function checkRateLimit(identifier: string): { allowed: boolean; remaining: number; resetIn: number } {
-	const now = Date.now();
-	const entry = rateLimitStore.get(identifier);
-
-	if (!entry || entry.resetTime < now) {
-		// New window
-		rateLimitStore.set(identifier, {
-			count: 1,
-			resetTime: now + RATE_LIMIT_WINDOW_MS,
-		});
-		return { allowed: true, remaining: RATE_LIMIT_MAX_REQUESTS - 1, resetIn: RATE_LIMIT_WINDOW_MS };
-	}
-
-	if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
-		// Rate limited
-		return { allowed: false, remaining: 0, resetIn: entry.resetTime - now };
-	}
-
-	// Increment count
-	entry.count++;
-	return { allowed: true, remaining: RATE_LIMIT_MAX_REQUESTS - entry.count, resetIn: entry.resetTime - now };
-}
-
-function getClientIP(request: NextRequest): string {
-	// Check various headers for the real IP (behind proxies/CDN)
-	const forwarded = request.headers.get("x-forwarded-for");
-	if (forwarded) {
-		return forwarded.split(",")[0].trim();
-	}
-	const realIP = request.headers.get("x-real-ip");
-	if (realIP) {
-		return realIP;
-	}
-	// Fallback (may not work in all environments)
-	return "unknown";
+async function checkRateLimit(identifier: string): Promise<{ allowed: boolean; resetIn: number }> {
+	const result = await rateLimit(`revalidate:${identifier}`, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_S);
+	return { allowed: result.allowed, resetIn: result.retryAfterSeconds * 1000 };
 }
 
 /**
@@ -157,17 +120,17 @@ function parseWebhookPayload(payload: unknown): {
 
 export async function POST(request: NextRequest) {
 	// Rate limit check
-	const clientIP = getClientIP(request);
-	const rateLimit = checkRateLimit(`post:${clientIP}`);
+	const clientIP = clientIp(request);
+	const limit = await checkRateLimit(`post:${clientIP}`);
 
-	if (!rateLimit.allowed) {
+	if (!limit.allowed) {
 		console.warn(`[Revalidate] Rate limited: ${clientIP}`);
 		return Response.json(
-			{ error: "Too many requests", resetIn: Math.ceil(rateLimit.resetIn / 1000) },
+			{ error: "Too many requests", resetIn: Math.ceil(limit.resetIn / 1000) },
 			{
 				status: 429,
 				headers: {
-					"Retry-After": Math.ceil(rateLimit.resetIn / 1000).toString(),
+					"Retry-After": Math.ceil(limit.resetIn / 1000).toString(),
 					"X-RateLimit-Remaining": "0",
 				},
 			},
@@ -286,6 +249,9 @@ export async function POST(request: NextRequest) {
 /**
  * GET endpoint for manual cache clearing (protected by secret)
  *
+ * Send the secret in the `x-revalidate-secret` header. The `?secret=` query
+ * parameter below still works but leaks into access logs — prefer the header.
+ *
  * @example Path-based revalidation (ISR pages):
  * GET /api/revalidate?secret=xxx&path=/default-channel/products/my-product
  *
@@ -297,17 +263,17 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
 	// Rate limit check
-	const clientIP = getClientIP(request);
-	const rateLimit = checkRateLimit(`get:${clientIP}`);
+	const clientIP = clientIp(request);
+	const limit = await checkRateLimit(`get:${clientIP}`);
 
-	if (!rateLimit.allowed) {
+	if (!limit.allowed) {
 		console.warn(`[Revalidate] Rate limited: ${clientIP}`);
 		return Response.json(
-			{ error: "Too many requests", resetIn: Math.ceil(rateLimit.resetIn / 1000) },
+			{ error: "Too many requests", resetIn: Math.ceil(limit.resetIn / 1000) },
 			{
 				status: 429,
 				headers: {
-					"Retry-After": Math.ceil(rateLimit.resetIn / 1000).toString(),
+					"Retry-After": Math.ceil(limit.resetIn / 1000).toString(),
 					"X-RateLimit-Remaining": "0",
 				},
 			},
@@ -315,9 +281,12 @@ export async function GET(request: NextRequest) {
 	}
 
 	const searchParams = request.nextUrl.searchParams;
-	const secret = searchParams.get("secret");
+	// Prefer the header: a query-string secret ends up in proxy/CDN access logs.
+	// `?secret=` stays accepted for existing integrations (SEC-11).
+	const secret = request.headers.get("x-revalidate-secret") ?? searchParams.get("secret");
+	const expectedSecret = process.env.REVALIDATE_SECRET;
 
-	if (!process.env.REVALIDATE_SECRET || secret !== process.env.REVALIDATE_SECRET) {
+	if (!expectedSecret || !secret || !timingSafeEqualStr(secret, expectedSecret)) {
 		return Response.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
