@@ -16,11 +16,15 @@
  *     response), uses a fresh agent per request (no pooled socket created by
  *     other code), and enforces a timeout and a response-size cap.
  *
+ * The operator allowlist (`UCP_WEBHOOK_ALLOWED_HOSTS`) only narrows the
+ * permitted hosts; it never switches the checks above off.
+ *
  * Runtime: needs `node:https` + `node:dns` (Next.js Node runtime). Where they
- * are unavailable (e.g. a Workers isolate without node HTTP modules) it falls
- * back to `fetch(…, { redirect: "manual" })` after the static check — on such
- * platforms the egress network cannot reach the origin's private ranges or a
- * metadata service anyway.
+ * are unavailable (Cloudflare Workers) it falls back to
+ * `fetch(…, { redirect: "manual" })` after the static check, reading the body
+ * with the same size cap — a Worker's `fetch` egresses from Cloudflare's edge,
+ * not from the origin's network, so it cannot reach the origin's private
+ * ranges or a cloud metadata service anyway.
  */
 
 import type { LookupAddress } from "node:dns";
@@ -114,8 +118,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
 	const node = await loadNodeModules();
 	if (!node) return fallbackFetch(guard.url, method, options, timeoutMs, maxBytes);
 
-	// An operator-allowlisted host is vouched for (may be internal by design).
-	const lookup = guard.allowlisted ? undefined : guardedLookup(node.dns);
+	const lookup = guardedLookup(node.dns);
 
 	return new Promise<Response>((resolve, reject) => {
 		const req = node.https.request(
@@ -129,7 +132,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
 						: {}),
 				},
 				agent: false,
-				...(lookup ? { lookup: lookup as unknown as typeof import("node:dns").lookup } : {}),
+				lookup: lookup as unknown as typeof import("node:dns").lookup,
 				signal: AbortSignal.timeout(timeoutMs),
 			},
 			(res) => {
@@ -181,11 +184,40 @@ async function fallbackFetch(
 		redirect: "manual",
 		signal: AbortSignal.timeout(timeoutMs),
 	});
-	const buf = await res.arrayBuffer();
-	if (buf.byteLength > maxBytes) throw new Error(`response exceeds ${maxBytes} bytes`);
+	const buf = await readCapped(res, maxBytes);
 	const nullBody = res.status === 204 || res.status === 205 || res.status === 304 || res.status === 0;
 	return new Response(nullBody ? null : buf, {
 		status: res.status >= 200 && res.status <= 599 ? res.status : 502,
 		headers: res.headers,
 	});
+}
+
+/** Read a response body, aborting as soon as it grows past `maxBytes`. */
+async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+	const declared = Number(res.headers.get("content-length"));
+	if (Number.isFinite(declared) && declared > maxBytes) {
+		await res.body?.cancel();
+		throw new Error(`response exceeds ${maxBytes} bytes`);
+	}
+	if (!res.body) return new Uint8Array(new ArrayBuffer(0));
+	const reader = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > maxBytes) {
+			await reader.cancel();
+			throw new Error(`response exceeds ${maxBytes} bytes`);
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(new ArrayBuffer(size));
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return out;
 }

@@ -16,20 +16,16 @@
  * Callers must not fetch agent-supplied URLs directly — use `safeFetch`.
  */
 
-export type UrlGuardResult =
-	| {
-			ok: true;
-			url: URL;
-			/** True when the host matched the operator allowlist (operator vouches for it). */
-			allowlisted: boolean;
-	  }
-	| { ok: false; reason: string };
+export type UrlGuardResult = { ok: true; url: URL } | { ok: false; reason: string };
 
 export interface OutboundUrlOptions {
 	/**
 	 * Optional operator allowlist of host suffixes. When non-empty, the host must
-	 * match one of them exactly or as a dot-suffix and the private-range
-	 * heuristics are skipped (the operator vouches for these hosts).
+	 * ALSO match one of them exactly or as a dot-suffix. It only narrows the
+	 * permitted targets: every private-range check (and, in `safeFetch`, the
+	 * resolved-address check) still applies — whoever controls DNS for an
+	 * allowlisted domain must not be able to point it at 127.0.0.1 or the
+	 * metadata service.
 	 */
 	allowlist?: readonly string[];
 }
@@ -58,7 +54,8 @@ function parseIPv4(host: string): IPv4 | null {
 	return octets as IPv4;
 }
 
-function isPrivateOrReservedIPv4([a, b, c]: IPv4): boolean {
+function isPrivateOrReservedIPv4([a, b, c, d]: IPv4): boolean {
+	if (a === 168 && b === 63 && c === 129 && d === 16) return true; // Azure wireserver (host agent)
 	if (a === 0) return true; // 0.0.0.0/8 "this network"
 	if (a === 10) return true; // private
 	if (a === 127) return true; // loopback
@@ -208,16 +205,16 @@ export function validateOutboundUrl(raw: string, options: OutboundUrlOptions = {
 
 	if (url.protocol !== "https:") return { ok: false, reason: "URL must use https" };
 	if (url.username || url.password) return { ok: false, reason: "credentials in URL not allowed" };
+	// Only the default https port: an agent-chosen port turns the store into a
+	// port scanner for public hosts. (WHATWG URL drops an explicit ":443".)
+	if (url.port !== "") return { ok: false, reason: "non-default port not allowed" };
 
 	const host = normalizedHost(url);
 	if (!host) return { ok: false, reason: "empty host" };
 
 	const allowlist = options.allowlist ?? [];
-	if (allowlist.length > 0) {
-		const allowed = allowlist.some((s) => host === s || host.endsWith("." + s));
-		return allowed
-			? { ok: true, url, allowlisted: true }
-			: { ok: false, reason: "host not in UCP_WEBHOOK_ALLOWED_HOSTS" };
+	if (allowlist.length > 0 && !allowlist.some((s) => host === s || host.endsWith("." + s))) {
+		return { ok: false, reason: "host not in UCP_WEBHOOK_ALLOWED_HOSTS" };
 	}
 
 	if (isInternalHostname(host)) return { ok: false, reason: "internal hostname not allowed" };
@@ -225,19 +222,19 @@ export function validateOutboundUrl(raw: string, options: OutboundUrlOptions = {
 	if (parseIPv4(host)) {
 		return isBlockedIpAddress(host)
 			? { ok: false, reason: "private/reserved IPv4 address" }
-			: { ok: true, url, allowlisted: false };
+			: { ok: true, url };
 	}
 	if (host.includes(":")) {
 		return isBlockedIpAddress(host)
 			? { ok: false, reason: "private/reserved IPv6 address" }
-			: { ok: true, url, allowlisted: false };
+			: { ok: true, url };
 	}
 
 	// Numeric-only host (WHATWG URL normalises decimal/octal/hex IPv4 forms to a
 	// dotted quad, so this is defense-in-depth for non-WHATWG parsers).
 	if (/^(0x[0-9a-f]+|\d+)$/.test(host)) return { ok: false, reason: "numeric host not allowed" };
 
-	return { ok: true, url, allowlisted: false };
+	return { ok: true, url };
 }
 
 /** Validate an agent-supplied webhook URL (applies `UCP_WEBHOOK_ALLOWED_HOSTS`). */
