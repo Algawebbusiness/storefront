@@ -19,7 +19,9 @@ const ALLOWED_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
 /** The link target to render, or `#` when the URL is not safe. */
 export function safeRichTextHref(url: string | undefined | null): string {
 	if (!url) return "#";
-	const trimmed = url.trim();
+	// Browsers remove ASCII tab/LF/CR anywhere in a URL before parsing it, so
+	// "/\t/evil.example" is "//evil.example" to them — strip them first.
+	const trimmed = url.replace(/[\t\n\r]/g, "").trim();
 	if (trimmed.startsWith("#")) return trimmed;
 	// Site-relative path, but not protocol-relative (`//host`) or `/\host`,
 	// which browsers resolve to another origin.

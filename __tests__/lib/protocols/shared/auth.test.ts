@@ -253,7 +253,8 @@ describe("verifyAgentRequest — signed request path", () => {
 			const r = await verifyAgentRequest(await signedRequest({ body: "{}", agent: "openai-prod", nonce }));
 			expect(r.ok, nonce).toBe(false);
 		}
-		for (const timestamp of [`${now}.5`, `${now}e0`, ` ${now}`, `0x${now.toString(16)}`]) {
+		// (Headers trims surrounding whitespace, so " 123" would not exercise the check.)
+		for (const timestamp of [`${now}.5`, `${now}e0`, `+${now}`, `${now} 1`, `0x${now.toString(16)}`]) {
 			const r = await verifyAgentRequest(
 				await signedRequest({ body: "{}", agent: "openai-prod", timestamp }),
 			);

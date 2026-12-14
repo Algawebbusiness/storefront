@@ -209,9 +209,9 @@ export async function saleorTokenRefresh(saleorRefreshToken: string): Promise<Sa
 	} catch {
 		return { ok: false, transient: true };
 	}
-	// 5xx / 429 → Saleor-side trouble, not a verdict on the token.
-	if (res.status >= 500 || res.status === 429) return { ok: false, transient: true };
-	if (!res.ok) return { ok: false, transient: false };
+	// Saleor answers a bad refresh token with HTTP 200 + GraphQL errors; any
+	// non-2xx (5xx, 429, a WAF/proxy 403) is not a verdict on the token.
+	if (!res.ok) return { ok: false, transient: true };
 
 	let json: { data?: SaleorTokenRefreshResult; errors?: Array<{ message: string }> };
 	try {

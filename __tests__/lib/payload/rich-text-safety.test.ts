@@ -39,6 +39,10 @@ describe("safeRichTextHref", () => {
 			"vbscript:msgbox(1)",
 			"//evil.example/path",
 			"/\\evil.example",
+			// Browsers drop tabs/newlines anywhere in a URL: these become "//evil.example".
+			"/\t/evil.example",
+			"/\n/evil.example",
+			"/\r\n/evil.example",
 		]) {
 			expect(safeRichTextHref(h)).toBe("#");
 		}

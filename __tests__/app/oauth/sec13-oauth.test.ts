@@ -220,3 +220,31 @@ describe("SEC-13: OAuth refresh rotation, revoke, cache headers, client scopes",
 		expect(tokens.verifyJwt(body.access_token)!.scope).toBe("profile");
 	});
 });
+
+describe("SEC-13: saleorTokenRefresh outcome classification", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+	});
+
+	async function realRefresh() {
+		vi.stubEnv("NEXT_PUBLIC_SALEOR_API_URL", "https://saleor.example/graphql/");
+		vi.resetModules();
+		const actual = await vi.importActual<typeof import("@/lib/oauth/saleor-auth")>("@/lib/oauth/saleor-auth");
+		return actual.saleorTokenRefresh;
+	}
+
+	it("an HTTP 403 in front of Saleor (WAF, proxy) does not burn the refresh token", async () => {
+		const refresh = await realRefresh();
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("blocked", { status: 403 }));
+		expect(await refresh("rt")).toEqual({ ok: false, transient: true });
+	});
+
+	it("Saleor rejecting the token is definite", async () => {
+		const refresh = await realRefresh();
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			Response.json({ data: { tokenRefresh: { token: null, errors: [{ message: "Invalid token" }] } } }),
+		);
+		expect(await refresh("rt")).toEqual({ ok: false, transient: false });
+	});
+});

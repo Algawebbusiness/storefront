@@ -30,7 +30,19 @@ export function isValidChannelSlug(channel: unknown): channel is string {
  * @param defaultPath path under `/<channel>` used when the candidate is rejected
  *                    (e.g. "/login"; "" for the channel home)
  */
+let warnedMissingBase = false;
+
 export function resolveAuthRedirectUrl(candidate: unknown, channel: string, defaultPath: string): string {
+	if (
+		!process.env.NEXT_PUBLIC_STOREFRONT_URL &&
+		process.env.NODE_ENV === "production" &&
+		!warnedMissingBase
+	) {
+		warnedMissingBase = true;
+		console.error(
+			"[auth] NEXT_PUBLIC_STOREFRONT_URL is not set: account e-mail links (reset, confirmation) will point at http://localhost:3000",
+		);
+	}
 	const base = new URL(getBaseUrl());
 	const fallback = new URL(`/${channel}${defaultPath}`, base.origin).href;
 
