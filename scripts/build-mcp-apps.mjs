@@ -16,6 +16,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { gzipSync } from "node:zlib";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,10 +41,16 @@ if (views.length === 0) {
 
 console.log(`[build-mcp-apps] building ${views.length} view(s): ${views.join(", ")}`);
 
+// Run Vite's CLI through the current Node binary instead of spawning
+// `pnpm exec vite`: with `shell: false`, Windows cannot spawn the `pnpm`
+// shim (`pnpm.cmd` / `pnpm.ps1`), so the build failed there with exit null.
+const require = createRequire(import.meta.url);
+const viteBin = path.join(path.dirname(require.resolve("vite/package.json")), "bin", "vite.js");
+
 for (const view of views) {
 	const result = spawnSync(
-		"pnpm",
-		["exec", "vite", "build", "--config", path.join(mcpAppsDir, "vite.config.ts")],
+		process.execPath,
+		[viteBin, "build", "--config", path.join(mcpAppsDir, "vite.config.ts")],
 		{
 			cwd: repoRoot,
 			stdio: "inherit",
@@ -52,6 +59,7 @@ for (const view of views) {
 		},
 	);
 	if (result.status !== 0) {
+		if (result.error) console.error(`[build-mcp-apps] spawn error: ${result.error.message}`);
 		console.error(`[build-mcp-apps] vite build failed for "${view}" with exit ${result.status}`);
 		process.exit(result.status ?? 1);
 	}
