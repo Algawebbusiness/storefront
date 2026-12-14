@@ -46,7 +46,18 @@ export interface SaleorOrderRefundData {
 	};
 }
 
-export type SaleorRefundOutcome = { ok: true; orderStatus: string } | { ok: false; reason: string };
+export type SaleorRefundOutcome =
+	| { ok: true; orderStatus: string }
+	| {
+			ok: false;
+			reason: string;
+			/**
+			 * The request may have reached Saleor (network error, 5xx, unreadable
+			 * response): the refund may or may not have happened. Never retry
+			 * automatically on an uncertain failure (SEC-07).
+			 */
+			uncertain?: boolean;
+	  };
 
 /**
  * Trigger a Saleor `orderRefund` for the given order. Returns the post-refund
@@ -82,7 +93,11 @@ export async function triggerSaleorRefund(params: {
 		});
 
 		if (!res.ok) {
-			return { ok: false, reason: `Saleor HTTP ${res.status}` };
+			return {
+				ok: false,
+				reason: `Saleor HTTP ${res.status}`,
+				...(res.status >= 500 ? { uncertain: true } : {}),
+			};
 		}
 
 		const json = (await res.json()) as {
@@ -96,13 +111,13 @@ export async function triggerSaleorRefund(params: {
 
 		const data = json.data?.orderRefund;
 		if (!data) {
-			return { ok: false, reason: "Empty orderRefund response" };
+			return { ok: false, reason: "Empty orderRefund response", uncertain: true };
 		}
 		if (data.errors.length > 0) {
 			return { ok: false, reason: data.errors.map((e) => e.message).join("; ") };
 		}
 		if (!data.order) {
-			return { ok: false, reason: "Saleor refund returned no order" };
+			return { ok: false, reason: "Saleor refund returned no order", uncertain: true };
 		}
 
 		return { ok: true, orderStatus: data.order.status };
@@ -110,6 +125,63 @@ export async function triggerSaleorRefund(params: {
 		return {
 			ok: false,
 			reason: `Refund request failed: ${err instanceof Error ? err.message : String(err)}`,
+			uncertain: true,
 		};
+	}
+}
+
+/** Amounts Saleor has already refunded (or is refunding) for an order. */
+export const ORDER_REFUND_STATE_QUERY = `
+	query ProtocolOrderRefundState($id: ID!) {
+		order(id: $id) {
+			id
+			totalRefunded {
+				amount
+				currency
+			}
+			totalRefundPending {
+				amount
+				currency
+			}
+		}
+	}
+`;
+
+export type SaleorRefundState =
+	{ ok: true; refundedOrPendingMajorUnits: number } | { ok: false; reason: string };
+
+/**
+ * Ask Saleor how much of the order is already refunded or being refunded
+ * (SEC-07). Uses the same admin credential as `triggerSaleorRefund`, so it is
+ * available exactly when an automatic refund is.
+ */
+export async function fetchSaleorRefundState(orderId: string): Promise<SaleorRefundState> {
+	const apiUrl = process.env.NEXT_PUBLIC_SALEOR_API_URL;
+	const appToken = process.env.SALEOR_APP_TOKEN;
+	if (!apiUrl || !appToken) return { ok: false, reason: "unconfigured" };
+
+	try {
+		const res = await fetch(apiUrl, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${appToken}` },
+			body: JSON.stringify({ query: ORDER_REFUND_STATE_QUERY, variables: { id: orderId } }),
+		});
+		if (!res.ok) return { ok: false, reason: `Saleor HTTP ${res.status}` };
+		const json = (await res.json()) as {
+			data?: {
+				order: { totalRefunded: { amount: number }; totalRefundPending: { amount: number } } | null;
+			};
+			errors?: Array<{ message: string }>;
+		};
+		const order = json.data?.order;
+		if (json.errors?.length || !order) {
+			return { ok: false, reason: json.errors?.map((e) => e.message).join("; ") ?? "Order not found" };
+		}
+		return {
+			ok: true,
+			refundedOrPendingMajorUnits: order.totalRefunded.amount + order.totalRefundPending.amount,
+		};
+	} catch (err) {
+		return { ok: false, reason: err instanceof Error ? err.message : String(err) };
 	}
 }

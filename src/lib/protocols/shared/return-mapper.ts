@@ -87,7 +87,8 @@ export type ReturnEligibility =
 	| { ok: false; code: "already_returned"; message: string }
 	| { ok: false; code: "window_expired"; message: string }
 	| { ok: false; code: "not_paid"; message: string }
-	| { ok: false; code: "unknown_line"; message: string };
+	| { ok: false; code: "unknown_line"; message: string }
+	| { ok: false; code: "invalid_quantity"; message: string };
 
 const returnsStore = new Map<string, OrderReturn>();
 
@@ -107,7 +108,9 @@ function getReturnWindowDays(): number {
  * Three guardrails:
  *   1. Order must be paid (Saleor `isPaid`).
  *   2. Order created date must be within the `RETURN_WINDOW_DAYS` window.
- *   3. Every requested `line_id` must exist on the order.
+ *   3. Every requested `line_id` must exist on the order, and the units
+ *      requested per line (summed, so a repeated line_id can't sneak past)
+ *      must not exceed the units ordered (SEC-07).
  *
  * "Already returned" detection isn't possible without the C2 Saleor status
  * field; we instead check our local store for an existing terminal return.
@@ -144,13 +147,25 @@ export function checkReturnEligibility(
 	}
 
 	if (requestedLines && requestedLines.length > 0) {
-		const orderLineIds = new Set(order.lines.map((l) => l.id));
+		const orderedQty = new Map(order.lines.map((l) => [l.id, l.quantity]));
+		const requestedQty = new Map<string, number>();
 		for (const reqLine of requestedLines) {
-			if (!orderLineIds.has(reqLine.line_id)) {
+			if (!orderedQty.has(reqLine.line_id)) {
 				return {
 					ok: false,
 					code: "unknown_line",
 					message: `Line ${reqLine.line_id} is not on order ${order.id}`,
+				};
+			}
+			requestedQty.set(reqLine.line_id, (requestedQty.get(reqLine.line_id) ?? 0) + reqLine.quantity);
+		}
+		for (const [lineId, qty] of requestedQty) {
+			const ordered = orderedQty.get(lineId) ?? 0;
+			if (qty > ordered) {
+				return {
+					ok: false,
+					code: "invalid_quantity",
+					message: `Line ${lineId}: ${qty} requested but only ${ordered} ordered`,
 				};
 			}
 		}

@@ -36,10 +36,23 @@ import {
 	type ReturnLineRequest,
 	type ReturnReason,
 } from "@/lib/protocols/shared/return-mapper";
-import { triggerSaleorRefund } from "@/lib/protocols/shared/return-queries";
+import { fetchSaleorRefundState, triggerSaleorRefund } from "@/lib/protocols/shared/return-queries";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { getStore } from "@/lib/store";
 import { saleorQuery } from "@/mcp-server/saleor-client";
+
+/**
+ * Durable "this order has been (or may have been) refunded" marker (SEC-07).
+ * Claimed with an atomic setnx before Saleor's orderRefund runs and kept
+ * after a successful or uncertain refund, so a repeat request is refused on
+ * any instance and after restarts — the returns list itself is still an
+ * in-memory cache. Outlives any sane return window.
+ */
+const REFUND_MARKER_TTL_S = 400 * 24 * 60 * 60;
+function refundMarkerKey(orderId: string): string {
+	return `order-refund:${orderId}`;
+}
 
 interface ReturnRouteBody {
 	reason?: string;
@@ -183,11 +196,45 @@ export const POST = withUcpRoute<OrderParams>(
 		try {
 			const eligibility = checkReturnEligibility(order, lines, listReturnsForOrder(id));
 			if (!eligibility.ok) {
-				const status = eligibility.code === "unknown_line" ? 400 : 409;
+				const status =
+					eligibility.code === "unknown_line" || eligibility.code === "invalid_quantity" ? 400 : 409;
 				return signedJsonResponse(
 					{ error: { code: eligibility.code, message: eligibility.message } },
 					{ status },
 				);
+			}
+
+			const store = getStore();
+			if ((await store.get(refundMarkerKey(id))) !== null) {
+				return signedJsonResponse(
+					{ error: { code: "already_returned", message: "A refund for this order was already initiated" } },
+					{ status: 409 },
+				);
+			}
+
+			const isFullOrderRefund = (!lines || lines.length === 0) && refundMethod === "original_payment";
+			if (isFullOrderRefund) {
+				// Atomic claim: only one request (on any instance) may refund this order.
+				const claimed = await store.setnx(
+					refundMarkerKey(id),
+					JSON.stringify({ agent_id: auth.agent.id, at: new Date().toISOString() }),
+					REFUND_MARKER_TTL_S,
+				);
+				if (!claimed) {
+					return signedJsonResponse(
+						{ error: { code: "already_returned", message: "A refund for this order was already initiated" } },
+						{ status: 409 },
+					);
+				}
+				// Saleor is the source of truth for refunds made elsewhere (admin,
+				// an expired marker). Keep the marker: the order IS refunded.
+				const state = await fetchSaleorRefundState(order.id);
+				if (state.ok && state.refundedOrPendingMajorUnits > 0) {
+					return signedJsonResponse(
+						{ error: { code: "already_returned", message: "Order has already been refunded" } },
+						{ status: 409 },
+					);
+				}
 			}
 
 			const input: CreateReturnInput = {
@@ -207,7 +254,6 @@ export const POST = withUcpRoute<OrderParams>(
 			// trigger the Saleor orderRefund immediately. Partial / store-credit
 			// flows stay `pending` and the merchant completes them from Saleor
 			// admin until a later phase handles fulfillment-line mapping.
-			const isFullOrderRefund = (!lines || lines.length === 0) && refundMethod === "original_payment";
 			if (isFullOrderRefund) {
 				const refundResult = await triggerSaleorRefund({
 					orderId: order.id,
@@ -217,21 +263,28 @@ export const POST = withUcpRoute<OrderParams>(
 					// Saleor accepted the refund; webhook (ORDER_REFUNDED) will move
 					// us to `refunded` once payment settles.
 					record = updateReturnStatus(record.id, "approved") ?? record;
-				} else if (refundResult.reason !== "unconfigured") {
-					// Real refund failure — surface as 502 so the agent can retry.
+				} else if (refundResult.reason === "unconfigured") {
+					// No refund happened; keep `pending` and let the merchant finish it
+					// in Saleor admin. Release the claim — nothing was refunded.
+					await store.del(refundMarkerKey(id));
+				} else {
 					console.warn(`[returns] Saleor refund failed for ${record.id}: ${refundResult.reason}`);
+					// A definite refusal can be retried; an uncertain outcome keeps the
+					// claim so nothing refunds twice — the merchant reconciles it.
+					if (!refundResult.uncertain) await store.del(refundMarkerKey(id));
 					return signedJsonResponse(
 						{
 							error: {
 								code: "refund_failed",
-								message: `Refund could not be initiated: ${refundResult.reason}`,
+								message: refundResult.uncertain
+									? "Refund outcome unknown; it will not be retried automatically. Contact the merchant."
+									: `Refund could not be initiated: ${refundResult.reason}`,
 							},
 							return_id: record.id,
 						},
 						{ status: 502 },
 					);
 				}
-				// `unconfigured` ⇒ keep `pending`; merchant finishes via Saleor admin.
 			}
 
 			const ucpMeta = await buildUcpMeta(auth.profileUrl);
