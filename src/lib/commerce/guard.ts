@@ -7,7 +7,7 @@
  * Authentication happens before this (`verifyAgentRequest` → `toPrincipal`);
  * ownership and the money path (completion lock, spend reservation, approval
  * gate, pinned charge) stay in the services that own them
- * (`completeCheckoutForAgent`, `loadOwnedCheckout`). This keeps one place
+ * (`completeCheckout`, `loadOwnedCheckout` in `commerce/services`). This keeps one place
  * where scope and limits are checked and every call is audited, without
  * moving the money-path ordering that the security fixes depend on.
  *

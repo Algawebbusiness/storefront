@@ -23,7 +23,7 @@ import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { mcpError, runMcpTool, tagStatus, type McpCaller, type McpShopContext } from "../caller";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
+import { loadOwnedCheckout } from "@/lib/commerce/services/checkout";
 
 const RESOURCE_URI = APP_RESOURCES.checkoutSummary.uri;
 const KIND = "checkout-summary";

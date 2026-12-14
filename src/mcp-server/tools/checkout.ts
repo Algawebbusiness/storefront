@@ -16,28 +16,21 @@ import { mapCheckoutToCartPreview } from "../apps/cart-preview-mapper";
 import { mapCheckoutToCheckoutSummary } from "../apps/checkout-summary-mapper";
 import { mapOrderToOrderReceipt } from "../apps/order-receipt-mapper";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import {
-	CHECKOUT_CREATE_MUTATION,
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_EMAIL_UPDATE_MUTATION,
-	CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-	CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
-	CHECKOUT_ADD_PROMO_CODE_MUTATION,
-	UPDATE_METADATA_MUTATION,
-	type CheckoutCreateData,
-	type CheckoutByIdData,
-	type CheckoutEmailUpdateData,
-	type CheckoutShippingAddressUpdateData,
-	type CheckoutBillingAddressUpdateData,
-	type CheckoutDeliveryMethodUpdateData,
-	type CheckoutAddPromoCodeData,
-	type UpdateMetadataData,
-} from "@/lib/commerce/saleor/checkout.queries";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
-import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
-import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
+	addPromoCode,
+	canonicalToLegacyProtocolCheckout,
+	createCheckout,
+	fetchCheckout,
+	loadOwnedCheckout,
+	setBillingAddress,
+	setCheckoutEmail,
+	setDeliveryMethod,
+	setShippingAddress,
+	updateCheckoutMetadata,
+} from "@/lib/commerce/services/checkout";
+import { completeCheckout, fetchCompletedOrder } from "@/lib/commerce/services/checkout-completion";
+import { processStripePayment } from "@/lib/protocols/shared/payment";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { withIdempotencyKey } from "@/lib/commerce/identity/idempotency";
@@ -100,45 +93,41 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 		async ({ line_items, email, channel }) =>
 			runMcpTool(ctx, { action: "create_checkout", scope: "checkout.create" }, async ({ caller, note }) => {
 				// Create checkout with lines
-				const createResult = await saleorQuery<CheckoutCreateData>(CHECKOUT_CREATE_MUTATION, {
-					input: {
-						channel,
-						lines: line_items.map((li) => ({
-							variantId: li.variant_id,
-							quantity: li.quantity,
-						})),
-						...(email && { email }),
-					},
+				const created = await createCheckout({
+					channel,
+					lines: line_items.map((li) => ({
+						variantId: li.variant_id,
+						quantity: li.quantity,
+					})),
+					email,
 				});
 
-				if (!createResult.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${createResult.error}` }] };
+				if (!created.ok) {
+					return { content: [{ type: "text" as const, text: `Error: ${created.error.message}` }] };
 				}
 
-				const { checkout, errors } = createResult.data.checkoutCreate;
+				const { errors } = created.value;
 
 				if (errors.length > 0) {
 					return {
 						content: [
 							{
 								type: "text" as const,
-								text: JSON.stringify({ errors: errors.map((e) => e.message) }, null, 2),
+								text: JSON.stringify({ errors }, null, 2),
 							},
 						],
 					};
 				}
 
-				if (!checkout) {
+				if (!created.value.checkout) {
 					return { content: [{ type: "text" as const, text: "Error: No checkout returned" }] };
 				}
+				const checkout = canonicalToLegacyProtocolCheckout(created.value.checkout);
 
 				// Bind the checkout to the caller (SEC-04) — without the binding no one,
 				// including the caller, could use it through the ownership guard.
-				const bind = await saleorQuery<UpdateMetadataData>(UPDATE_METADATA_MUTATION, {
-					id: checkout.id,
-					input: ownershipBindingMetadata(caller),
-				});
-				if (!bind.ok || bind.data.updateMetadata.errors.length > 0) {
+				const bind = await updateCheckoutMetadata(checkout.id, ownershipBindingMetadata(caller));
+				if (!bind.ok || bind.value.errors.length > 0) {
 					note({
 						resourceId: checkout.id,
 						statusCode: 500,
@@ -210,81 +199,60 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 					const allErrors: string[] = [];
 
 					if (email) {
-						const r = await saleorQuery<CheckoutEmailUpdateData>(CHECKOUT_EMAIL_UPDATE_MUTATION, {
-							id: checkout_id,
-							email,
-						});
+						const r = await setCheckoutEmail(checkout_id, email);
 						if (!r.ok) {
-							allErrors.push(`Email update failed: ${r.error}`);
-						} else if (r.data.checkoutEmailUpdate.errors.length > 0) {
-							allErrors.push(...r.data.checkoutEmailUpdate.errors.map((e) => `Email: ${e.message}`));
+							allErrors.push(`Email update failed: ${r.error.message}`);
+						} else if (r.value.errors.length > 0) {
+							allErrors.push(...r.value.errors.map((message) => `Email: ${message}`));
 						}
 					}
 
 					if (shipping_address) {
-						const r = await saleorQuery<CheckoutShippingAddressUpdateData>(
-							CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,
-							{ id: checkout_id, shippingAddress: shipping_address },
-						);
+						const r = await setShippingAddress(checkout_id, shipping_address);
 						if (!r.ok) {
-							allErrors.push(`Shipping address update failed: ${r.error}`);
-						} else if (r.data.checkoutShippingAddressUpdate.errors.length > 0) {
-							allErrors.push(
-								...r.data.checkoutShippingAddressUpdate.errors.map((e) => `Shipping address: ${e.message}`),
-							);
+							allErrors.push(`Shipping address update failed: ${r.error.message}`);
+						} else if (r.value.errors.length > 0) {
+							allErrors.push(...r.value.errors.map((message) => `Shipping address: ${message}`));
 						}
 					}
 
 					if (billing_address) {
-						const r = await saleorQuery<CheckoutBillingAddressUpdateData>(
-							CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
-							{ id: checkout_id, billingAddress: billing_address },
-						);
+						const r = await setBillingAddress(checkout_id, billing_address);
 						if (!r.ok) {
-							allErrors.push(`Billing address update failed: ${r.error}`);
-						} else if (r.data.checkoutBillingAddressUpdate.errors.length > 0) {
-							allErrors.push(
-								...r.data.checkoutBillingAddressUpdate.errors.map((e) => `Billing address: ${e.message}`),
-							);
+							allErrors.push(`Billing address update failed: ${r.error.message}`);
+						} else if (r.value.errors.length > 0) {
+							allErrors.push(...r.value.errors.map((message) => `Billing address: ${message}`));
 						}
 					}
 
 					if (delivery_method_id) {
-						const r = await saleorQuery<CheckoutDeliveryMethodUpdateData>(
-							CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
-							{ id: checkout_id, deliveryMethodId: delivery_method_id },
-						);
+						const r = await setDeliveryMethod(checkout_id, delivery_method_id);
 						if (!r.ok) {
-							allErrors.push(`Delivery method update failed: ${r.error}`);
-						} else if (r.data.checkoutDeliveryMethodUpdate.errors.length > 0) {
-							allErrors.push(
-								...r.data.checkoutDeliveryMethodUpdate.errors.map((e) => `Delivery method: ${e.message}`),
-							);
+							allErrors.push(`Delivery method update failed: ${r.error.message}`);
+						} else if (r.value.errors.length > 0) {
+							allErrors.push(...r.value.errors.map((message) => `Delivery method: ${message}`));
 						}
 					}
 
 					if (promo_code) {
-						const r = await saleorQuery<CheckoutAddPromoCodeData>(CHECKOUT_ADD_PROMO_CODE_MUTATION, {
-							checkoutId: checkout_id,
-							promoCode: promo_code,
-						});
+						const r = await addPromoCode(checkout_id, promo_code);
 						if (!r.ok) {
-							allErrors.push(`Promo code failed: ${r.error}`);
-						} else if (r.data.checkoutAddPromoCode.errors.length > 0) {
-							allErrors.push(...r.data.checkoutAddPromoCode.errors.map((e) => `Promo code: ${e.message}`));
+							allErrors.push(`Promo code failed: ${r.error.message}`);
+						} else if (r.value.errors.length > 0) {
+							allErrors.push(...r.value.errors.map((message) => `Promo code: ${message}`));
 						}
 					}
 
 					// Fetch updated checkout state
-					const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, {
-						id: checkout_id,
-					});
+					const result = await fetchCheckout(checkout_id);
 
 					if (!result.ok) {
-						return { content: [{ type: "text" as const, text: `Error fetching checkout: ${result.error}` }] };
+						return {
+							content: [{ type: "text" as const, text: `Error fetching checkout: ${result.error.message}` }],
+						};
 					}
 
-					if (!result.data.checkout) {
+					if (!result.value) {
 						return { content: [{ type: "text" as const, text: "Checkout not found" }] };
 					}
 
@@ -293,7 +261,7 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 						statusCode: allErrors.length > 0 ? 207 : 200,
 					});
 
-					const summary = mapCheckoutToCheckoutSummary(result.data.checkout);
+					const summary = mapCheckoutToCheckoutSummary(canonicalToLegacyProtocolCheckout(result.value));
 					const payload =
 						allErrors.length > 0
 							? {
@@ -364,11 +332,10 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 						// approval gate, atomic spending-cap reservation, amount-pinned charge,
 						// completion lock, no second charge on retry.
 						let amountCents: number | undefined;
-						const outcome = await completeCheckoutForAgent({
+						const outcome = await completeCheckout({
 							checkoutId: checkout_id,
 							auth: caller,
-							paymentToken: payment_token,
-							paymentMethod: "spt",
+							charge: (checkoutId, amount) => processStripePayment(checkoutId, payment_token, "spt", amount),
 							onAmount: (cents) => {
 								amountCents = cents;
 							},
@@ -418,9 +385,9 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 						// Fetch the freshly-created order so we can render a real receipt.
 						// `checkoutComplete` only echoes back {id, number, status} — not
 						// enough for `OrderReceiptPayload`'s 7 fields.
-						const orderResult = await saleorQuery<OrderByIdData>(ORDER_BY_ID_QUERY, { id: order.id });
-						if (orderResult.ok && orderResult.data.order) {
-							const payload = mapOrderToOrderReceipt(orderResult.data.order);
+						const orderResult = await fetchCompletedOrder(order.id);
+						if (orderResult.ok && orderResult.value) {
+							const payload = mapOrderToOrderReceipt(orderResult.value);
 							return {
 								content: [
 									{

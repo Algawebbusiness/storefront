@@ -33,16 +33,15 @@ import { APP_RESOURCES } from "../apps/registry";
 import { mapCheckoutToCartPreview, mapCheckoutToCartPreviewFull } from "../apps/cart-preview-mapper";
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
-import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
+import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { mcpError, runMcpTool, tagStatus, type McpCaller, type McpShopContext } from "../caller";
-import { loadOwnedCheckout, type LoadOwnedCheckoutOptions } from "@/lib/protocols/shared/checkout-access";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import {
-	CHECKOUT_LINES_UPDATE_MUTATION,
-	CHECKOUT_LINES_DELETE_MUTATION,
-	type CheckoutLinesUpdateData,
-	type CheckoutLinesDeleteData,
-	type SaleorCheckout,
-} from "@/lib/commerce/saleor/checkout.queries";
+	canonicalToLegacyProtocolCheckout,
+	loadOwnedCheckout,
+	type OwnedCheckoutOptions,
+} from "@/lib/commerce/services/checkout";
+import { deleteCartLines, updateCartLines } from "@/lib/commerce/services/cart";
 
 const RESOURCE_URI = APP_RESOURCES.cartPreview.uri;
 const KIND = "cart-preview";
@@ -52,7 +51,7 @@ function notFoundResponse() {
 }
 
 /** Load a cart the (already guarded) caller owns (SEC-04). */
-async function loadCallerCart(caller: McpCaller, checkoutId: string, options: LoadOwnedCheckoutOptions = {}) {
+async function loadCallerCart(caller: McpCaller, checkoutId: string, options: OwnedCheckoutOptions = {}) {
 	const owned = await loadOwnedCheckout(checkoutId, caller, "Cart not found", options);
 	if (!owned.ok) {
 		return {
@@ -165,16 +164,13 @@ export function registerCartPreviewTools(server: McpServer, ctx: McpShopContext 
 					if (!loaded.ok) return loaded.result;
 
 					if (quantity === 0) {
-						const r = await saleorQuery<CheckoutLinesDeleteData>(CHECKOUT_LINES_DELETE_MUTATION, {
-							id: checkout_id,
-							linesIds: [line_id],
-						});
+						const r = await deleteCartLines(checkout_id, [line_id]);
 						if (!r.ok) {
-							return { content: [{ type: "text" as const, text: `Error: ${r.error}` }] };
+							return { content: [{ type: "text" as const, text: `Error: ${r.error.message}` }] };
 						}
-						const updated = r.data.checkoutLinesDelete.checkout;
+						const updated = r.value.checkout;
 						if (!updated) return notFoundResponse();
-						const payload = mapCheckoutToCartPreview(updated);
+						const payload = mapCheckoutToCartPreview(canonicalToLegacyProtocolCheckout(updated));
 						return {
 							content: [
 								{
@@ -185,16 +181,13 @@ export function registerCartPreviewTools(server: McpServer, ctx: McpShopContext 
 						};
 					}
 
-					const r = await saleorQuery<CheckoutLinesUpdateData>(CHECKOUT_LINES_UPDATE_MUTATION, {
-						id: checkout_id,
-						lines: [{ lineId: line_id, quantity }],
-					});
+					const r = await updateCartLines(checkout_id, [{ lineId: line_id, quantity }]);
 					if (!r.ok) {
-						return { content: [{ type: "text" as const, text: `Error: ${r.error}` }] };
+						return { content: [{ type: "text" as const, text: `Error: ${r.error.message}` }] };
 					}
-					const updated = r.data.checkoutLinesUpdate.checkout;
+					const updated = r.value.checkout;
 					if (!updated) return notFoundResponse();
-					const payload = mapCheckoutToCartPreview(updated);
+					const payload = mapCheckoutToCartPreview(canonicalToLegacyProtocolCheckout(updated));
 					return {
 						content: [
 							{

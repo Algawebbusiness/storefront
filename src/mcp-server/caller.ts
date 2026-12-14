@@ -14,7 +14,7 @@
  * Every commerce tool body runs inside {@link runMcpTool}, which calls the
  * shared `runGuarded` chain (scope → limits → activity log). Ownership and
  * the money path stay where they are for the REST routes:
- * `loadOwnedCheckout`, `completeCheckoutForAgent`, `callerOwnsOrder`.
+ * `loadOwnedCheckout`, `completeCheckout`, `callerOwnsOrder`.
  */
 import type { GuardContext } from "@/lib/commerce/guard";
 import { runGuarded } from "@/lib/commerce/guard";
