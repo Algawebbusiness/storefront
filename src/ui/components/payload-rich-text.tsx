@@ -6,10 +6,12 @@
  * Uses Tailwind prose classes for typography.
  */
 
+import { createElement } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { PayloadRichText, PayloadRichTextNode, PayloadMedia } from "@/lib/payload/types";
 import { getPayloadMediaUrl } from "@/lib/payload/client";
+import { safeHeadingTag, safeRichTextHref } from "@/lib/payload/rich-text-safety";
 
 interface PayloadRichTextProps {
 	content: PayloadRichText | null | undefined;
@@ -38,12 +40,8 @@ function RichTextNode({ node }: { node: PayloadRichTextNode }) {
 			);
 
 		case "heading": {
-			const Tag = (node.tag ?? "h2") as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-			return (
-				<Tag>
-					<InlineChildren nodes={node.children} />
-				</Tag>
-			);
+			// SEC-10: h1–h6 only, never an arbitrary element from CMS data.
+			return createElement(safeHeadingTag(node.tag), null, <InlineChildren nodes={node.children} />);
 		}
 
 		case "list": {
@@ -134,8 +132,8 @@ function InlineNode({ node }: { node: PayloadRichTextNode }) {
 
 	// Link
 	if (node.type === "link" || node.type === "autolink") {
-		const href = node.url ?? "#";
-		const isExternal = href.startsWith("http");
+		const href = safeRichTextHref(node.url); // SEC-10: no javascript:/data: links
+		const isExternal = /^(https?:|mailto:|tel:)/i.test(href);
 		if (isExternal) {
 			return (
 				<a

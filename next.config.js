@@ -62,10 +62,17 @@ const config = {
 		const isDev = process.env.NODE_ENV === "development";
 		// SECURITY: baseline hardening headers on every response.
 		// X-Frame-Options: DENY also covers OAuth consent/login (must never be
-		// framable -> clickjacking). A full Content-Security-Policy is deferred
-		// to Block 1 (needs a per-request nonce for the inline JSON-LD <script>
-		// blocks); see the remediation tracker in CLAUDE.md.
+		// framable -> clickjacking).
+		// CSP (code review SEC-10): only the directives that need no per-request
+		// nonce, so they can't break cached (cacheComponents/PPR) pages. A
+		// script-src policy is an open decision (nonce forces dynamic rendering;
+		// hashes or 'strict-dynamic' need a build-time inventory) — see
+		// docs/CODE_REVIEW_2026-12-13.md status table.
 		const securityHeaders = [
+			{
+				key: "Content-Security-Policy",
+				value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+			},
 			{ key: "X-Frame-Options", value: "DENY" },
 			{ key: "X-Content-Type-Options", value: "nosniff" },
 			{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
