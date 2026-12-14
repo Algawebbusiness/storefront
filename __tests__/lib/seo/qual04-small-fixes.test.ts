@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { buildWebSiteJsonLd } from "@/lib/seo/json-ld";
-import { parseSignatureHeader } from "@/lib/protocols/shared/response";
+import { parseSignatureHeader } from "@/lib/commerce/identity/request-signing";
 import robots from "@/app/robots";
 import { OrderReceipt } from "@/mcp-apps/src/components/OrderReceipt";
 

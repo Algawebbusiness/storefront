@@ -11,7 +11,7 @@
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
 import { removeLoyaltyCode } from "@/lib/protocols/shared/loyalty-mapper";
-import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
+import { loadOwnedCheckout } from "@/lib/commerce/services/checkout";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";

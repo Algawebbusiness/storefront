@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import {
-	signPayload,
-	verifySignature,
-	getSigningKey,
-	importPublicKeyFromBase64,
-} from "@/lib/protocols/shared/signing";
+import { signPayload, getSigningKey } from "@/lib/protocols/shared/signing";
+import { importPublicKeyFromBase64, verifySignature } from "@/lib/commerce/identity/request-signing";
 
 describe("Ed25519 signing — signPayload", () => {
 	it("returns a base64 string of length 88 (64-byte signature)", async () => {
@@ -104,8 +100,8 @@ describe("getSigningKey — environment handling", () => {
 
 		// Sign with the loaded key and verify against the same public key (re-imported).
 		const sig = await mod.signPayload({ test: true });
-		const importedPub = await mod.importPublicKeyFromBase64(toBase64(publicRaw));
-		await expect(mod.verifySignature({ test: true }, sig, importedPub)).resolves.toBe(true);
+		const importedPub = await importPublicKeyFromBase64(toBase64(publicRaw));
+		await expect(verifySignature({ test: true }, sig, importedPub)).resolves.toBe(true);
 	});
 });
 

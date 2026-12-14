@@ -24,7 +24,7 @@ vi.mock("@/lib/commerce/identity/authenticate", () => ({
 
 import { POST as createReturn } from "@/app/api/ucp/rest/orders/[id]/return/route";
 import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
-import { _resetReturnsStore } from "@/lib/protocols/shared/return-mapper";
+import { _resetReturnsStore } from "@/lib/commerce/services/return-records";
 
 function agentWithScopes(scopes: AgentIdentity["scope"]): AgentIdentity {
 	return {

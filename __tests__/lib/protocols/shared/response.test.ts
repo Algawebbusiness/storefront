@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	SIGNATURE_HEADER,
-	parseSignatureHeader,
 	signedJsonResponse,
 	signedProtocolDisabled,
 	signedUnauthorized,
 } from "@/lib/protocols/shared/response";
-import { getSigningKey, verifySignature } from "@/lib/protocols/shared/signing";
+import { getSigningKey } from "@/lib/protocols/shared/signing";
+import { parseSignatureHeader, verifySignature } from "@/lib/commerce/identity/request-signing";
 
 describe("signedJsonResponse", () => {
 	it("returns JSON body with a UCP-Signature header", async () => {

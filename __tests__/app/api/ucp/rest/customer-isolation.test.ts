@@ -22,7 +22,7 @@ const { GET: getSession } = await import("@/app/api/ucp/rest/checkout-sessions/[
 const { GET: pollApproval } = await import("@/app/api/ucp/rest/approvals/[id]/route");
 const { GET: pollReturn } = await import("@/app/api/ucp/rest/orders/[id]/return/[returnId]/route");
 const { createPendingApproval, _resetApprovalsState } = await import("@/lib/commerce/identity/approvals");
-const { createReturnRecord, _resetReturnsStore } = await import("@/lib/protocols/shared/return-mapper");
+const { createReturnRecord, _resetReturnsStore } = await import("@/lib/commerce/services/return-records");
 const { ownershipBindingMetadata } = await import("@/lib/commerce/identity/ownership");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 

@@ -11,7 +11,7 @@
  * description, so a recursive type would lie.
  */
 
-import { toMinorUnits } from "./money";
+import { decimalToMinor } from "@/lib/commerce/model/money";
 import type {
 	SaleorCatalogProduct,
 	SaleorCatalogVariant,
@@ -124,7 +124,7 @@ function priceFromRange(product: SaleorCatalogProduct): UcpCatalogPrice | null {
 }
 
 function toCatalogPrice(amount: number, currency: string): UcpCatalogPrice {
-	const minor = toMinorUnits({ amount, currency });
+	const minor = decimalToMinor({ amount, currency });
 	return { amount_cents: minor.amount, currency: minor.currency };
 }
 

@@ -30,7 +30,7 @@ const { POST: completeCheckout } = await import("@/app/api/ucp/rest/checkout-ses
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 const approvals = await import("@/lib/commerce/identity/approvals");
 const { _resetStore } = await import("@/lib/store");
-const { loadOwnedCheckout } = await import("@/lib/protocols/shared/checkout-access");
+const { loadOwnedCheckout } = await import("@/lib/commerce/services/checkout");
 const { acquireLock, checkoutCompletionLockKey } = await import("@/lib/commerce/identity/idempotency");
 
 const AGENT: AgentIdentity = {

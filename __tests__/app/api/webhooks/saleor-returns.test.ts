@@ -12,7 +12,7 @@ import {
 	_resetReturnsStore,
 	createReturnRecord,
 	getReturnRecord,
-} from "@/lib/protocols/shared/return-mapper";
+} from "@/lib/commerce/services/return-records";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(): SaleorOrder {
@@ -138,7 +138,7 @@ describe("Saleor webhook — ORDER_REFUNDED settles an approved full return (QUA
 	});
 
 	it("approved → refunded", async () => {
-		const { updateReturnStatus } = await import("@/lib/protocols/shared/return-mapper");
+		const { updateReturnStatus } = await import("@/lib/commerce/services/return-records");
 		const rec = await createReturnRecord(
 			{
 				order_id: "ord_1",

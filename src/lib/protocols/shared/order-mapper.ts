@@ -4,7 +4,7 @@
 
 import type { ProtocolAddress, ProtocolLineItem, ProtocolMoney, UcpTotals } from "./types";
 import type { SaleorOrder, SaleorOrderAddress } from "@/lib/commerce/saleor/order.queries";
-import { normalizeCurrency, toMinorUnits } from "./money";
+import { decimalToMinor, normalizeCurrency } from "@/lib/commerce/model/money";
 
 const STOREFRONT_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000";
 
@@ -78,8 +78,8 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 		variant_id: line.id,
 		name: line.variantName ? `${line.productName} - ${line.variantName}` : line.productName,
 		quantity: line.quantity,
-		unit_price: toMinorUnits(line.unitPrice.gross),
-		total_price: toMinorUnits(line.totalPrice.gross),
+		unit_price: decimalToMinor(line.unitPrice.gross),
+		total_price: decimalToMinor(line.totalPrice.gross),
 		...(line.thumbnail && { image_url: line.thumbnail.url }),
 	}));
 
@@ -88,11 +88,11 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 
 	const totals: UcpTotals = {
 		currency: normalizeCurrency(currency),
-		subtotal_cents: toMinorUnits(order.subtotal.gross).amount,
-		tax_cents: toMinorUnits(order.total.tax).amount,
-		shipping_cents: toMinorUnits(order.shippingPrice.gross).amount,
-		discount_cents: toMinorUnits({ amount: totalDiscountAmount, currency }).amount,
-		total_cents: toMinorUnits(order.total.gross).amount,
+		subtotal_cents: decimalToMinor(order.subtotal.gross).amount,
+		tax_cents: decimalToMinor(order.total.tax).amount,
+		shipping_cents: decimalToMinor(order.shippingPrice.gross).amount,
+		discount_cents: decimalToMinor({ amount: totalDiscountAmount, currency }).amount,
+		total_cents: decimalToMinor(order.total.gross).amount,
 	};
 
 	return {
@@ -111,12 +111,12 @@ export function mapOrderToProtocol(order: SaleorOrder): ProtocolOrder {
 		shipping_method: order.deliveryMethod
 			? {
 					name: order.deliveryMethod.name,
-					price: toMinorUnits(order.shippingPrice.gross),
+					price: decimalToMinor(order.shippingPrice.gross),
 				}
 			: null,
 		discounts: order.discounts.map((d) => ({
 			name: d.name ?? "Discount",
-			amount: toMinorUnits(d.amount),
+			amount: decimalToMinor(d.amount),
 		})),
 		continue_url: `${STOREFRONT_URL}/orders/${order.number}`,
 	};

@@ -21,7 +21,7 @@ vi.mock("@/lib/commerce/identity/authenticate", () => ({
 
 const { POST: createReturn } = await import("@/app/api/ucp/rest/orders/[id]/return/route");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
-const { _resetReturnsStore } = await import("@/lib/protocols/shared/return-mapper");
+const { _resetReturnsStore } = await import("@/lib/commerce/services/return-records");
 
 const AGENT: AgentIdentity = {
 	id: "openai-test",

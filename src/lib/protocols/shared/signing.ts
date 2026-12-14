@@ -17,18 +17,6 @@
  *   - any other NODE_ENV → generates an ephemeral keypair with a warning
  */
 
-/**
- * @deprecated Request-verification primitives moved to
- * `@/lib/commerce/identity/request-signing` (channel-architecture step 6).
- */
-export {
-	buildSigningString,
-	importPublicKeyFromBase64,
-	sha256Hex,
-	verifyDetached,
-	verifySignature,
-} from "@/lib/commerce/identity/request-signing";
-
 export interface SigningKey {
 	privateKey: CryptoKey;
 	publicKey: CryptoKey;

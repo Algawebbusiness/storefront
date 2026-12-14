@@ -8,7 +8,7 @@ import type {
 	SaleorCheckoutAddress,
 	SaleorShippingMethod,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { normalizeCurrency, toMinorUnits } from "./money";
+import { decimalToMinor, normalizeCurrency } from "@/lib/commerce/model/money";
 import { saleorToProtocol } from "./address";
 import { extractContextFromMetadata } from "./context-mapper";
 import type { ProtocolAddress, SaleorAddress } from "./types";
@@ -93,7 +93,7 @@ function mapShippingMethod(method: SaleorShippingMethod): ProtocolShippingMethod
 	return {
 		id: method.id,
 		name: method.name,
-		price: toMinorUnits(method.price),
+		price: decimalToMinor(method.price),
 		...(method.minimumDeliveryDays != null && { estimated_days_min: method.minimumDeliveryDays }),
 		...(method.maximumDeliveryDays != null && { estimated_days_max: method.maximumDeliveryDays }),
 	};
@@ -112,19 +112,19 @@ export function mapCheckoutToProtocol(checkout: SaleorCheckout): ProtocolCheckou
 			variant_id: line.variant.id,
 			name: `${line.variant.product.name} - ${line.variant.name}`,
 			quantity: line.quantity,
-			unit_price: toMinorUnits(line.unitPrice.gross),
-			total_price: toMinorUnits(line.totalPrice.gross),
+			unit_price: decimalToMinor(line.unitPrice.gross),
+			total_price: decimalToMinor(line.totalPrice.gross),
 			...(image && { image_url: image }),
 		};
 	});
 
 	const totals: UcpTotals = {
 		currency: normalizeCurrency(currency),
-		subtotal_cents: toMinorUnits(checkout.subtotalPrice.gross).amount,
-		tax_cents: toMinorUnits(checkout.totalPrice.tax).amount,
-		shipping_cents: toMinorUnits(checkout.shippingPrice.gross).amount,
-		discount_cents: checkout.discount ? toMinorUnits(checkout.discount).amount : 0,
-		total_cents: toMinorUnits(checkout.totalPrice.gross).amount,
+		subtotal_cents: decimalToMinor(checkout.subtotalPrice.gross).amount,
+		tax_cents: decimalToMinor(checkout.totalPrice.tax).amount,
+		shipping_cents: decimalToMinor(checkout.shippingPrice.gross).amount,
+		discount_cents: checkout.discount ? decimalToMinor(checkout.discount).amount : 0,
+		total_cents: decimalToMinor(checkout.totalPrice.gross).amount,
 	};
 
 	const result: ProtocolCheckout = {

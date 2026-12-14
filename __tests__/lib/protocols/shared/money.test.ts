@@ -1,68 +1,68 @@
 import { describe, it, expect } from "vitest";
-import { toMinorUnits, fromMinorUnits, getCurrencyDecimals } from "@/lib/protocols/shared/money";
+import { decimalToMinor, minorToDecimal, getCurrencyDecimals } from "@/lib/commerce/model/money";
 
-describe("Currency conversion — toMinorUnits", () => {
+describe("Currency conversion — decimalToMinor", () => {
 	it("CZK: 520.00 -> 52000", () => {
-		expect(toMinorUnits({ amount: 520.0, currency: "CZK" })).toEqual({
+		expect(decimalToMinor({ amount: 520.0, currency: "CZK" })).toEqual({
 			amount: 52000,
 			currency: "CZK",
 		});
 	});
 
 	it("USD: 9.99 -> 999", () => {
-		expect(toMinorUnits({ amount: 9.99, currency: "USD" })).toEqual({
+		expect(decimalToMinor({ amount: 9.99, currency: "USD" })).toEqual({
 			amount: 999,
 			currency: "USD",
 		});
 	});
 
 	it("JPY: 1000 -> 1000 (zero decimals)", () => {
-		expect(toMinorUnits({ amount: 1000, currency: "JPY" })).toEqual({
+		expect(decimalToMinor({ amount: 1000, currency: "JPY" })).toEqual({
 			amount: 1000,
 			currency: "JPY",
 		});
 	});
 
 	it("KWD: 1.234 -> 1234 (three decimals)", () => {
-		expect(toMinorUnits({ amount: 1.234, currency: "KWD" })).toEqual({
+		expect(decimalToMinor({ amount: 1.234, currency: "KWD" })).toEqual({
 			amount: 1234,
 			currency: "KWD",
 		});
 	});
 });
 
-describe("Currency conversion — fromMinorUnits", () => {
+describe("Currency conversion — minorToDecimal", () => {
 	it("CZK: 52000 -> 520.00", () => {
-		expect(fromMinorUnits({ amount: 52000, currency: "CZK" })).toEqual({
+		expect(minorToDecimal({ amount: 52000, currency: "CZK" })).toEqual({
 			amount: 520.0,
 			currency: "CZK",
 		});
 	});
 
 	it("USD: 999 -> 9.99", () => {
-		expect(fromMinorUnits({ amount: 999, currency: "USD" })).toEqual({
+		expect(minorToDecimal({ amount: 999, currency: "USD" })).toEqual({
 			amount: 9.99,
 			currency: "USD",
 		});
 	});
 
 	it("JPY: 1000 -> 1000", () => {
-		expect(fromMinorUnits({ amount: 1000, currency: "JPY" })).toEqual({
+		expect(minorToDecimal({ amount: 1000, currency: "JPY" })).toEqual({
 			amount: 1000,
 			currency: "JPY",
 		});
 	});
 
 	it("KWD: 1234 -> 1.234", () => {
-		expect(fromMinorUnits({ amount: 1234, currency: "KWD" })).toEqual({
+		expect(minorToDecimal({ amount: 1234, currency: "KWD" })).toEqual({
 			amount: 1.234,
 			currency: "KWD",
 		});
 	});
 
-	it("round-trip: fromMinorUnits(toMinorUnits(x)) preserves value", () => {
+	it("round-trip: minorToDecimal(decimalToMinor(x)) preserves value", () => {
 		const original = { amount: 42.5, currency: "EUR" };
-		const roundTripped = fromMinorUnits(toMinorUnits(original));
+		const roundTripped = minorToDecimal(decimalToMinor(original));
 		expect(roundTripped).toEqual(original);
 	});
 });

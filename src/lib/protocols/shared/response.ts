@@ -51,6 +51,3 @@ export async function signedProtocolDisabled(protocol: string): Promise<Response
 function formatSignatureHeader(keyId: string, signature: string): string {
 	return `keyid="${keyId}",alg="ed25519",sig="${signature}"`;
 }
-
-/** @deprecated Moved to `@/lib/commerce/identity/request-signing` (channel-architecture step 6). */
-export { parseSignatureHeader } from "@/lib/commerce/identity/request-signing";

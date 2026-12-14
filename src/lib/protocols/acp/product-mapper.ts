@@ -5,7 +5,7 @@
  */
 
 import type { AcpProduct, AcpVariant } from "./types";
-import { toMinorUnits } from "../shared/money";
+import { decimalToMinor } from "@/lib/commerce/model/money";
 
 /** Saleor product node — same shape as used in feed.json/route.ts */
 export interface SaleorProductNode {
@@ -74,7 +74,7 @@ export function mapProductToAcp(node: SaleorProductNode, baseUrl: string, channe
 		name: v.name,
 		sku: v.sku,
 		price: v.pricing?.price?.gross
-			? toMinorUnits(v.pricing.price.gross)
+			? decimalToMinor(v.pricing.price.gross)
 			: { amount: 0, currency: startPrice?.currency ?? "USD" },
 		availability: (v.quantityAvailable ?? 0) > 0 ? "in_stock" : "out_of_stock",
 		attributes: v.attributes.reduce(
@@ -92,7 +92,7 @@ export function mapProductToAcp(node: SaleorProductNode, baseUrl: string, channe
 		description: stripToPlainText(node.description),
 		url: `${baseUrl}/${channel}/products/${node.slug}`,
 		image_url: primaryImage?.url ?? node.thumbnail?.url ?? null,
-		price: startPrice ? toMinorUnits(startPrice) : { amount: 0, currency: "USD" },
+		price: startPrice ? decimalToMinor(startPrice) : { amount: 0, currency: "USD" },
 		availability: node.isAvailable ? "in_stock" : "out_of_stock",
 		sku: node.variants[0]?.sku ?? null,
 		gtin: getAttributeValue(node.attributes, "gtin") ?? getAttributeValue(node.attributes, "ean"),

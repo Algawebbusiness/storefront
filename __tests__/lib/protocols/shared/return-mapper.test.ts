@@ -11,7 +11,7 @@ import {
 	estimateRefundCents,
 	listReturnsForOrder,
 	type OrderReturn,
-} from "@/lib/protocols/shared/return-mapper";
+} from "@/lib/commerce/services/return-records";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(overrides: Partial<SaleorOrder> = {}): SaleorOrder {

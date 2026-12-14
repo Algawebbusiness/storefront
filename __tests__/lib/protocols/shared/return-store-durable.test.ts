@@ -62,14 +62,14 @@ describe("QUAL-03: returns state machine + durable store", () => {
 	});
 
 	it("an `approved` return (refund in flight) is found for ORDER_REFUNDED", async () => {
-		const m = await import("@/lib/protocols/shared/return-mapper");
+		const m = await import("@/lib/commerce/services/return-records");
 		const rec = await m.createReturnRecord(input(), makeOrder());
 		await m.updateReturnStatus(rec.id, "approved");
 		expect((await m.findPendingReturnForOrder("ord_q3"))?.id).toBe(rec.id);
 	});
 
 	it("prefers the approved (refund in flight) return over a newer pending partial one", async () => {
-		const m = await import("@/lib/protocols/shared/return-mapper");
+		const m = await import("@/lib/commerce/services/return-records");
 		const full = await m.createReturnRecord(input(), makeOrder());
 		await m.updateReturnStatus(full.id, "approved");
 		await new Promise((r) => setTimeout(r, 5));
@@ -79,13 +79,13 @@ describe("QUAL-03: returns state machine + durable store", () => {
 
 	it("records survive a fresh module instance (other instance / restart) via the shared store", async () => {
 		const storeMod = await import("@/lib/store");
-		const first = await import("@/lib/protocols/shared/return-mapper");
+		const first = await import("@/lib/commerce/services/return-records");
 		const rec = await first.createReturnRecord(input(), makeOrder());
 
 		// Simulate another server instance: fresh module state, same durable store.
 		vi.resetModules();
 		vi.doMock("@/lib/store", () => storeMod);
-		const second = await import("@/lib/protocols/shared/return-mapper");
+		const second = await import("@/lib/commerce/services/return-records");
 
 		expect((await second.getReturnRecord(rec.id))?.order_id).toBe("ord_q3");
 		expect((await second.listReturnsForOrder("ord_q3")).map((r) => r.id)).toEqual([rec.id]);

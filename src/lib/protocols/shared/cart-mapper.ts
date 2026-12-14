@@ -19,7 +19,7 @@ import {
 	registerDisclosureEligibilityChecker,
 } from "./disclosures";
 import { checkEligibility, type EligibilityClaim, type EligibilityRequirement } from "./eligibility";
-import { toMinorUnits } from "./money";
+import { decimalToMinor } from "@/lib/commerce/model/money";
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import type { ProtocolMoney, UcpContext } from "./types";
 
@@ -101,8 +101,8 @@ export function mapCheckoutToCart(
 			variant_id: line.variant.id,
 			name: `${line.variant.product.name} - ${line.variant.name}`,
 			quantity: line.quantity,
-			unit_price: toMinorUnits(line.unitPrice.gross),
-			total_price: toMinorUnits(line.totalPrice.gross),
+			unit_price: decimalToMinor(line.unitPrice.gross),
+			total_price: decimalToMinor(line.totalPrice.gross),
 			...(image ? { image_url: image } : {}),
 		};
 
@@ -123,11 +123,11 @@ export function mapCheckoutToCart(
 	});
 
 	const totals: UcpCartTotals = {
-		subtotal: toMinorUnits(checkout.subtotalPrice.gross),
-		tax: toMinorUnits(checkout.totalPrice.tax),
-		shipping: toMinorUnits(checkout.shippingPrice.gross),
-		discount: checkout.discount ? toMinorUnits(checkout.discount) : { amount: 0, currency },
-		total: toMinorUnits(checkout.totalPrice.gross),
+		subtotal: decimalToMinor(checkout.subtotalPrice.gross),
+		tax: decimalToMinor(checkout.totalPrice.tax),
+		shipping: decimalToMinor(checkout.shippingPrice.gross),
+		discount: checkout.discount ? decimalToMinor(checkout.discount) : { amount: 0, currency },
+		total: decimalToMinor(checkout.totalPrice.gross),
 	};
 
 	const cart: UcpCart = {
@@ -139,7 +139,7 @@ export function mapCheckoutToCart(
 	};
 
 	if (checkout.discount && checkout.discount.amount > 0) {
-		cart.applied_discounts = [{ amount: toMinorUnits(checkout.discount) }];
+		cart.applied_discounts = [{ amount: decimalToMinor(checkout.discount) }];
 	}
 
 	if (lineWarnings.length > 0) {
