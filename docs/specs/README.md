@@ -76,7 +76,6 @@ Větev `feat/mcp-dual-era-channel-core-impl` (nad `feat/mcp-dual-era-channel-cor
 | ACP krok 0                           | hotovo            | experimentální, vypnuto bez `ACP_ENABLED=true`                                                      |
 | MCP kroky 7–8, UCP M2–M7, WebMCP     | nezačato          |                                                                                                     |
 
-**Před sloučením nutné ručně:** úprava `.github/workflows/dependency-watch.yml` (nové cesty `src/lib/channels/*`, revize MCP obsluhované na `/mcp`, sledování zmrazeného ACP) je v [dependency-watch-workflow.patch](dependency-watch-workflow.patch). Token, kterým se větev pushovala, nemá oprávnění `workflow`, takže ji GitHub nepřijal. Použijte `git apply docs/specs/dependency-watch-workflow.patch` a pushněte s oprávněním `workflow`; bez ní měsíční kontrola hledá soubory na starých cestách `src/lib/protocols/*`.
 
 ## Stav rozhodnutí (14. 12. 2026)
 
