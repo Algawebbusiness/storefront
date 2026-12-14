@@ -46,6 +46,20 @@ export const SHIPPING: SaleorShippingMethod[] = [
 /** Voucher code → percentage off the subtotal. */
 export const VOUCHERS: Record<string, number> = { JARO10: 10, LETO20: 20 };
 
+/** Voucher code → fixed amount (Kč) off the subtotal. */
+export const FIXED_VOUCHERS: Record<string, number> = { SLEVA100: 100 };
+
+function voucherDiscount(code: string | null, subtotal: number): number {
+	if (!code) return 0;
+	if (code in FIXED_VOUCHERS) return Math.min(subtotal, FIXED_VOUCHERS[code]!);
+	return Math.round(subtotal * VOUCHERS[code]!) / 100;
+}
+
+function voucherName(code: string | null): string | null {
+	if (!code) return null;
+	return code in FIXED_VOUCHERS ? `Sleva ${FIXED_VOUCHERS[code]} Kč` : `Sleva ${VOUCHERS[code]} %`;
+}
+
 interface Line {
 	id: string;
 	variantId: string;
@@ -113,7 +127,7 @@ export function createFakeSaleor() {
 			};
 		});
 		const subtotal = c.lines.reduce((acc, l) => acc + variant(l.variantId)!.price * l.quantity, 0);
-		const discount = c.voucherCode ? Math.round(subtotal * VOUCHERS[c.voucherCode]!) / 100 : 0;
+		const discount = voucherDiscount(c.voucherCode, subtotal);
 		const shipping = SHIPPING.find((m) => m.id === c.deliveryMethodId)?.price.amount ?? 0;
 		const total = subtotal - discount + shipping;
 		return {
@@ -126,7 +140,7 @@ export function createFakeSaleor() {
 			shippingPrice: { gross: money(shipping) },
 			discount: discount > 0 ? money(discount) : null,
 			voucherCode: c.voucherCode,
-			discountName: c.voucherCode ? `Sleva ${VOUCHERS[c.voucherCode]} %` : null,
+			discountName: voucherName(c.voucherCode),
 			shippingAddress: c.shippingAddress,
 			billingAddress: c.billingAddress,
 			deliveryMethod: c.deliveryMethodId
@@ -254,7 +268,7 @@ export function createFakeSaleor() {
 			case "ProtocolCheckoutAddPromoCode": {
 				const c = get(vars.checkoutId)!;
 				const code = String(vars.promoCode);
-				if (!(code in VOUCHERS)) {
+				if (!(code in VOUCHERS) && !(code in FIXED_VOUCHERS)) {
 					return {
 						checkoutAddPromoCode: payload(null, [
 							{ field: "promoCode", message: "Promo code is invalid", code: "INVALID" },

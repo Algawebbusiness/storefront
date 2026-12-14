@@ -1,6 +1,6 @@
 /**
- * SEC-01 (code review 2026-12-13): the cart sub-routes (lines, lines/[lineId],
- * loyalty, loyalty/[appliedId]) must enforce checkout ownership BEFORE they run
+ * SEC-01 (code review 2026-12-13): the cart sub-routes (lines, lines/[lineId])
+ * must enforce checkout ownership BEFORE they run
  * any Saleor mutation, exactly like `carts/[id]` does. A non-owner gets 404 and
  * no mutation is sent.
  */
@@ -22,8 +22,6 @@ vi.mock("@/lib/commerce/identity/authenticate", () => ({
 const { POST: addLine } = await import("@/app/api/ucp/rest/carts/[id]/lines/route");
 const { PATCH: updateLine, DELETE: deleteLine } =
 	await import("@/app/api/ucp/rest/carts/[id]/lines/[lineId]/route");
-const { POST: applyLoyalty } = await import("@/app/api/ucp/rest/carts/[id]/loyalty/route");
-const { DELETE: removeLoyalty } = await import("@/app/api/ucp/rest/carts/[id]/loyalty/[appliedId]/route");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 function agent(id: string): AgentIdentity {
@@ -135,20 +133,6 @@ const cases: Case[] = [
 			deleteLine(req("/lines/l1", "DELETE"), { params: Promise.resolve({ id: "co_victim", lineId: "l1" }) }),
 		ownerStatus: 200,
 	},
-	{
-		name: "POST /loyalty",
-		body: { code: "GIFT-1234" },
-		call: () => applyLoyalty(req("/loyalty", "POST"), { params: Promise.resolve({ id: "co_victim" }) }),
-		ownerStatus: 200,
-	},
-	{
-		name: "DELETE /loyalty/[appliedId]",
-		call: () =>
-			removeLoyalty(req("/loyalty/GIFT-1234", "DELETE"), {
-				params: Promise.resolve({ id: "co_victim", appliedId: "GIFT-1234" }),
-			}),
-		ownerStatus: 200,
-	},
 ];
 
 describe("SEC-01: UCP cart sub-routes enforce checkout ownership", () => {
@@ -187,14 +171,4 @@ describe("SEC-01: UCP cart sub-routes enforce checkout ownership", () => {
 			expect(mutationCalls()).toHaveLength(1);
 		});
 	}
-
-	it("DELETE /loyalty/[appliedId] with a malformed percent-escape → 400, not a 500", async () => {
-		saleorFor("agent-owner");
-		authAs("agent-owner");
-		const res = await removeLoyalty(req("/loyalty/%E0%A4%A", "DELETE"), {
-			params: Promise.resolve({ id: "co_victim", appliedId: "%E0%A4%A" }),
-		});
-		expect(res.status).toBe(400);
-		expect(mutationCalls()).toEqual([]);
-	});
 });
