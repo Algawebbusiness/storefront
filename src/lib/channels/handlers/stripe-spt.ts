@@ -1,8 +1,7 @@
 /**
- * Stripe Shared Payment Token handler (Phase C6 — extracted from profile-builder).
+ * Stripe Shared Payment Token handler (Phase C6).
  *
- * Behavioural contract is identical to the pre-C6 inline definition in
- * profile-builder: when `STRIPE_PUBLISHABLE_KEY` is set, the profile carries
+ * When `STRIPE_PUBLISHABLE_KEY` is set, the UCP profiles carry
  * a single `com.stripe.shared_payment_token` entry with the publishable key
  * and the available instruments derived from `STRIPE_AVAILABLE_INSTRUMENTS`
  * (default `["card"]`).

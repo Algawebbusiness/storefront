@@ -5,27 +5,6 @@
  * Spec version: 2026-04-08 (bumped from 2026-01-23 in Phase A2)
  */
 
-/**
- * UCP business profile — served at /.well-known/ucp. Validated against the
- * vendored 2026-04-08 `discovery/profile_schema.json` (`business_profile`).
- */
-export interface UcpProfile {
-	ucp: {
-		version: string;
-		services: Record<string, UcpService[]>;
-		capabilities: Record<string, UcpCapability[]>;
-		payment_handlers: Record<string, UcpPaymentHandler[]>;
-	};
-	/** Response-signing public keys as JWKs (2026-04-08 `signing_keys[]`). */
-	signing_keys: UcpSigningKey[];
-	/**
-	 * How agents must sign requests (B3 signed-request scheme). Not a spec
-	 * member (the profile allows additional top-level members); kept until
-	 * M5 replaces the scheme with RFC 9421, because the scheme is enforced.
-	 */
-	request_signing: UcpRequestSigning;
-}
-
 export interface UcpService {
 	version: string;
 	spec: string;
