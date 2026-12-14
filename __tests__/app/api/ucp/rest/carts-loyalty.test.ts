@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockSaleorQuery = vi.fn();
 
@@ -13,13 +13,13 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 }));
 
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 import { POST as applyLoyalty } from "@/app/api/ucp/rest/carts/[id]/loyalty/route";
 import { DELETE as removeLoyalty } from "@/app/api/ucp/rest/carts/[id]/loyalty/[appliedId]/route";
-import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
+import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
 
 function agentWithScopes(scopes: AgentIdentity["scope"]): AgentIdentity {
 	return {

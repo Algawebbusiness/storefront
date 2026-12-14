@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { validateOutboundWebhookUrl } from "@/lib/protocols/shared/url-guard";
+import { validateOutboundWebhookUrl } from "@/lib/commerce/identity/url-guard";
 
 describe("validateOutboundWebhookUrl", () => {
 	it("allows a public https URL", () => {

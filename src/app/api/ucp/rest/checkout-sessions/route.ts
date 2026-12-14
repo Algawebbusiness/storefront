@@ -27,7 +27,7 @@ import {
 	type UpdateMetadataData,
 } from "@/lib/commerce/saleor/checkout.queries";
 import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
-import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
+import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import type { ProtocolAddress, UcpContext } from "@/lib/protocols/shared/types";

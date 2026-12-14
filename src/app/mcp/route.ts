@@ -1,5 +1,5 @@
 import { createMcpHandler, isLegacyRequest, type AuthInfo } from "@modelcontextprotocol/server";
-import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/protocols/shared/auth";
+import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
 import { createMcpServer } from "@/mcp-server";
 import { recordMcpRequest, type McpEra } from "@/mcp-server/apps/telemetry";
 import type { McpRequestContext } from "@/mcp-server/caller";

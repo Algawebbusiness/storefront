@@ -18,8 +18,8 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 }));
 
 import { POST as createCart } from "@/app/api/ucp/rest/carts/route";
-import { _resetEnvRegistryCache } from "@/lib/protocols/shared/agent-registry";
-import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
+import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
+import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
 
 function devModeEnv(): void {
 	vi.stubEnv("UCP_ENABLED", "true");

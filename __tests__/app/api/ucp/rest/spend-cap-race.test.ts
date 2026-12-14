@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockSaleorQuery = vi.fn();
 vi.mock("@/lib/commerce/saleor/client", () => ({
@@ -18,7 +18,7 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 const mockProcessStripePayment = vi.fn();
@@ -28,8 +28,8 @@ vi.mock("@/lib/protocols/shared/payment", () => ({
 
 const { POST: completeCheckout } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/complete/route");
 const { POST: addLine } = await import("@/app/api/ucp/rest/carts/[id]/lines/route");
-const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
-const { acquireLock } = await import("@/lib/protocols/shared/idempotency");
+const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
+const { acquireLock } = await import("@/lib/commerce/identity/idempotency");
 
 const AGENT: AgentIdentity = {
 	id: "capped-agent",

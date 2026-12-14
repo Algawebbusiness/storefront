@@ -3,16 +3,16 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockVerifyAgentRequest = vi.fn();
 
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 import { POST as createMandateRoute } from "@/app/api/ucp/rest/payment-mandates/route";
-import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
+import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
 import { _resetMandates } from "@/lib/protocols/shared/payment-mandates";
 
 function agentWithScopes(scopes: AgentIdentity["scope"]): AgentIdentity {

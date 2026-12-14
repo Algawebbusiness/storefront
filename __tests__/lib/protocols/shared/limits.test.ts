@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkLimits, _resetLimitBuckets } from "@/lib/protocols/shared/limits";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import { checkLimits, _resetLimitBuckets } from "@/lib/commerce/identity/limits";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 function makeAgent(overrides: Partial<AgentIdentity> = {}): AgentIdentity {
 	return {

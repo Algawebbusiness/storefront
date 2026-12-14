@@ -57,8 +57,8 @@ vi.mock("node:https", () => {
 	return { request, default: { request } };
 });
 
-const { validateOutboundWebhookUrl, isBlockedIpAddress } = await import("@/lib/protocols/shared/url-guard");
-const { safeFetch } = await import("@/lib/protocols/shared/safe-fetch");
+const { validateOutboundWebhookUrl, isBlockedIpAddress } = await import("@/lib/commerce/identity/url-guard");
+const { safeFetch } = await import("@/lib/commerce/identity/outbound-fetch");
 const { negotiateCapabilities, _agentProfileCacheSize, _resetAgentProfileCache } =
 	await import("@/lib/protocols/ucp/capabilities");
 

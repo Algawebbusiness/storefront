@@ -12,7 +12,7 @@
  * so we don't need a cron.
  */
 
-import type { AgentIdentity } from "./agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 export type MandatePeriod = "day" | "week" | "month";
 export type MandateStatus = "pending" | "active" | "expired" | "revoked";

@@ -9,8 +9,8 @@
  * advertised set without touching this builder.
  */
 
-import { listActiveAgents } from "../shared/agent-registry";
-import type { AgentIdentity } from "../shared/agent-registry-types";
+import { listActiveAgents } from "@/lib/commerce/identity/registry";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 // Side-effect import: each payment handler self-registers with the registry.
 import "../handlers";
 import { buildPaymentHandlersForProfile } from "../shared/payment-handlers";

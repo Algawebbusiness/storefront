@@ -24,8 +24,8 @@
  * Output: JSON summary { scanned, flagged, suspended }.
  */
 
-import { detectAbuse, type AbuseFlag } from "@/lib/protocols/shared/abuse-detection";
-import type { AgentActivityEntry } from "@/lib/protocols/shared/agent-log";
+import { detectAbuse, type AbuseFlag } from "@/lib/commerce/identity/abuse-detection";
+import type { AgentActivityEntry } from "@/lib/commerce/identity/activity-log";
 import { timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
 const CRON_SECRET = process.env.CRON_SECRET;

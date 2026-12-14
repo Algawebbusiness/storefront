@@ -7,7 +7,7 @@
  * the token endpoint may keep acting for it.
  */
 
-import { lookupAgent } from "@/lib/protocols/shared/agent-registry";
+import { lookupAgent } from "@/lib/commerce/identity/registry";
 
 export type OAuthAgentStatus = { ok: true } | { ok: false; status: 401 | 403; reason: string };
 

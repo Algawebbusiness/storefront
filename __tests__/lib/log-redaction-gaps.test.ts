@@ -3,7 +3,7 @@
  * agent activity log (console + Payload) verbatim.
  */
 import { describe, expect, it } from "vitest";
-import { buildRequestSummary } from "@/lib/protocols/shared/agent-log";
+import { buildRequestSummary } from "@/lib/commerce/identity/activity-log";
 import { formatVariablesForLog } from "@/lib/graphql";
 
 describe("request summaries", () => {

@@ -122,7 +122,7 @@ export default async function AuthorizePage({
 	// agent registry, surface the agent's display name + platform badge so the
 	// user knows *which platform* is asking, not just an opaque client_id.
 	const { getAgentForOauthClient } = await import("@/lib/oauth/config");
-	const { getAgentById } = await import("@/lib/protocols/shared/agent-registry");
+	const { getAgentById } = await import("@/lib/commerce/identity/registry");
 	const mappedAgentId = getAgentForOauthClient(clientId!);
 	const agent = mappedAgentId ? await getAgentById(mappedAgentId) : null;
 	const displayedName = agent?.display_name ?? clientName;

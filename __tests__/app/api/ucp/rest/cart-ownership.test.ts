@@ -5,8 +5,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
+import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 
 function co(metadata: Array<{ key: string; value: string }>, email: string | null = null) {
 	return { email, metadata };
@@ -39,12 +39,12 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 const { GET: getCart } = await import("@/app/api/ucp/rest/carts/[id]/route");
-const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
+const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 function agent(id: string): AgentIdentity {
 	return {

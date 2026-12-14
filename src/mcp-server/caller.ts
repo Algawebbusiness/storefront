@@ -24,15 +24,15 @@
  *      transport credentials in production.
  */
 
-import { hasScope, type AgentIdentity, type AgentScope } from "@/lib/protocols/shared/agent-registry-types";
-import { logAgentAction } from "@/lib/protocols/shared/agent-log";
+import { hasScope, type AgentIdentity, type AgentScope } from "@/lib/commerce/identity/registry-types";
+import { logAgentAction } from "@/lib/commerce/identity/activity-log";
 import {
 	SYNTHETIC_LEGACY_AGENT,
 	verifyAgentRequest,
 	type AgentAuthSuccess,
-} from "@/lib/protocols/shared/auth";
-import { checkLimits } from "@/lib/protocols/shared/limits";
-import { TRUSTED_TRANSPORT_AGENT_ID } from "@/lib/protocols/shared/ownership";
+} from "@/lib/commerce/identity/authenticate";
+import { checkLimits } from "@/lib/commerce/identity/limits";
+import { TRUSTED_TRANSPORT_AGENT_ID } from "@/lib/commerce/identity/ownership";
 import { isMcpApiKeyAuthorized, transportTrusted } from "./tools/api-key-auth";
 
 /** Per-request context the `/mcp` route hands to `createMcpServer`. */

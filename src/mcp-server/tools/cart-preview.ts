@@ -34,7 +34,7 @@ import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
 import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { guardMcpTool, mcpError, type McpRequestContext } from "../caller";
-import type { AgentScope } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentScope } from "@/lib/commerce/identity/registry-types";
 import { loadOwnedCheckout, type LoadOwnedCheckoutOptions } from "@/lib/protocols/shared/checkout-access";
 import {
 	CHECKOUT_LINES_UPDATE_MUTATION,

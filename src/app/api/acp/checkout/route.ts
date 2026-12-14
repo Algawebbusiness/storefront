@@ -19,7 +19,7 @@ import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
 import { saleorQuery, getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
+import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import {
 	CHECKOUT_BY_ID_QUERY,
 	CHECKOUT_CREATE_MUTATION,

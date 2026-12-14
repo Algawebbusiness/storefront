@@ -20,10 +20,10 @@
  * `signPayload`, and `fetch` is global. No `node:crypto` imports.
  */
 
-import { logAgentAction } from "./agent-log";
+import { logAgentAction } from "@/lib/commerce/identity/activity-log";
 import { getSigningKey, signPayload } from "./signing";
-import { OutboundUrlBlockedError, safeFetch } from "./safe-fetch";
-import { validateOutboundWebhookUrl, webhookHostAllowlist } from "./url-guard";
+import { OutboundUrlBlockedError, safeFetch } from "@/lib/commerce/identity/outbound-fetch";
+import { validateOutboundWebhookUrl, webhookHostAllowlist } from "@/lib/commerce/identity/url-guard";
 
 /** A single status-change event delivered to the agent. */
 export interface AgentEvent {

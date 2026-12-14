@@ -19,8 +19,8 @@ vi.mock("@/lib/protocols/shared/payment", () => ({
 }));
 
 const { POST } = await import("@/app/mcp/route");
-const { legacyAgentIdForToken } = await import("@/lib/protocols/shared/auth");
-const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
+const { legacyAgentIdForToken } = await import("@/lib/commerce/identity/authenticate");
+const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 const KEY_A = "sk_live_agent_a_secret";
 const KEY_B = "sk_live_agent_b_secret";

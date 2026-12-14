@@ -14,7 +14,7 @@ import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { protocolToSaleor } from "@/lib/protocols/shared/address";
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
+import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import {
 	CHECKOUT_BY_ID_QUERY,
 	CHECKOUT_EMAIL_UPDATE_MUTATION,

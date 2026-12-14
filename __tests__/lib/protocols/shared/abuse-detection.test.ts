@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectAbuse } from "@/lib/protocols/shared/abuse-detection";
-import type { AgentActivityEntry } from "@/lib/protocols/shared/agent-log";
+import { detectAbuse } from "@/lib/commerce/identity/abuse-detection";
+import type { AgentActivityEntry } from "@/lib/commerce/identity/activity-log";
 
 function entry(overrides: Partial<AgentActivityEntry> = {}): AgentActivityEntry {
 	return {

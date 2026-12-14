@@ -8,7 +8,7 @@
 
 import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
-import { ownsOrder } from "@/lib/protocols/shared/ownership";
+import { ownsOrder } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";

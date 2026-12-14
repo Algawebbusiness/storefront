@@ -13,7 +13,7 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", async (importOriginal) => ({
+vi.mock("@/lib/commerce/identity/authenticate", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));

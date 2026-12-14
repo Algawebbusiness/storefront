@@ -15,7 +15,7 @@
  * `completeCheckoutForAgent` core (SEC-06), under the per-checkout lock.
  */
 
-import { buildApprovalUrl } from "@/lib/protocols/shared/approvals";
+import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
 import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
 import type { StripePaymentMethod } from "@/lib/protocols/shared/payment";

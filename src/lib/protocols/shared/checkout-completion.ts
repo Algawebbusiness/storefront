@@ -47,7 +47,7 @@ import {
 	requiresApproval,
 	type ApprovalPrincipal,
 	type PendingApproval,
-} from "./approvals";
+} from "@/lib/commerce/identity/approvals";
 import { loadOwnedCheckout } from "./checkout-access";
 import {
 	CHECKOUT_BY_ID_QUERY,
@@ -56,10 +56,15 @@ import {
 	type CheckoutCompleteData,
 	type SaleorCheckout,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { acquireLock, checkoutCompletionLockKey, releaseLock } from "./idempotency";
-import { exceedsSessionCap, releaseSpend, reserveSpend, type SpendReservation } from "./limits";
+import { acquireLock, checkoutCompletionLockKey, releaseLock } from "@/lib/commerce/identity/idempotency";
+import {
+	exceedsSessionCap,
+	releaseSpend,
+	reserveSpend,
+	type SpendReservation,
+} from "@/lib/commerce/identity/limits";
 import { toMinorUnits } from "./money";
-import { recordOrderOwner } from "./order-binding";
+import { recordOrderOwner } from "@/lib/commerce/identity/order-binding";
 import { processStripePayment, type StripePaymentMethod } from "./payment";
 import type { UcpRouteAuth } from "./route-handler";
 import { sha256Hex } from "./signing";

@@ -27,6 +27,8 @@ const CREDENTIAL_MARKERS = [
 	"coupon",
 	"promocode",
 	"loyaltycode",
+	// Payment instruments (card brand/last4/expiry, wallet handles).
+	"instrument",
 ];
 
 /** Keys that are credentials only as a whole word (`code` vs `country_code`). */

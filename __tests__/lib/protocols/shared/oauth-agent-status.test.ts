@@ -6,9 +6,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
-import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
-import { _resetEnvRegistryCache } from "@/lib/protocols/shared/agent-registry";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
+import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
+import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
 import { createTokenPair } from "@/lib/oauth/tokens";
 import { _resetStore } from "@/lib/store";
 

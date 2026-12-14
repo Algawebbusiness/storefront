@@ -21,10 +21,10 @@
  * before any Saleor mutation runs.
  */
 
-import { buildRequestSummary, withAgentActivityLog } from "./agent-log";
-import { hasScope, type AgentIdentity, type AgentScope } from "./agent-registry-types";
-import { verifyAgentRequest, type AgentAuthSuccess } from "./auth";
-import { checkLimits } from "./limits";
+import { buildRequestSummary, withAgentActivityLog } from "@/lib/commerce/identity/activity-log";
+import { hasScope, type AgentIdentity, type AgentScope } from "@/lib/commerce/identity/registry-types";
+import { verifyAgentRequest, type AgentAuthSuccess } from "@/lib/commerce/identity/authenticate";
+import { checkLimits } from "@/lib/commerce/identity/limits";
 import { signedJsonResponse, signedProtocolDisabled, signedUnauthorized } from "./response";
 
 /**

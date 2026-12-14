@@ -19,7 +19,7 @@ import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
 import { saleorQuery } from "@/lib/commerce/saleor/client";
 import { guardMcpTool, type McpRequestContext } from "../caller";
-import { callerOwnsOrder } from "@/lib/protocols/shared/order-binding";
+import { callerOwnsOrder } from "@/lib/commerce/identity/order-binding";
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
 
 const RESOURCE_URI = APP_RESOURCES.orderReceipt.uri;

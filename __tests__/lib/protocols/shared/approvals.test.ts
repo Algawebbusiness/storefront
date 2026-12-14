@@ -5,7 +5,7 @@ import {
 	getApprovalStatus,
 	requiresApproval,
 	_resetApprovalsState,
-} from "@/lib/protocols/shared/approvals";
+} from "@/lib/commerce/identity/approvals";
 
 describe("requiresApproval", () => {
 	afterEach(() => {

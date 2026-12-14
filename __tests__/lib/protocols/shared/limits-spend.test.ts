@@ -5,8 +5,8 @@ import {
 	releaseSpend,
 	reserveSpend,
 	_resetLimitBuckets,
-} from "@/lib/protocols/shared/limits";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+} from "@/lib/commerce/identity/limits";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 function agent(overrides: Partial<AgentIdentity["spending_limit"]> = {}): AgentIdentity {
 	return {

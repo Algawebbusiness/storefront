@@ -6,16 +6,16 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockVerifyAgentRequest = vi.fn();
 
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 import { GET as pollReturn } from "@/app/api/ucp/rest/orders/[id]/return/[returnId]/route";
-import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
+import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
 import { _resetReturnsStore, createReturnRecord } from "@/lib/protocols/shared/return-mapper";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 

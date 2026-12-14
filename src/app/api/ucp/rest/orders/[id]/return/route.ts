@@ -22,10 +22,10 @@
  */
 
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
-import { acquireLock, releaseLock } from "@/lib/protocols/shared/idempotency";
-import { ownsOrder } from "@/lib/protocols/shared/ownership";
+import { acquireLock, releaseLock } from "@/lib/commerce/identity/idempotency";
+import { ownsOrder } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { validateOutboundWebhookUrl } from "@/lib/protocols/shared/url-guard";
+import { validateOutboundWebhookUrl } from "@/lib/commerce/identity/url-guard";
 import {
 	checkReturnEligibility,
 	createReturnRecord,

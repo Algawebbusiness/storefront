@@ -5,7 +5,7 @@
  * Each scope maps to a set of Saleor permissions/capabilities.
  */
 
-import type { AgentScope } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentScope } from "@/lib/commerce/identity/registry-types";
 
 export const VALID_SCOPES = ["profile", "checkout", "orders", "addresses"] as const;
 export type OAuthScope = (typeof VALID_SCOPES)[number];

@@ -8,7 +8,7 @@
 
 import { createHash } from "crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const saleor = vi.hoisted(() => ({ refreshCalls: 0, userInfoCalls: 0 }));
 vi.mock("@/lib/oauth/saleor-auth", () => ({
@@ -48,7 +48,7 @@ async function load() {
 		tokens: await import("@/lib/oauth/tokens"),
 		tokenRoute: await import("@/app/oauth/token/route"),
 		userinfo: await import("@/app/oauth/userinfo/route"),
-		auth: await import("@/lib/protocols/shared/auth"),
+		auth: await import("@/lib/commerce/identity/authenticate"),
 	};
 }
 

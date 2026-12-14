@@ -12,7 +12,7 @@
  * memory with a 1-hour TTL.
  */
 
-import { safeFetch } from "@/lib/protocols/shared/safe-fetch";
+import { safeFetch } from "@/lib/commerce/identity/outbound-fetch";
 import type { UcpResponseMeta } from "./types";
 
 /** Default UCP spec version. Override via UCP_VERSION env var. */

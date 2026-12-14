@@ -1,5 +1,5 @@
 import { buildUcpProfile } from "@/lib/protocols/ucp/profile-builder";
-import { protocolDisabledResponse } from "@/lib/protocols/shared/auth";
+import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
 
 /**
  * UCP discovery endpoint.

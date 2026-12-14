@@ -15,8 +15,8 @@ import {
 	type CheckoutByIdData,
 	type SaleorCheckout,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { checkoutCompletionLockKey, isLocked } from "./idempotency";
-import { ownsCheckout } from "./ownership";
+import { checkoutCompletionLockKey, isLocked } from "@/lib/commerce/identity/idempotency";
+import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import type { UcpRouteAuth } from "./route-handler";
 
 export type OwnedCheckoutResult =

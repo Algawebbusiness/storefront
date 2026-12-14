@@ -13,8 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
 
 const fetchSpy = vi.fn<(url: string, init?: unknown) => Promise<Response>>();
-vi.mock("@/lib/protocols/shared/safe-fetch", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/lib/protocols/shared/safe-fetch")>()),
+vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/commerce/identity/outbound-fetch")>()),
 	safeFetch: (url: string, init?: unknown) => fetchSpy(url, init),
 }));
 

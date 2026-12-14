@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
-import { _resetEnvRegistryCache } from "@/lib/protocols/shared/agent-registry";
+import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
+import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
 import {
 	signPayload,
 	getPublicKeyBase64,
 	buildSigningString,
 	sha256Hex,
 } from "@/lib/protocols/shared/signing";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 /** Generate a fresh ed25519 keypair via Web Crypto and expose base64 forms. */
 async function freshKeypair(): Promise<{ publicKeyBase64: string }> {

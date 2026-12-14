@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockSaleorQuery = vi.fn();
 vi.mock("@/lib/commerce/saleor/client", () => ({
@@ -15,7 +15,7 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 }));
 
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
@@ -24,7 +24,7 @@ const { PATCH: updateLine, DELETE: deleteLine } =
 	await import("@/app/api/ucp/rest/carts/[id]/lines/[lineId]/route");
 const { POST: applyLoyalty } = await import("@/app/api/ucp/rest/carts/[id]/loyalty/route");
 const { DELETE: removeLoyalty } = await import("@/app/api/ucp/rest/carts/[id]/loyalty/[appliedId]/route");
-const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
+const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 function agent(id: string): AgentIdentity {
 	return {

@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 const mockSaleorQuery = vi.fn();
@@ -14,17 +14,17 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 const { GET: getSession } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/route");
 const { GET: pollApproval } = await import("@/app/api/ucp/rest/approvals/[id]/route");
 const { GET: pollReturn } = await import("@/app/api/ucp/rest/orders/[id]/return/[returnId]/route");
-const { createPendingApproval, _resetApprovalsState } = await import("@/lib/protocols/shared/approvals");
+const { createPendingApproval, _resetApprovalsState } = await import("@/lib/commerce/identity/approvals");
 const { createReturnRecord, _resetReturnsStore } = await import("@/lib/protocols/shared/return-mapper");
-const { ownershipBindingMetadata } = await import("@/lib/protocols/shared/ownership");
-const { _resetLimitBuckets } = await import("@/lib/protocols/shared/limits");
+const { ownershipBindingMetadata } = await import("@/lib/commerce/identity/ownership");
+const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 const CLIENT: AgentIdentity = {
 	id: "chatgpt",

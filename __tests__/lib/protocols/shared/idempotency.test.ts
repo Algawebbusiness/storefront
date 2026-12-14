@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, releaseLock } from "@/lib/protocols/shared/idempotency";
+import { acquireLock, releaseLock } from "@/lib/commerce/identity/idempotency";
 import { _resetStore } from "@/lib/store";
 
 describe("idempotency lock (CWE-367)", () => {

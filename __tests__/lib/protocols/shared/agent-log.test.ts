@@ -4,7 +4,7 @@ import {
 	logAgentAction,
 	withAgentActivityLog,
 	type AgentActivityEntry,
-} from "@/lib/protocols/shared/agent-log";
+} from "@/lib/commerce/identity/activity-log";
 
 function parseLogLine(line: string): AgentActivityEntry {
 	return JSON.parse(line.replace("[agent-log] ", "")) as AgentActivityEntry;
@@ -160,7 +160,7 @@ describe("writeEntry — Payload persistence (PERF-05)", () => {
 		const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
 		vi.stubGlobal("fetch", fetchMock);
 		vi.resetModules();
-		const { logAgentAction: log } = await import("@/lib/protocols/shared/agent-log");
+		const { logAgentAction: log } = await import("@/lib/commerce/identity/activity-log");
 
 		log({
 			agent_id: "agent-1",
@@ -177,5 +177,28 @@ describe("writeEntry — Payload persistence (PERF-05)", () => {
 		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe("https://cms.example/api/agent-activity");
 		expect(init.method).toBe("POST");
+	});
+});
+
+describe("buildRequestSummary — payment objects (channel-core step 3)", () => {
+	it("never writes payment credentials or instrument details into the summary", () => {
+		const summary = buildRequestSummary(
+			JSON.stringify({
+				checkout_id: "ck_1",
+				payment: {
+					handler_id: "stripe",
+					token: "spt_live_SECRET",
+					instrument: { brand: "visa", last4: "4242", exp: "12/30" },
+				},
+				payment_instruments: [{ type: "card", display: "Visa 4242" }],
+			}),
+		);
+		expect(summary).toBeDefined();
+		expect(summary).toContain("ck_1");
+		expect(summary).not.toContain("SECRET");
+		expect(summary).not.toContain("4242");
+		expect(summary).not.toContain("visa");
+		expect(summary).toMatch(/"instrument":"<redacted>"/);
+		expect(summary).toMatch(/"payment_instruments":"<redacted>"/);
 	});
 });

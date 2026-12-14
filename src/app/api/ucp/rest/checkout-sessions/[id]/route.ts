@@ -34,7 +34,7 @@ import {
 	type CheckoutShippingAddressUpdateData,
 	type SaleorCheckout,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
+import { ownsCheckout } from "@/lib/commerce/identity/ownership";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import type { ProtocolAddress } from "@/lib/protocols/shared/types";

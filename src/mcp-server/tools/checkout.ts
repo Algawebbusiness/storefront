@@ -37,8 +37,8 @@ import {
 import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { completeCheckoutForAgent } from "@/lib/protocols/shared/checkout-completion";
 import { ORDER_BY_ID_QUERY, type OrderByIdData } from "@/lib/commerce/saleor/order.queries";
-import { ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
-import { buildApprovalUrl } from "@/lib/protocols/shared/approvals";
+import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
+import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { guardMcpTool, logMcpToolCall, mcpError, type McpRequestContext } from "../caller";
 
 /** Zod schema for an address input */

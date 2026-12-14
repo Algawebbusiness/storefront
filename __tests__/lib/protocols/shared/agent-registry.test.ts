@@ -6,8 +6,8 @@ import {
 	listActiveAgents,
 	listAllAgents,
 	lookupAgent,
-} from "@/lib/protocols/shared/agent-registry";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+} from "@/lib/commerce/identity/registry";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const validAgent: AgentIdentity = {
 	id: "openai-chatgpt-prod",

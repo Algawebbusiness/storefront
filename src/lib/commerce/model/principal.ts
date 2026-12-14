@@ -5,7 +5,7 @@
  * message signature, OAuth JWT, legacy API key). Services and the guard chain
  * only ever see a Principal, never raw headers.
  */
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 export type PrincipalChannel = "ucp" | "acp" | "mcp" | "webmcp" | "storefront";
 

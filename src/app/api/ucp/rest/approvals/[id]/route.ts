@@ -9,10 +9,10 @@
  * hasn't acted by `expires_at`.
  */
 
-import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
+import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
 import { signedJsonResponse, signedProtocolDisabled } from "@/lib/protocols/shared/response";
-import { getApprovalStatus } from "@/lib/protocols/shared/approvals";
-import { ownsAgentRecord } from "@/lib/protocols/shared/ownership";
+import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
+import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -6,10 +6,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
-import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
-import { _resetEnvRegistryCache } from "@/lib/protocols/shared/agent-registry";
-import { ownsAgentRecord, ownsCheckout, ownershipBindingMetadata } from "@/lib/protocols/shared/ownership";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
+import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
+import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
+import { ownsAgentRecord, ownsCheckout, ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 
 const CLIENT_AGENT = { id: "chatgpt" } as AgentIdentity;
 

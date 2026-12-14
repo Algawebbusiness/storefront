@@ -29,7 +29,7 @@
  * `loadThemedView` never fails because telemetry did.
  */
 
-import { logAgentAction } from "@/lib/protocols/shared/agent-log";
+import { logAgentAction } from "@/lib/commerce/identity/activity-log";
 import type { AppResourceKey } from "./registry";
 
 /** Protocol era of an MCP request: 2026-07-28 (`modern`) or 2025-11-25 (`legacy`). */

@@ -16,10 +16,10 @@
  * UCP-Signature envelope / `ucp` meta).
  */
 
-import { withAgentActivityLog, buildRequestSummary } from "@/lib/protocols/shared/agent-log";
-import { hasScope } from "@/lib/protocols/shared/agent-registry-types";
-import { verifyAgentRequest } from "@/lib/protocols/shared/auth";
-import { checkLimits } from "@/lib/protocols/shared/limits";
+import { withAgentActivityLog, buildRequestSummary } from "@/lib/commerce/identity/activity-log";
+import { hasScope } from "@/lib/commerce/identity/registry-types";
+import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
+import { checkLimits } from "@/lib/commerce/identity/limits";
 import type {
 	RouteLogContext,
 	UcpRouteAuth as ProtocolRouteAuth,
