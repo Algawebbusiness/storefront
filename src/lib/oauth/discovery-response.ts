@@ -7,6 +7,15 @@ import { VALID_SCOPES } from "./scopes";
  * with the SDK's CORS / OPTIONS / 405 handling. Returns 404 for any other path.
  */
 export function oauthDiscoveryResponse(request: Request): Response {
+	// Production must name its public origin: deriving the issuer from the
+	// Host header would let a spoofed Host shape (cacheable) metadata.
+	if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_STOREFRONT_URL) {
+		console.error("[OAuth] NEXT_PUBLIC_STOREFRONT_URL is required to publish OAuth discovery metadata");
+		return Response.json(
+			{ error: "server_error", error_description: "Authorization server metadata unavailable" },
+			{ status: 500 },
+		);
+	}
 	const origin = publicOrigin(request);
 	try {
 		const response = oauthMetadataResponse(request, {

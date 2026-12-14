@@ -107,10 +107,10 @@ export function shopServerOptions(): ServerOptions {
 /** MCP Apps views served on the public endpoint: the catalog ones. */
 export const PUBLIC_VIEWS = ["productCard", "productList", "productDetail"] as const;
 
-function registerCatalogTools(server: McpServer): void {
+function registerCatalogTools(server: McpServer, opts: { cartAvailable: boolean }): void {
 	registerSearchTools(server);
 	registerCategoryTools(server);
-	registerProductTools(server);
+	registerProductTools(server, opts);
 	registerCollectionTools(server);
 	registerStoreInfoTools(server);
 }
@@ -118,7 +118,7 @@ function registerCatalogTools(server: McpServer): void {
 /** The public catalog server behind `/mcp`. Never sees credentials. */
 export function createPublicServer(): McpServer {
 	const server = new McpServer(MCP_SERVER_INFO, publicServerOptions());
-	registerCatalogTools(server);
+	registerCatalogTools(server, { cartAvailable: false });
 	registerAllAppResources(server, PUBLIC_VIEWS);
 	return server;
 }
@@ -130,7 +130,7 @@ export function createPublicServer(): McpServer {
  */
 export function createShopServer(ctx: McpShopContext): McpServer {
 	const server = new McpServer(MCP_SERVER_INFO, shopServerOptions());
-	registerCatalogTools(server);
+	registerCatalogTools(server, { cartAvailable: true });
 	registerCheckoutTools(server, ctx);
 	registerCartPreviewTools(server, ctx);
 	registerCheckoutSummaryTools(server, ctx);

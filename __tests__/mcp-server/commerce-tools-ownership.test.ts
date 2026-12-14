@@ -292,6 +292,48 @@ describe("SEC-04: MCP commerce tools enforce ownership, caps and auth", () => {
 			expect(mockProcessStripePayment).toHaveBeenCalledOnce();
 		});
 
+		it("an idempotency_key is per customer: another OAuth customer of the same client gets no replay", async () => {
+			vi.stubEnv("OAUTH_JWT_SECRET", "test-secret-must-be-at-least-32-chars-long-yes");
+			vi.stubEnv("OAUTH_CLIENT_AGENT_MAPPING", "");
+			vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost");
+			const { createTokenPair } = await import("@/lib/oauth/tokens");
+			const tokenFor = async (userId: string, email: string) =>
+				(
+					await createTokenPair({
+						userId,
+						email,
+						scope: "profile checkout orders",
+						clientId: "shared-client",
+						saleorToken: "at",
+						saleorRefreshToken: "rt",
+						audience: "http://localhost/mcp/shop",
+					})
+				).access_token;
+			const owned = checkout("co_oauth", "shared-client");
+			owned.metadata.push({ key: "ucp.user_id", value: "user-a" });
+			saleor({ co_oauth: owned });
+			const base = mockSaleorQuery.getMockImplementation()!;
+			mockSaleorQuery.mockImplementation(async (query: string, vars: Record<string, unknown>) =>
+				query.includes("checkoutComplete(")
+					? {
+							ok: true,
+							data: {
+								checkoutComplete: { order: { id: "ord_a", number: "1", status: "UNFULFILLED" }, errors: [] },
+							},
+						}
+					: base(query, vars),
+			);
+			const args = { checkout_id: "co_oauth", payment_token: "tok", idempotency_key: "same-key-0001" };
+
+			const first = await callTool("complete_checkout", args, await tokenFor("user-a", "alice@example.com"));
+			expect(first.text).toContain("ord_a");
+
+			const other = await callTool("complete_checkout", args, await tokenFor("user-b", "bob@example.com"));
+			expect(other.text).not.toContain("ord_a");
+			expect(other.text).toMatch(/not found/i);
+			expect(mockProcessStripePayment).toHaveBeenCalledOnce();
+		});
+
 		it("complete_checkout without an idempotency_key is rejected before any charge", async () => {
 			const r = await callTool("complete_checkout", { checkout_id: "co_a", payment_token: "tok" }, KEY_A);
 			expect(r.body?.error ?? r.body?.result?.isError).toBeTruthy();

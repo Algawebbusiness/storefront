@@ -177,16 +177,18 @@ Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators
 - **`MCP_TRUST_TRANSPORT` is removed** (operators: delete it from the environment). There is no keyless "trusted transport" identity any more, so carts created through it are not reachable; they expire normally.
 - **`complete_checkout` requires `idempotency_key`** (8–200 chars, e.g. a UUID). A retry with the same key returns the first completed result without charging again; the same key on another checkout returns `idempotency_conflict`; a retry while the first call runs returns `in_progress`.
 - Commerce tool calls now go through the same guard chain as the REST routes (`runGuarded`): per-agent rate limits, and `sessions_per_day` counted per checkout ID like UCP/ACP. Every call writes one activity-log entry (`action: mcp.<tool>`).
-- Until anonymous carts are decided (spec step 5, open decision), the product-detail view's "add to cart" button only works when the host is connected to `/mcp/shop`.
+- Until anonymous carts are decided (spec step 5, open decision), the product-detail view served from `/mcp` hides its "add to cart" button (the payload carries `cartAvailable: false`); it is shown on `/mcp/shop`.
+- The idempotency record of `complete_checkout` is scoped per agent **and** per customer, so two customers of one OAuth client never share a key.
+- Commerce tool failures are now error results (`isError: true`, JSON `{error, code}` with `code` such as `upstream_error`, `invalid_input`, `not_found`) instead of plain `Error: …` text. `create_checkout` and `update_cart_line` cap `quantity` at 10 000, like the REST routes.
 
 **OAuth discovery and resource-bound tokens (MCP step 6)**
 
 - New public discovery documents: `/.well-known/oauth-authorization-server` (RFC 8414) and `/.well-known/oauth-protected-resource/mcp/shop` (RFC 9728). MCP hosts find them from the `401` challenge on `/mcp/shop`.
-- **OAuth tokens for `/mcp/shop` must be requested for it**: send `resource=<origin>/mcp/shop` (RFC 8707) on `/oauth/authorize` (and optionally on `/oauth/token`). The token then carries `aud` and is accepted **only** on `/mcp/shop`; it keeps the `aud` across refreshes. An OAuth token without `aud` gets the `401` challenge on `/mcp/shop`. Agent API keys and signed requests are not affected.
+- **OAuth tokens for `/mcp/shop` must be requested for it**: send `resource=<origin>/mcp/shop` (RFC 8707) on `/oauth/authorize`. The token request may repeat the same `resource` but cannot add or change it: the audience is fixed when the customer authorizes. The token then carries `aud` and is accepted **only** on `/mcp/shop`; it keeps the `aud` across refreshes. An OAuth token without `aud` gets the `401` challenge on `/mcp/shop`. Agent API keys and signed requests are not affected.
 - **UCP/ACP REST is unchanged for existing tokens** (no `aud`). A token bound to `/mcp/shop` is rejected there (`401`), so a client that uses both channels needs two authorizations.
-- An unknown `resource` is `invalid_target` (consent `400`, token `400`), as is a token-request `resource` that contradicts the one authorized.
+- An unknown `resource` is `invalid_target` (consent `400`, token `400`), as is a token-request or refresh `resource` that differs from the one authorized (including one when none was authorized).
 - The authorization response now includes `iss` (RFC 9207, equal to the metadata `issuer`). Clients that check `iss` compare it against the discovered issuer; others can ignore it.
-- **Operators:** the issuer and resource identifiers derive from `NEXT_PUBLIC_STOREFRONT_URL` (else the request origin). In production it must be the public `https` origin; a plain-http issuer makes the metadata routes answer `500` instead of publishing a wrong document.
+- **Operators:** the issuer and resource identifiers derive from `NEXT_PUBLIC_STOREFRONT_URL` (else the request origin). In production it **must be set** to the public `https` origin: if it is missing or plain http, the metadata routes answer `500` instead of publishing a document derived from the request's Host header.
 - Client ID Metadata Documents (CIMD) are not supported yet (open decision); clients stay registered through `OAUTH_CLIENTS`.
 
 **Returns: per-order lock released correctly for ID aliases (core step 6)**

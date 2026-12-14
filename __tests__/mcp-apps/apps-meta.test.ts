@@ -632,6 +632,36 @@ describe("F4 catalog tools — wrapAsData delimiter on text content", () => {
 		expect(parsed.product.slug).toBe("cosmic-mug");
 	});
 
+	it("get_product_detail on the public endpoint marks the cart unavailable (no create_checkout there)", async () => {
+		vi.mocked(saleorQuery).mockResolvedValueOnce({
+			ok: true,
+			data: {
+				product: {
+					id: "p1",
+					name: "Cosmic Mug",
+					slug: "cosmic-mug",
+					description: null,
+					isAvailable: true,
+					category: null,
+					productType: { name: "Drinkware" },
+					pricing: null,
+					media: [],
+					variants: [],
+					attributes: [],
+				},
+			},
+		});
+		const { server, calls } = createCapturingServer();
+		registerProductTools(server as never, { cartAvailable: false });
+		const entry = calls.find((c) => c.name === "get_product_detail")!;
+		const result = await entry.handler({ slug: "cosmic-mug", channel: "default-channel" });
+		const inner = result.content[0]!.text.replace(/^=== BEGIN PRODUCT-DETAIL [^\n]*\n/, "").replace(
+			/\n=== END PRODUCT-DETAIL ===$/,
+			"",
+		);
+		expect((JSON.parse(inner) as { cartAvailable?: boolean }).cartAvailable).toBe(false);
+	});
+
 	it("get_product_detail strips prompt-injection vectors from the description", async () => {
 		// Real description body, then a smuggled LLM framing token + a bogus
 		// "ignore previous" instruction. The sanitiser must drop the framing

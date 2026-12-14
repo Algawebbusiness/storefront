@@ -17,7 +17,7 @@ import { APP_RESOURCES } from "../apps/registry";
 import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "../apps/order-receipt-mapper";
 import { registerToolPair, pairedAppToolName } from "../apps/paired-tools";
 import { wrapAsData } from "../apps/sanitize";
-import { runMcpTool, tagStatus, type McpCaller, type McpShopContext } from "../caller";
+import { mcpError, runMcpTool, tagStatus, type McpCaller, type McpShopContext } from "../caller";
 import { canonicalToLegacyProtocolOrder, getCallerOrder } from "@/lib/commerce/services/orders";
 
 const RESOURCE_URI = APP_RESOURCES.orderReceipt.uri;
@@ -36,7 +36,7 @@ async function loadCallerOrder(caller: McpCaller, orderId: string) {
 		if (result.error.kind === "upstream") {
 			return {
 				ok: false as const,
-				result: { content: [{ type: "text" as const, text: `Error: ${result.error.message}` }] },
+				result: mcpError("upstream_error", result.error.message),
 			};
 		}
 		return { ok: false as const, result: orderNotFound() };

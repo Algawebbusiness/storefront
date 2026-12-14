@@ -58,7 +58,10 @@ function formatProduct(product: NonNullable<ProductDetailData["product"]>): Prod
 	};
 }
 
-export function registerProductTools(server: McpServer) {
+export function registerProductTools(
+	server: McpServer,
+	opts: { cartAvailable: boolean } = { cartAvailable: true },
+) {
 	registerAppTool(
 		server,
 		"get_product_detail",
@@ -88,6 +91,7 @@ export function registerProductTools(server: McpServer) {
 			const payload: ProductDetailPayload = {
 				mode: "single",
 				product: formatProduct(result.value.product),
+				...(opts.cartAvailable ? {} : { cartAvailable: false }),
 			};
 
 			return {

@@ -94,7 +94,16 @@ export interface ProductFull {
  * `mode` and picks the renderer.
  */
 export type ProductDetailPayload =
-	{ mode: "single"; product: ProductFull } | { mode: "compare"; products: ProductFull[] };
+	| {
+			mode: "single";
+			product: ProductFull;
+			/**
+			 * False on the public `/mcp` endpoint, which has no cart tools: the
+			 * view then hides the add-to-cart button. Absent means available.
+			 */
+			cartAvailable?: boolean;
+	  }
+	| { mode: "compare"; products: ProductFull[] };
 
 /**
  * One cart line in the preview view. Prices are MAJOR units (USD 9.99,

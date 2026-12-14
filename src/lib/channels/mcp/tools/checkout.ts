@@ -78,7 +78,7 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 					.array(
 						z.object({
 							variant_id: z.string().describe("Saleor product variant ID"),
-							quantity: z.number().int().positive(),
+							quantity: z.number().int().positive().max(10_000),
 						}),
 					)
 					.min(1)
@@ -103,24 +103,17 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 				});
 
 				if (!created.ok) {
-					return { content: [{ type: "text" as const, text: `Error: ${created.error.message}` }] };
+					return mcpError("upstream_error", created.error.message);
 				}
 
 				const { errors } = created.value;
 
 				if (errors.length > 0) {
-					return {
-						content: [
-							{
-								type: "text" as const,
-								text: JSON.stringify({ errors }, null, 2),
-							},
-						],
-					};
+					return mcpError("invalid_input", errors.join("; "), { errors });
 				}
 
 				if (!created.value.checkout) {
-					return { content: [{ type: "text" as const, text: "Error: No checkout returned" }] };
+					return mcpError("upstream_error", "No checkout returned");
 				}
 				const checkout = canonicalToLegacyProtocolCheckout(created.value.checkout);
 
@@ -247,13 +240,14 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 					const result = await fetchCheckout(checkout_id);
 
 					if (!result.ok) {
-						return {
-							content: [{ type: "text" as const, text: `Error fetching checkout: ${result.error.message}` }],
-						};
+						return mcpError(
+							"upstream_error",
+							`Could not fetch the updated checkout: ${result.error.message}`,
+						);
 					}
 
 					if (!result.value) {
-						return { content: [{ type: "text" as const, text: "Checkout not found" }] };
+						return mcpError("not_found", "Checkout not found");
 					}
 
 					note({
@@ -431,7 +425,9 @@ export function registerCheckoutTools(server: McpServer, ctx: McpShopContext = {
 					// same key. Additive to the per-checkout completion lock in the core.
 					const attempt = await withIdempotencyKey(
 						{
-							namespace: `mcp.complete_checkout:${caller.agent.id}`,
+							// Per agent AND per customer: OAuth callers of one client share
+							// `agent.id`, and a replay skips the ownership check.
+							namespace: `mcp.complete_checkout:${caller.agent.id}:${caller.userContext?.userId ?? "-"}`,
 							key: idempotency_key,
 							fingerprint: checkout_id,
 							shouldStore: () => completed,

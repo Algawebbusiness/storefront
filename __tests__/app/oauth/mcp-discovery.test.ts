@@ -241,6 +241,49 @@ describe("MCP step 6: OAuth discovery, iss and resource-bound tokens", () => {
 		expect(((await res.json()) as { error: string }).error).toBe("invalid_target");
 	});
 
+	it("a token request cannot add a resource the authorization did not have", async () => {
+		const { consent, token } = await load();
+		const verifier = generateCodeVerifier();
+		const location = await authorize(consent, computeCodeChallenge(verifier));
+		const res = await exchange(token, location.searchParams.get("code")!, verifier, SHOP);
+		expect(res.status).toBe(400);
+		expect(((await res.json()) as { error: string }).error).toBe("invalid_target");
+	});
+
+	it("a refresh cannot upgrade an unbound token to /mcp/shop", async () => {
+		const { tokens, token } = await load();
+		const pair = await tokens.createTokenPair({
+			userId: "VXNlcjox",
+			email: "alice@example.com",
+			scope: "profile checkout",
+			clientId: CLIENT_ID,
+			saleorToken: "at",
+			saleorRefreshToken: "rt",
+		});
+		const res = await token.POST(
+			form(`${ORIGIN}/oauth/token`, {
+				grant_type: "refresh_token",
+				client_id: CLIENT_ID,
+				client_secret: CLIENT_SECRET,
+				refresh_token: pair.refresh_token,
+				resource: SHOP,
+			}),
+		);
+		expect(res.status).toBe(400);
+		expect(((await res.json()) as { error: string }).error).toBe("invalid_target");
+	});
+
+	it("production without NEXT_PUBLIC_STOREFRONT_URL publishes no metadata", async () => {
+		vi.stubEnv("NODE_ENV", "production");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "");
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const { prRoute } = await load();
+		const res = prRoute.GET(
+			new Request("https://evil.example/.well-known/oauth-protected-resource/mcp/shop"),
+		);
+		expect(res.status).toBe(500);
+	});
+
 	it("without a resource the token has no aud (UCP/ACP REST unchanged)", async () => {
 		const { consent, token } = await load();
 		const verifier = generateCodeVerifier();

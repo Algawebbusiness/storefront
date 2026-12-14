@@ -11,9 +11,9 @@
  * - Refresh tokens are single-use (rotated on each exchange)
  * - Timing-safe comparisons for all secrets
  * - No tokens in URL — only POST body
- * - RFC 8707: a token requested for a resource (at /oauth/authorize or here)
- *   carries it as `aud`, kept across refreshes; an unknown or conflicting
- *   resource is `invalid_target`
+ * - RFC 8707: a token authorized for a resource (at /oauth/authorize) carries
+ *   it as `aud`, kept across refreshes; the token request cannot add or
+ *   change it (`invalid_target`)
  */
 
 import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
@@ -116,9 +116,12 @@ export async function POST(request: Request) {
 }
 
 /**
- * RFC 8707 audience for a token: the resource already bound (code or refresh
- * token), else the one named in this token request. A resource we don't
- * protect, or one that contradicts the binding, is `invalid_target`.
+ * RFC 8707 audience for a token. The audience is fixed at authorization time
+ * (the `resource` the customer consented to at /oauth/authorize) and carried
+ * by the code and every refresh token. A token request may repeat it, but
+ * cannot add or change it: an unknown resource, or one that differs from the
+ * binding (including asking for one when none was authorized), is
+ * `invalid_target`.
  */
 function resolveAudience(
 	bound: string | undefined,
@@ -129,8 +132,8 @@ function resolveAudience(
 	if (typeof requested !== "string") return { ok: false };
 	const validated = validateResource(requested, origin);
 	if (!validated) return { ok: false };
-	if (bound && !sameResource(bound, validated)) return { ok: false };
-	return { ok: true, audience: bound ?? validated };
+	if (!bound || !sameResource(bound, validated)) return { ok: false };
+	return { ok: true, audience: bound };
 }
 
 async function handleAuthorizationCodeGrant(body: TokenRequest, clientId: string, origin: string) {

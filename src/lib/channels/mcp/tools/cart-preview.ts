@@ -149,6 +149,7 @@ export function registerCartPreviewTools(server: McpServer, ctx: McpShopContext 
 					.number()
 					.int()
 					.min(0)
+					.max(10_000)
 					.describe("New quantity. Zero removes the line via checkoutLinesDelete."),
 			},
 			_meta: {
@@ -166,7 +167,7 @@ export function registerCartPreviewTools(server: McpServer, ctx: McpShopContext 
 					if (quantity === 0) {
 						const r = await deleteCartLines(checkout_id, [line_id]);
 						if (!r.ok) {
-							return { content: [{ type: "text" as const, text: `Error: ${r.error.message}` }] };
+							return mcpError("upstream_error", r.error.message);
 						}
 						const updated = r.value.checkout;
 						if (!updated) return notFoundResponse();
@@ -183,7 +184,7 @@ export function registerCartPreviewTools(server: McpServer, ctx: McpShopContext 
 
 					const r = await updateCartLines(checkout_id, [{ lineId: line_id, quantity }]);
 					if (!r.ok) {
-						return { content: [{ type: "text" as const, text: `Error: ${r.error.message}` }] };
+						return mcpError("upstream_error", r.error.message);
 					}
 					const updated = r.value.checkout;
 					if (!updated) return notFoundResponse();
