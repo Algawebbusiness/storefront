@@ -81,6 +81,9 @@ const lastForcedRefresh = new Map<string, number>();
 let budgetWindow = 0;
 let budgetUsed = 0;
 
+/** Agent id of the conformance-mode identity (`withUcpOperation`, loopback profiles only). */
+export const CONFORMANCE_AGENT_ID = "ucp-conformance:anonymous";
+
 export function conformanceModeEnabled(): boolean {
 	return process.env.UCP_CONFORMANCE_MODE === "true";
 }

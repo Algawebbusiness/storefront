@@ -1,12 +1,11 @@
 /**
- * SEC-06 (code review 2026-12-13): spending caps and the approval gate must
- * hold against
- *   - concurrent completions of DIFFERENT checkouts (per-checkout locks don't
- *     serialise them; read-then-record let all of them pass the day cap),
- *   - the total changing between the limit check and the charge (the charge
- *     must be pinned to the amount that was checked),
- *   - retries after "payment captured, completion failed" (no second charge),
- *   - cart mutations through our API while a completion is in flight.
+ * SEC-06 (code review 2026-12-13): cart mutations through our API are refused
+ * while a completion holds the checkout, so the total cannot change between
+ * the limit check and the charge.
+ *
+ * The completion races themselves (concurrent completions vs. the day cap,
+ * the pinned charge amount, no second charge after "paid but not completed")
+ * are covered on the UCP wire in checkout-complete-ucp.test.ts.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,12 +20,7 @@ const mockVerifyAgentRequest = vi.fn();
 vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
-const mockProcessStripePayment = vi.fn();
-vi.mock("@/lib/channels/shared/payment", () => ({
-	processStripePayment: (...args: unknown[]) => mockProcessStripePayment(...args),
-}));
 
-const { POST: completeCheckout } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/complete/route");
 const { POST: addLine } = await import("@/app/api/ucp/rest/carts/[id]/lines/route");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 const { acquireLock } = await import("@/lib/commerce/identity/idempotency");
@@ -44,7 +38,7 @@ const AGENT: AgentIdentity = {
 	updated_at: "2026-05-01T00:00:00Z",
 };
 
-function checkout(id: string, amount: number, extra: Partial<{ chargeStatus: string }> = {}) {
+function checkout(id: string, amount: number) {
 	return {
 		id,
 		email: null,
@@ -60,29 +54,17 @@ function checkout(id: string, amount: number, extra: Partial<{ chargeStatus: str
 		shippingMethods: [],
 		isShippingRequired: false,
 		authorizeStatus: "NONE",
-		chargeStatus: extra.chargeStatus ?? "NONE",
+		chargeStatus: "NONE",
 		metadata: [{ key: "ucp.agent_id", value: AGENT.id }],
 	};
 }
 
-/** Saleor stub: per-checkout totals, complete mutation result configurable. */
-function saleor(totals: Record<string, number>, completeErrors: () => Array<{ message: string }> = () => []) {
+/** Saleor stub: per-checkout totals. */
+function saleor(totals: Record<string, number>) {
 	mockSaleorQuery.mockImplementation(async (query: string, vars: Record<string, unknown>) => {
 		if (query.includes("query ProtocolCheckoutById")) {
 			const id = String(vars.id);
 			return { ok: true, data: { checkout: id in totals ? checkout(id, totals[id]!) : null } };
-		}
-		if (query.includes("checkoutComplete(")) {
-			const errors = completeErrors();
-			return {
-				ok: true,
-				data: {
-					checkoutComplete: {
-						order: errors.length ? null : { id: `ord_${String(vars.checkoutId)}`, number: "1" },
-						errors,
-					},
-				},
-			};
 		}
 		if (query.includes("checkoutLinesAdd(")) {
 			return { ok: true, data: { checkoutLinesAdd: { checkout: checkout(String(vars.id), 1), errors: [] } } };
@@ -91,24 +73,10 @@ function saleor(totals: Record<string, number>, completeErrors: () => Array<{ me
 	});
 }
 
-function completeReq(id: string) {
-	mockVerifyAgentRequest.mockResolvedValueOnce({
-		ok: true,
-		agent: AGENT,
-		bodyText: JSON.stringify({ payment: { type: "com.stripe.shared_payment_token", token: `tok_${id}` } }),
-		isLegacy: false,
-	});
-	return completeCheckout(
-		new Request(`https://store.example/api/ucp/rest/checkout-sessions/${id}/complete`, { method: "POST" }),
-		{ params: Promise.resolve({ id }) },
-	);
-}
-
-describe("SEC-06: spending cap / approval gate cannot be raced", () => {
+describe("SEC-06: the checkout total cannot change under a completion", () => {
 	beforeEach(() => {
 		mockSaleorQuery.mockReset();
 		mockVerifyAgentRequest.mockReset();
-		mockProcessStripePayment.mockReset();
 		vi.spyOn(console, "log").mockImplementation(() => {});
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		_resetLimitBuckets();
@@ -120,59 +88,6 @@ describe("SEC-06: spending cap / approval gate cannot be raced", () => {
 		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
 		_resetLimitBuckets();
-	});
-
-	it("10 concurrent $90 completions under a $100/day cap → exactly one is charged", async () => {
-		const ids = Array.from({ length: 10 }, (_, i) => `co_${i}`);
-		saleor(Object.fromEntries(ids.map((id) => [id, 90])));
-		mockProcessStripePayment.mockImplementation(async () => {
-			await new Promise((r) => setTimeout(r, 5));
-			return { ok: true, transactionId: "tr", status: "CHARGED" };
-		});
-
-		const responses = await Promise.all(ids.map((id) => completeReq(id)));
-		const statuses = responses.map((r) => r.status).sort();
-
-		expect(mockProcessStripePayment).toHaveBeenCalledTimes(1);
-		expect(statuses.filter((s) => s === 200)).toHaveLength(1);
-		expect(statuses.filter((s) => s === 429)).toHaveLength(9);
-	});
-
-	it("pins the charge to the exact amount that passed the cap check", async () => {
-		saleor({ co_pin: 42.5 });
-		mockProcessStripePayment.mockResolvedValue({ ok: true, transactionId: "tr", status: "CHARGED" });
-
-		const res = await completeReq("co_pin");
-		expect(res.status).toBe(200);
-		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
-		const [id, token, , amount] = mockProcessStripePayment.mock.calls[0]!;
-		expect(id).toBe("co_pin");
-		expect(token).toBe("tok_co_pin");
-		expect(amount).toBe(42.5);
-	});
-
-	it("a failed payment releases the reservation (the cap is not burned)", async () => {
-		saleor({ co_a: 90, co_b: 90 });
-		mockProcessStripePayment
-			.mockResolvedValueOnce({ ok: false, error: "card_declined" })
-			.mockResolvedValueOnce({ ok: true, transactionId: "tr", status: "CHARGED" });
-
-		expect((await completeReq("co_a")).status).toBe(400);
-		expect((await completeReq("co_b")).status).toBe(200);
-	});
-
-	it("payment captured but completion failed → a retry completes WITHOUT charging again", async () => {
-		let failComplete = true;
-		saleor({ co_r: 30 }, () => (failComplete ? [{ message: "temporary failure" }] : []));
-		mockProcessStripePayment.mockResolvedValue({ ok: true, transactionId: "tr_1", status: "CHARGED" });
-
-		const first = await completeReq("co_r");
-		expect(first.status).toBe(400);
-
-		failComplete = false;
-		const retry = await completeReq("co_r");
-		expect(retry.status).toBe(200);
-		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
 	});
 
 	it("cart mutations are refused (409) while a completion holds the checkout", async () => {

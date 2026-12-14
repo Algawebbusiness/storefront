@@ -86,6 +86,8 @@ export function createFakeSaleor() {
 	const checkouts = new Map<string, FakeCheckout>();
 	let seq = 0;
 	const calls: string[] = [];
+	const orders: Array<{ id: string; number: string; status: string; checkout: SaleorCheckout }> = [];
+	let failNextComplete = false;
 	const variant = (id: string) => VARIANTS.find((v) => v.id === id);
 
 	function view(c: FakeCheckout): SaleorCheckout {
@@ -154,7 +156,9 @@ export function createFakeSaleor() {
 	function handle(query: string, vars: Record<string, unknown>): unknown {
 		const op = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "unknown";
 		calls.push(op);
-		const get = (id: unknown) => checkouts.get(String(id)) ?? null;
+		// Saleor decodes global IDs leniently: other spellings of an id (padding,
+		// leading dots) resolve to the same checkout, answered with the canonical id.
+		const get = (id: unknown) => checkouts.get(String(id).replace(/^\.+|=+$/g, "")) ?? null;
 		switch (op) {
 			case "ProtocolCheckoutById":
 				return {
@@ -265,6 +269,29 @@ export function createFakeSaleor() {
 				if (c.voucherCode === vars.promoCode) c.voucherCode = null;
 				return { checkoutRemovePromoCode: payload(c) };
 			}
+			case "ProtocolCheckoutComplete": {
+				const c = get(vars.checkoutId);
+				const fail = (field: string | null, message: string, code: string) => ({
+					checkoutComplete: { order: null, errors: [{ field, message, code }] },
+				});
+				if (!c) return fail("id", "Couldn't resolve to a node", "GRAPHQL_ERROR");
+				if (failNextComplete) {
+					failNextComplete = false;
+					return fail(null, "Order could not be created", "INVALID");
+				}
+				if (!c.email) return fail("email", "Email is required", "EMAIL_NOT_SET");
+				if (!c.shippingAddress)
+					return fail("shippingAddress", "Shipping address is not set", "SHIPPING_ADDRESS_NOT_SET");
+				if (!c.billingAddress)
+					return fail("billingAddress", "Billing address is not set", "BILLING_ADDRESS_NOT_SET");
+				if (!c.deliveryMethodId)
+					return fail("shippingMethod", "Shipping method is not set", "SHIPPING_METHOD_NOT_SET");
+				const number = String(1000 + orders.length + 1);
+				const order = { id: `T3JkZXI6${number}`, number, status: "UNFULFILLED", checkout: view(c) };
+				orders.push(order);
+				checkouts.delete(c.id);
+				return { checkoutComplete: { order: { id: order.id, number, status: order.status }, errors: [] } };
+			}
 			default:
 				throw new Error(`fake Saleor: unhandled operation ${op}`);
 		}
@@ -273,6 +300,11 @@ export function createFakeSaleor() {
 	return {
 		checkouts,
 		calls,
+		orders,
+		/** Make the next `checkoutComplete` fail with a Saleor error (after any charge). */
+		failNextComplete: () => {
+			failNextComplete = true;
+		},
 		/** Drop-in for `saleorQuery`. */
 		query: async (query: string, variables: Record<string, unknown> = {}) => ({
 			ok: true as const,

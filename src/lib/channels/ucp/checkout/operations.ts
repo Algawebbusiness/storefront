@@ -24,6 +24,7 @@ import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { mapSaleorCheckout } from "@/lib/commerce/saleor/map-checkout";
 import { addCartLines, deleteCartLines, updateCartLines } from "@/lib/commerce/services/cart";
+import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
 import {
 	addPromoCode,
 	cancelCheckout,
@@ -41,7 +42,7 @@ import {
 	storefrontBaseUrl,
 	updateCheckoutMetadata,
 } from "@/lib/commerce/services/checkout";
-import { buildPaymentHandlersForProfile } from "../../shared/payment-handlers";
+import { buildChargeablePaymentHandlers, resolvePaymentHandler } from "../../shared/payment-handlers";
 import {
 	businessErrorReply,
 	commerceErrorReply,
@@ -52,15 +53,15 @@ import {
 	warningMessage,
 } from "../errors";
 import { type CapabilityMap, DISCOUNT, FULFILLMENT } from "../registry";
-import type { UcpPaymentHandler } from "../types";
 import type { UcpVersion } from "../versions";
 import type { FulfillmentIntent } from "../wire";
-import { type CheckoutIntent, type LineIntent, parseCheckoutBody } from "./parse";
+import { type CheckoutIntent, type LineIntent, parseCheckoutBody, parseCompleteBody } from "./parse";
 import { serializeCheckout } from "./serialize";
 import {
 	type FinalCheckoutRecord,
 	loadFinalCheckout,
 	readUcpState,
+	saveFinalCheckout,
 	type UcpCheckoutState,
 	ucpStateMetadataItem,
 } from "./state";
@@ -72,15 +73,8 @@ export interface UcpCheckoutContext {
 	caller: CommerceCaller;
 }
 
-/** Payment handlers listed on checkout responses (`ucp.payment_handlers`). */
-export type PaymentHandlerSource = () => Record<string, UcpPaymentHandler[]>;
-
-let paymentHandlerSource: PaymentHandlerSource = buildPaymentHandlersForProfile;
-
-/** Replace the payment handler list (complete wires the chargeable registry here). */
-export function setCheckoutPaymentHandlerSource(source: PaymentHandlerSource): void {
-	paymentHandlerSource = source;
-}
+/** `ucp.payment_handlers` on checkout responses: the handlers complete can charge with. */
+const paymentHandlerSource = buildChargeablePaymentHandlers;
 
 function active(ctx: UcpCheckoutContext) {
 	return { fulfillment: FULFILLMENT in ctx.capabilities, discount: DISCOUNT in ctx.capabilities };
@@ -572,4 +566,186 @@ export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Pr
 		return render(ctx, loaded.saleor, { state: "completing", messages: [IN_PROGRESS()] });
 	}
 	return commerceErrorReply(ctx.version, canceled.error);
+}
+
+// ── Complete ─────────────────────────────────────────────────────────────────
+
+export interface CompleteOptions {
+	/** Activity log: the total actually charged (read under the completion lock). */
+	reportAmountCents?: (amountCents: number) => void;
+}
+
+/** Canonical completed checkout for the final record, from the checkout as completed. */
+function completedCheckout(before: SaleorCheckout, order: { id: string; number: string }): Checkout {
+	const checkout = mapSaleorCheckout(before, {
+		storefrontUrl: storefrontBaseUrl(),
+		links: merchantLinks(before.channel.slug),
+		state: "completed",
+		order: {
+			id: order.id,
+			number: order.number,
+			permalinkUrl: `${storefrontBaseUrl()}/orders/${encodeURIComponent(order.number)}`,
+		},
+	});
+	return { ...checkout, messages: [] };
+}
+
+/**
+ * `POST /checkout-sessions/{id}/complete`. Payment, the approval gate, the
+ * spending-cap reservation and Saleor completion run in the commerce core
+ * (`completeCheckout`, under the per-checkout lock); this adapter picks the
+ * payment handler named by the instrument and keeps the completed checkout
+ * readable after Saleor deletes it.
+ */
+export async function completeUcpCheckout(
+	ctx: UcpCheckoutContext,
+	id: string,
+	body: unknown,
+	options: CompleteOptions = {},
+): Promise<UcpReply> {
+	const loaded = await loadUcpCheckout(id, ctx.caller);
+	// A completed session is immutable: the same checkout and order again, nothing charged.
+	if (loaded.kind === "final") return renderFinal(ctx, loaded.record);
+	if (loaded.kind === "error") return commerceErrorReply(ctx.version, loaded.error);
+	let saleor = loaded.saleor;
+	if (isCheckoutCanceled(saleor)) return render(ctx, saleor, { messages: [CANCELED()] });
+	if (loaded.locked) return render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] });
+
+	const parsed = parseCompleteBody(body);
+	if (!parsed.ok) return render(ctx, saleor, { messages: [invalid(parsed.path, parsed.reason)] });
+	const instrument = parsed.value;
+	const handler = resolvePaymentHandler(instrument.handlerId, ctx.caller);
+	if (!handler) {
+		return render(ctx, saleor, {
+			messages: [invalid("$.payment.instruments", "names no payment handler this business accepts")],
+		});
+	}
+
+	// Data the agent can still supply comes back as the incomplete checkout.
+	if (toCanonical(saleor).state === "incomplete") return render(ctx, saleor);
+
+	// Saleor needs a billing address to place the order: the instrument's, else the shipping address.
+	const billing =
+		instrument.billingAddress ??
+		(!saleor.billingAddress && saleor.shippingAddress ? addressInput(saleor.shippingAddress) : undefined);
+	if (billing && !sameAddress(billing, saleor.billingAddress)) {
+		const r = await setBillingAddress(saleor.id, billing);
+		if (!r.ok) return commerceErrorReply(ctx.version, r.error);
+		if (r.value.errors.length > 0 || !r.value.checkout) {
+			return render(ctx, saleor, {
+				messages: [invalid("$.payment.instruments[0].billing_address", "was not accepted")],
+			});
+		}
+		saleor = r.value.checkout.saleor;
+	}
+
+	const outcome = await completeCheckout({
+		checkoutId: saleor.id,
+		auth: ctx.caller,
+		charge: (checkoutId, amount) => handler.charge({ checkoutId, amount, credential: instrument.credential }),
+		...(options.reportAmountCents && { onAmount: options.reportAmountCents }),
+	});
+
+	switch (outcome.kind) {
+		case "completed": {
+			if (!outcome.order) return render(ctx, outcome.before.saleor, { state: "completing" });
+			const before = outcome.before.saleor;
+			const record: FinalCheckoutRecord = {
+				owner: { email: before.email, metadata: before.metadata },
+				checkout: completedCheckout(before, outcome.order),
+				ucp: readUcpState(before.metadata),
+			};
+			try {
+				await saveFinalCheckout(before.id, record);
+			} catch (error) {
+				// The order exists; only the post-completion read model is lost.
+				console.error("[ucp] could not store the completed checkout", before.id, error);
+			}
+			return renderFinal(ctx, record);
+		}
+		case "pending_approval":
+			// Over the merchant's approval threshold for agent purchases. The
+			// buyer can finish on the storefront (continue_url); the agent may
+			// also retry once the merchant has approved — the core reuses the
+			// pending approval and consumes an approved one exactly once.
+			return render(ctx, saleor, {
+				state: "needs_buyer",
+				messages: [
+					errorMessage(
+						"merchant_approval_required",
+						"The merchant must approve agent purchases of this amount. The buyer can finish on the storefront, or retry once approved.",
+						{ severity: "requires_buyer_review" },
+					),
+				],
+			});
+		case "error":
+			return completionErrorReply(ctx, saleor, outcome);
+	}
+}
+
+function completionErrorReply(
+	ctx: UcpCheckoutContext,
+	saleor: SaleorCheckout,
+	outcome: Extract<Awaited<ReturnType<typeof completeCheckout>>, { kind: "error" }>,
+): UcpReply {
+	switch (outcome.code) {
+		case "not_found":
+			return commerceErrorReply(ctx.version, { kind: "not_found", resource: "checkout" });
+		case "server_error":
+			return commerceErrorReply(ctx.version, { kind: "upstream", message: outcome.message });
+		case "payment_failed":
+			return render(ctx, saleor, {
+				messages: [
+					errorMessage("payment_failed", "The payment was declined.", {
+						path: "$.payment",
+						severity: "recoverable",
+					}),
+				],
+			});
+		case "rate_limited":
+			// The agent's spending limit: the buyer can still finish on the storefront.
+			return render(ctx, saleor, {
+				state: "needs_buyer",
+				messages: [
+					errorMessage("spending_limit_exceeded", "This purchase exceeds the agent's spending limit.", {
+						severity: "requires_buyer_review",
+					}),
+				],
+			});
+		case "conflict":
+			return render(ctx, saleor, {
+				...(outcome.message.includes("canceled") ? {} : { state: "completing" as const }),
+				messages: [
+					outcome.message.includes("canceled")
+						? CANCELED()
+						: errorMessage("invalid_state", "This checkout cannot be completed right now.", {
+								path: "$.status",
+							}),
+				],
+			});
+		case "checkout_error":
+			// Saleor refused to place the order. A charge already made is not
+			// repeated on retry (the core's paid marker).
+			return render(ctx, saleor, {
+				messages: [
+					errorMessage("completion_failed", "The order could not be placed. Retry to finish it.", {
+						path: "$.status",
+					}),
+				],
+			});
+	}
+}
+
+function addressInput(address: NonNullable<SaleorCheckout["shippingAddress"]>): SaleorAddressInput {
+	return {
+		streetAddress1: address.streetAddress1,
+		...(address.streetAddress2 && { streetAddress2: address.streetAddress2 }),
+		city: address.city,
+		postalCode: address.postalCode,
+		country: address.country.code,
+		...(address.countryArea && { countryArea: address.countryArea }),
+		...(address.firstName && { firstName: address.firstName }),
+		...(address.lastName && { lastName: address.lastName }),
+		...(address.phone && { phone: address.phone }),
+	};
 }

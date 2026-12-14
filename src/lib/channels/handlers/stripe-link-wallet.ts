@@ -25,6 +25,7 @@
  * gateway-data key that we'll align with the final spec when published.
  */
 
+import { processStripePayment } from "../shared/payment";
 import { registerPaymentHandler } from "../shared/payment-handlers";
 import { UCP_VERSION } from "../ucp/capabilities";
 import type { UcpPaymentInstrument } from "../ucp/types";
@@ -50,6 +51,8 @@ registerPaymentHandler({
 			},
 		];
 	},
+	charge: ({ checkoutId, amount, credential }) =>
+		processStripePayment(checkoutId, credential.token, "link_wallet", amount),
 });
 
 function isEnabled(raw: string | undefined): boolean {

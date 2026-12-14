@@ -38,7 +38,12 @@ import type { AgentIdentity, AgentScope } from "@/lib/commerce/identity/registry
 import type { Principal } from "@/lib/commerce/model/principal";
 import { businessErrorReply, errorMessage, transportError, type UcpReply } from "./errors";
 import { isActive, negotiate, parseUcpAgentHeader, responseCapabilities, type Negotiated } from "./negotiate";
-import { conformanceModeEnabled, resolvePlatformProfile, validateProfileUrl } from "./platform-profile";
+import {
+	CONFORMANCE_AGENT_ID,
+	conformanceModeEnabled,
+	resolvePlatformProfile,
+	validateProfileUrl,
+} from "./platform-profile";
 import type { CapabilityMap } from "./registry";
 import type { UcpVersion } from "./versions";
 
@@ -135,7 +140,7 @@ export async function readBodyCapped(request: Request, maxBytes: number): Promis
  */
 const CONFORMANCE_AGENT: AgentIdentity = {
 	...SYNTHETIC_LEGACY_AGENT,
-	id: "ucp-conformance:anonymous",
+	id: CONFORMANCE_AGENT_ID,
 	display_name: "UCP conformance suite (local, unauthenticated)",
 	spending_limit: { per_session_cents: 200_000, per_day_cents: null, per_month_cents: null },
 	rate_limit: { requests_per_minute: 600, sessions_per_day: 10_000 },

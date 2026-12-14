@@ -20,7 +20,17 @@
  *     the same `id`. Tests can also call `_resetPaymentHandlerRegistry`.
  */
 
+import type { CommerceCaller } from "@/lib/commerce/identity/caller";
+import type { ChargeResult } from "@/lib/commerce/services/checkout-completion";
 import type { UcpPaymentHandler } from "../ucp/types";
+
+/** What a handler needs to charge a checkout with a platform credential. */
+export interface ChargeInput {
+	checkoutId: string;
+	/** Checkout total as Saleor's decimal, pinned by the completion core (SEC-06). */
+	amount: number;
+	credential: { type: string; token: string };
+}
 
 export interface PaymentHandlerDefinition {
 	/** UCP handler ID, e.g. `com.stripe.shared_payment_token`. */
@@ -32,6 +42,14 @@ export interface PaymentHandlerDefinition {
 	 * omits the entry entirely rather than advertising an unusable handler.
 	 */
 	build: () => UcpPaymentHandler[] | null;
+	/**
+	 * Charge with a credential issued for this handler. Absent: the handler is
+	 * advertised for discovery only and cannot complete a checkout, so
+	 * checkout responses do not list it.
+	 */
+	charge?: (input: ChargeInput) => Promise<ChargeResult>;
+	/** Restrict use to some callers (the conformance mock handler). */
+	allows?: (caller: CommerceCaller) => boolean;
 }
 
 const handlers = new Map<string, PaymentHandlerDefinition>();
@@ -57,6 +75,38 @@ export function buildPaymentHandlersForProfile(): Record<string, UcpPaymentHandl
 		}
 	}
 	return out;
+}
+
+/** `payment_handlers` for checkout responses: only handlers that can charge. */
+export function buildChargeablePaymentHandlers(): Record<string, UcpPaymentHandler[]> {
+	const out: Record<string, UcpPaymentHandler[]> = {};
+	for (const def of handlers.values()) {
+		if (!def.charge) continue;
+		const entries = def.build();
+		if (entries && entries.length > 0) out[def.id] = entries;
+	}
+	return out;
+}
+
+export interface ResolvedPaymentHandler {
+	/** Registry name (reverse-domain), e.g. `com.stripe.shared_payment_token`. */
+	name: string;
+	entry: UcpPaymentHandler;
+	charge: (input: ChargeInput) => Promise<ChargeResult>;
+}
+
+/**
+ * The chargeable handler whose configured entry has `id` (an instrument's
+ * `handler_id`), if `caller` may use it.
+ */
+export function resolvePaymentHandler(id: string, caller: CommerceCaller): ResolvedPaymentHandler | null {
+	for (const def of handlers.values()) {
+		if (!def.charge) continue;
+		if (def.allows && !def.allows(caller)) continue;
+		const entry = def.build()?.find((e) => e.id === id);
+		if (entry) return { name: def.id, entry, charge: def.charge };
+	}
+	return null;
 }
 
 /** List the registered handler IDs in deterministic insertion order. */

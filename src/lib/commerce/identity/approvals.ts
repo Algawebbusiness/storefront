@@ -235,6 +235,11 @@ export function _setApprovalStatusForTest(id: string, status: ApprovalStatus): v
 	if (approval) inMemoryApprovals.set(id, { ...approval, status });
 }
 
+/** Test-only: the in-memory approvals, oldest first. */
+export function _listApprovalsForTest(): PendingApproval[] {
+	return [...inMemoryApprovals.values()];
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Internals
 // ─────────────────────────────────────────────────────────────────────────────

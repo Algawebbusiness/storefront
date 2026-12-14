@@ -10,3 +10,4 @@ import "./stripe-spt";
 import "./stripe-link-wallet";
 import "./stripe-stablecoin";
 import "./stripe-mpp";
+import "./conformance-mock";

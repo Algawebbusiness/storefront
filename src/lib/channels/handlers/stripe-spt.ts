@@ -8,6 +8,7 @@
  * (default `["card"]`).
  */
 
+import { processStripePayment } from "../shared/payment";
 import { registerPaymentHandler } from "../shared/payment-handlers";
 import { UCP_VERSION } from "../ucp/capabilities";
 import type { UcpPaymentInstrument } from "../ucp/types";
@@ -30,6 +31,8 @@ registerPaymentHandler({
 			},
 		];
 	},
+	charge: ({ checkoutId, amount, credential }) =>
+		processStripePayment(checkoutId, credential.token, "spt", amount),
 });
 
 /**
