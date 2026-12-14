@@ -23,7 +23,21 @@ export async function saleorQuery<T = unknown>(
 		 */
 		authToken?: string;
 	} = {},
-): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+): Promise<
+	| { ok: true; data: T }
+	| {
+			ok: false;
+			error: string;
+			/**
+			 * true when Saleor provably did NOT execute the operation: it answered
+			 * with HTTP 4xx, or with GraphQL errors and no `data` (parse/validation
+			 * errors). Absent when the outcome is unknown (network failure, 5xx,
+			 * a resolver error with partial data) — callers on money paths must
+			 * then assume a mutation may have run.
+			 */
+			definite?: boolean;
+	  }
+> {
 	if (!SALEOR_API_URL) {
 		return { ok: false, error: "NEXT_PUBLIC_SALEOR_API_URL is not configured" };
 	}
@@ -39,13 +53,23 @@ export async function saleorQuery<T = unknown>(
 		});
 
 		if (!res.ok) {
-			return { ok: false, error: `Saleor API returned HTTP ${res.status}` };
+			const definite = res.status >= 400 && res.status < 500 && res.status !== 408;
+			return {
+				ok: false,
+				error: `Saleor API returned HTTP ${res.status}`,
+				...(definite ? { definite: true } : {}),
+			};
 		}
 
-		const json = (await res.json()) as { data?: T; errors?: Array<{ message: string }> };
+		const json = (await res.json()) as { data?: T | null; errors?: Array<{ message: string }> };
 
 		if (json.errors && json.errors.length > 0) {
-			return { ok: false, error: json.errors.map((e) => e.message).join("; ") };
+			const definite = json.data === undefined || json.data === null;
+			return {
+				ok: false,
+				error: json.errors.map((e) => e.message).join("; "),
+				...(definite ? { definite: true } : {}),
+			};
 		}
 
 		if (!json.data) {

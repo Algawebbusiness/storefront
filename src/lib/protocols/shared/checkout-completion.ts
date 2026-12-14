@@ -24,7 +24,10 @@
  *                  day/month caps BEFORE the charge (429 when it doesn't fit).
  *   6. charge    — `processStripePayment` pinned to the checked amount. A
  *                  definite refusal releases the reservation; an unknown
- *                  outcome keeps it (the cap errs on the safe side).
+ *                  outcome (transport failure, charge pending at the gateway)
+ *                  keeps it and blocks a second charge for
+ *                  PAYMENT_UNKNOWN_TTL_S unless Saleor reports the checkout
+ *                  paid in the meantime (then step 7 runs without paying).
  *   7. complete  — `checkoutComplete`. On failure the lock is released so the
  *                  agent can retry; the charge + reservation stay.
  *
@@ -65,6 +68,11 @@ import { saleorQuery } from "@/mcp-server/saleor-client";
 
 /** How long we remember that a checkout was charged (covers manual follow-up). */
 const PAID_MARKER_TTL_S = 7 * 24 * 60 * 60;
+/**
+ * After a payment attempt with an unknown outcome, refuse to start another
+ * charge for this long (async gateway settlements land well within it).
+ */
+const PAYMENT_UNKNOWN_TTL_S = 30 * 60;
 
 export interface CompleteCheckoutInput {
 	checkoutId: string;
@@ -94,6 +102,10 @@ export type CompleteCheckoutOutcome =
 
 function paidMarkerKey(checkoutId: string): string {
 	return `checkout-paid:${checkoutId}`;
+}
+
+function paymentUnknownKey(checkoutId: string): string {
+	return `checkout-payment-unknown:${checkoutId}`;
 }
 
 /** Stable digest of what is being bought: variant × quantity, order-independent. */
@@ -158,6 +170,15 @@ export async function completeCheckoutForAgent(
 
 		const alreadyPaid = paidCents !== null || saleorReportsPaid(checkout);
 		if (!alreadyPaid) {
+			if ((await store.get(paymentUnknownKey(id))) !== null) {
+				return {
+					kind: "error",
+					status: 409,
+					code: "conflict",
+					message:
+						"The previous payment attempt for this checkout has an unknown outcome; retry later or contact the merchant",
+				};
+			}
 			let usedApprovalId: string | null = null;
 			if (requiresApproval(totalCents)) {
 				const overSession = exceedsSessionCap(auth.agent, totalCents);
@@ -209,7 +230,9 @@ export async function completeCheckoutForAgent(
 				checkout.totalPrice.gross.amount,
 			);
 			if (!payment.ok) {
-				if (!payment.uncertain) {
+				if (payment.uncertain) {
+					await store.set(paymentUnknownKey(id), payment.transactionId ?? "1", PAYMENT_UNKNOWN_TTL_S);
+				} else {
 					await releaseSpend(reservation);
 					if (usedApprovalId) await releaseApprovalUse(usedApprovalId);
 				}
@@ -249,6 +272,7 @@ export async function completeCheckoutForAgent(
 
 		keepLock = true;
 		await store.del(paidMarkerKey(id));
+		await store.del(paymentUnknownKey(id));
 		if (completeData.order) await recordOrderOwner(completeData.order.id, auth);
 
 		const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });

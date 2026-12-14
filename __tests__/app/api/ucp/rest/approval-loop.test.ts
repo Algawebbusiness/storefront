@@ -47,6 +47,7 @@ const AGENT: AgentIdentity = {
 };
 
 let total = 200;
+let chargeStatus = "NONE";
 type Line = ReturnType<typeof line>;
 let lines: Line[] = [];
 function line(id: string, variantId: string, amount = total) {
@@ -88,7 +89,7 @@ function checkout(id: string) {
 		shippingMethods: [],
 		isShippingRequired: false,
 		authorizeStatus: "NONE",
-		chargeStatus: "NONE",
+		chargeStatus,
 		metadata: [{ key: "ucp.agent_id", value: AGENT.id }],
 	};
 }
@@ -208,6 +209,7 @@ describe("QUAL-03: high-value approval gate completes once approved", () => {
 describe("H1: checkout ID aliases share one completion", () => {
 	beforeEach(() => {
 		total = 50; // below the approval threshold
+		chargeStatus = "NONE";
 		lines = [];
 		mockSaleorQuery.mockReset();
 		mockVerifyAgentRequest.mockReset();
@@ -255,5 +257,50 @@ describe("H1: checkout ID aliases share one completion", () => {
 		const res = await loadOwnedCheckout(".co_x", { agent: AGENT }, "not found", { forMutation: true });
 		expect(res.ok).toBe(false);
 		expect(res.ok ? 0 : res.status).toBe(409);
+	});
+});
+
+describe("M5: an unknown payment outcome is never charged twice", () => {
+	beforeEach(() => {
+		total = 50;
+		chargeStatus = "NONE";
+		lines = [];
+		mockSaleorQuery.mockReset();
+		mockVerifyAgentRequest.mockReset();
+		mockProcessStripePayment.mockReset();
+		mockSaleorQuery.mockImplementation(async (query: string, vars: Record<string, unknown>) => {
+			if (query.includes("query ProtocolCheckoutById"))
+				return { ok: true, data: { checkout: checkout(String(vars.id)) } };
+			if (query.includes("checkoutComplete(")) {
+				return { ok: true, data: { checkoutComplete: { order: { id: "ord_u", number: "9" }, errors: [] } } };
+			}
+			throw new Error(`unexpected Saleor call ${query.slice(0, 60)}`);
+		});
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		_resetStore();
+		_resetLimitBuckets();
+		vi.stubEnv("UCP_ENABLED", "true");
+		vi.stubEnv("PAYLOAD_API_URL", "");
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+	});
+
+	it("a retry while the outcome is unknown does not start a second charge", async () => {
+		mockProcessStripePayment.mockResolvedValueOnce({ ok: false, uncertain: true, error: "pending" });
+		expect((await completeReq("co_u")).status).toBe(400);
+		const retry = await completeReq("co_u");
+		expect(retry.status).toBe(409);
+		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
+	});
+
+	it("once Saleor reports the checkout paid, the retry completes without paying again", async () => {
+		mockProcessStripePayment.mockResolvedValueOnce({ ok: false, uncertain: true, error: "pending" });
+		expect((await completeReq("co_u")).status).toBe(400);
+		chargeStatus = "FULL";
+		expect((await completeReq("co_u")).status).toBe(200);
+		expect(mockProcessStripePayment).toHaveBeenCalledOnce();
 	});
 });

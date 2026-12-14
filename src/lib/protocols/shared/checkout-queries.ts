@@ -374,7 +374,16 @@ export const TRANSACTION_INITIALIZE_MUTATION = `
     ) {
       transaction {
         id
-        status
+        chargedAmount {
+          amount
+        }
+        authorizedAmount {
+          amount
+        }
+      }
+      transactionEvent {
+        type
+        message
       }
       data
       errors {
@@ -392,7 +401,16 @@ export const TRANSACTION_PROCESS_MUTATION = `
     transactionProcess(id: $transactionId, data: $data) {
       transaction {
         id
-        status
+        chargedAmount {
+          amount
+        }
+        authorizedAmount {
+          amount
+        }
+      }
+      transactionEvent {
+        type
+        message
       }
       data
       errors {
@@ -576,9 +594,23 @@ export interface CheckoutCompleteData {
 	};
 }
 
+/** The parts of a Saleor `TransactionItem` the payment path reads. */
+export interface SaleorTransactionSummary {
+	id: string;
+	chargedAmount: { amount: number };
+	authorizedAmount: { amount: number };
+}
+
+/** Saleor `TransactionEvent` (type is a `TransactionEventTypeEnum` value). */
+export interface SaleorTransactionEventSummary {
+	type: string;
+	message: string | null;
+}
+
 export interface TransactionInitializeData {
 	transactionInitialize: {
-		transaction: { id: string; status: string } | null;
+		transaction: SaleorTransactionSummary | null;
+		transactionEvent: SaleorTransactionEventSummary | null;
 		data: unknown;
 		errors: SaleorCheckoutError[];
 	};
@@ -586,7 +618,8 @@ export interface TransactionInitializeData {
 
 export interface TransactionProcessData {
 	transactionProcess: {
-		transaction: { id: string; status: string } | null;
+		transaction: SaleorTransactionSummary | null;
+		transactionEvent: SaleorTransactionEventSummary | null;
 		data: unknown;
 		errors: SaleorCheckoutError[];
 	};
