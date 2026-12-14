@@ -117,9 +117,6 @@ async function ProductContent({
 		notFound();
 	}
 
-	// Fetch Payload enrichment in parallel (returns null if Payload not configured)
-	const enrichment = await getProductEnrichment(product.id);
-
 	const variants = product.variants || [];
 	const selectedVariantId = searchParams.variant || (variants.length === 1 ? variants[0].id : undefined);
 	const selectedVariant = variants.find((v) => v.id === selectedVariantId);
@@ -155,16 +152,15 @@ async function ProductContent({
 		variantCount: product.variants?.length ?? 0,
 	});
 
-	const lcpImageUrl = images[0]?.url;
-
 	const breadcrumbJsonLd = buildBreadcrumbListJsonLd(
 		breadcrumbs.map((b) => ({ name: b.label, url: "href" in b ? (b.href as string) : undefined })),
 	);
 
 	return (
 		<div className="flex min-h-screen flex-col bg-background">
-			{lcpImageUrl && <link rel="preload" as="image" href={lcpImageUrl} fetchPriority="high" />}
-
+			{/* PERF-02: no manual <link rel="preload"> of the raw image URL here —
+			    the gallery's first <Image priority> already preloads the optimised
+			    /_next/image variant; a second preload downloaded the LCP image twice. */}
 			<JsonLdScript data={productJsonLd} />
 			<JsonLdScript data={breadcrumbJsonLd} />
 
@@ -200,40 +196,53 @@ async function ProductContent({
 								careInstructions={careInstructions}
 							/>
 
-							{/* Payload CMS enrichment (tips, extended description, usage guide) */}
-							{enrichment && (
-								<div className="mt-8 space-y-6 border-t border-border pt-6">
-									{enrichment.tips && (
-										<div>
-											<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
-												Tips
-											</h3>
-											<p className="text-sm leading-relaxed text-muted-foreground">{enrichment.tips}</p>
-										</div>
-									)}
-									{enrichment.extendedDescription && (
-										<PayloadRichTextRenderer
-											content={enrichment.extendedDescription}
-											className="prose prose-sm max-w-none dark:prose-invert"
-										/>
-									)}
-									{enrichment.usageGuide && (
-										<div>
-											<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
-												Usage Guide
-											</h3>
-											<PayloadRichTextRenderer
-												content={enrichment.usageGuide}
-												className="prose prose-sm max-w-none dark:prose-invert"
-											/>
-										</div>
-									)}
-								</div>
-							)}
+							{/* Payload CMS enrichment (tips, extended description, usage guide).
+							    PERF-02: its own Suspense boundary, so the CMS round-trip (which
+							    needs product.id) no longer delays the gallery / LCP. */}
+							<Suspense fallback={null}>
+								<ProductEnrichmentSection productId={product.id} />
+							</Suspense>
 						</div>
 					</div>
 				</div>
 			</main>
+		</div>
+	);
+}
+
+// ============================================================================
+// Payload enrichment (streams in independently of the product shell)
+// ============================================================================
+
+async function ProductEnrichmentSection({ productId }: { productId: string }) {
+	const enrichment = await getProductEnrichment(productId);
+	if (!enrichment) return null;
+
+	return (
+		<div className="mt-8 space-y-6 border-t border-border pt-6">
+			{enrichment.tips && (
+				<div>
+					<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">Tips</h3>
+					<p className="text-sm leading-relaxed text-muted-foreground">{enrichment.tips}</p>
+				</div>
+			)}
+			{enrichment.extendedDescription && (
+				<PayloadRichTextRenderer
+					content={enrichment.extendedDescription}
+					className="prose prose-sm max-w-none dark:prose-invert"
+				/>
+			)}
+			{enrichment.usageGuide && (
+				<div>
+					<h3 className="mb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
+						Usage Guide
+					</h3>
+					<PayloadRichTextRenderer
+						content={enrichment.usageGuide}
+						className="prose prose-sm max-w-none dark:prose-invert"
+					/>
+				</div>
+			)}
 		</div>
 	);
 }

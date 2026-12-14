@@ -15,6 +15,14 @@ const PAYLOAD_API_URL = process.env.PAYLOAD_API_URL;
 const PAYLOAD_API_KEY = process.env.PAYLOAD_API_KEY;
 
 /**
+ * PERF-02: upper bound for one Payload request. A slow or unreachable CMS
+ * degrades to `null` (like any other Payload failure) instead of holding the
+ * page or the agent-registry lookup open. Override with
+ * PAYLOAD_FETCH_TIMEOUT_MS.
+ */
+const DEFAULT_TIMEOUT_MS = Number(process.env.PAYLOAD_FETCH_TIMEOUT_MS) || 5000;
+
+/**
  * Check if Payload CMS is configured.
  * Use this to conditionally render blog links, enrichment sections, etc.
  */
@@ -36,9 +44,15 @@ export function getPayloadMediaUrl(url: string): string {
  *
  * @param path — API path (e.g., "/posts?where[status][equals]=published")
  * @param revalidate — ISR revalidation interval in seconds (default: 3600 = 1h)
- * @returns Parsed JSON data, or null if Payload is not configured or request fails
+ * @param timeoutMs — abort the request after this many ms (default 5000)
+ * @returns Parsed JSON data, or null if Payload is not configured, the request
+ *          fails or it times out
  */
-export async function payloadFetch<T>(path: string, revalidate = 3600): Promise<T | null> {
+export async function payloadFetch<T>(
+	path: string,
+	revalidate = 3600,
+	timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<T | null> {
 	if (!PAYLOAD_API_URL) return null;
 
 	const url = `${PAYLOAD_API_URL}${path}`;
@@ -54,6 +68,7 @@ export async function payloadFetch<T>(path: string, revalidate = 3600): Promise<
 		const response = await fetch(url, {
 			headers,
 			next: { revalidate },
+			signal: AbortSignal.timeout(timeoutMs),
 		});
 
 		if (!response.ok) {
