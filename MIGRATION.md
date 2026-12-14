@@ -131,3 +131,27 @@ The MCP Apps surface added in Phase F (May 2026) is purely additive — tools th
 - The `wrapAsData(...)` BEGIN/END delimiter wrapping is also additive — it sits inside the existing `text` content block and parses fine as plain text.
 
 If a deployment ever needs to roll back the Apps surface (host crashes on an unknown `_meta` key, etc.), set `MCP_APPS_ENABLED=false` and restart. See [`docs/mcp-apps-spec-pinning.md`](./docs/mcp-apps-spec-pinning.md) §4 for the escape-hatch details. No migration steps required.
+
+---
+
+## Note: security review 2026-12 — operator-visible changes
+
+The `fix/security-review-2026-12` branch (see [`docs/CODE_REVIEW_2026-12-13.md`](./docs/CODE_REVIEW_2026-12-13.md)) keeps the UCP (`2026-04-08`) and ACP (`2026-01-30`) wire formats unchanged. A few things do behave differently for operators and integrators:
+
+**At deploy time**
+
+- **Legacy agent IDs changed.** An `AGENT_API_KEYS` caller is now `legacy-bearer:<first 16 hex of sha256(key)>` instead of `legacy-bearer:<first 8 key characters>`. Carts, approvals and returns created by a legacy key _before_ the deploy return 404 afterwards, and that key's rate and spend counters start from zero. Carts are short-lived; deploy outside peak hours. Signed (registry) agents are not affected.
+- **Set `TRUSTED_IP_HEADER` in production when you are not behind Cloudflare** (for example `x-real-ip` set by your nginx/Traefik). Without it the per-IP rate limits (OAuth, register, set-password, draft, revalidate) trust `cf-connecting-ip` / `x-real-ip` / `X-Forwarded-For`, which a client can spoof.
+- **`NEXT_PUBLIC_STOREFRONT_URL` must be set in production.** Password-reset, sign-up confirmation and account-deletion links now accept only a `redirectUrl` on the storefront's own origin; with the variable unset they fall back to `http://localhost:3000` (logged once as an error).
+- **Image hosts are derived at build time** from `NEXT_PUBLIC_SALEOR_API_URL`, `NEXT_PUBLIC_MEDIA_CDN_ORIGIN` and `PAYLOAD_API_URL`. The Dockerfile passes them as build args; other build pipelines must provide them too.
+- **`/api/draft` is closed until `DRAFT_MODE_SECRET` is set.** CMS preview links must carry `?secret=` or the `x-draft-secret` header. `GET /api/revalidate` also accepts the secret in an `x-revalidate-secret` header — prefer it over the query string.
+- Optional: `OAUTH_CLIENT_SCOPES` (JSON `{ "client_id": ["profile", "checkout"] }`) narrows a client's scopes. Clients not listed keep all scopes.
+
+**For agents and integrators**
+
+- **`/mcp` checks transport credentials.** A request without credentials still gets the public catalog tools. A request with an invalid or expired `Authorization: Bearer`, or a bad signature, now gets 401/403 on every method — before, the header was ignored. Cart, checkout and order tools act only on objects that the calling agent (or OAuth customer) created.
+- **Keyless MCP Apps relays** (iframe calls without `api_key`) work in production only with `MCP_TRUST_TRANSPORT=true` behind an authenticating proxy. Even then they can act only on carts bound to the shared `AGENT_API_KEYS` agents, never on a registry agent's or an OAuth customer's.
+- **Agent webhook and profile URLs:** `https` on the default port only. Every resolved address is checked when the connection is made, and redirects are not followed. `UCP_WEBHOOK_ALLOWED_HOSTS` now only _narrows_ the hosts allowed; it no longer switches the internal-address checks off.
+- **Checkout completion** is once-only per checkout. If the payment outcome is unknown, retries return 409 for up to 30 minutes unless Saleor reports the checkout as paid. A high-value approval is single-use and tied to the amount and cart contents.
+- **Full-order refunds** (`original_payment`) are once-only per order. If Saleor's refund state cannot be read, the endpoint returns 502 instead of refunding blind.
+- `/api/auth/set-password` no longer sets cookies or returns the Saleor token in its JSON body; the UI already redirects to sign-in.

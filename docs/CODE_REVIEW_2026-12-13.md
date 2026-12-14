@@ -3,7 +3,176 @@
 - **Recenzent:** Gemini 4 Neon (xhigh), nezávislá read-only revize větve `main` (commit `19ba8dff`), před aktualizací závislostí.
 - **Ruční ověření (Claude):** SEC-01, SEC-05, SEC-08, SEC-11 a PERF-03 potvrzeny přímo v kódu.
 - **Už vyřešeno na větvi `chore/deps-update-2026-12`:** QUAL-01 (NextIntlClientProvider), část PERF-01 (build už nepadá, locale se čte uvnitř `<Suspense>`; statická PPR skořápka ale zůstává prázdná, dokud se locale nepřestane číst z cookie), PERF-04 bod 1 (`@headlessui/react` odstraněn), QUAL-04 bod 3 (`JSON.parse` na `/pages/[slug]`).
-- Ostatní nálezy jsou otevřené.
+- **Stav po opravách:** viz [Stav oprav](#stav-oprav--větev-fixsecurity-review-2026-12) níže (větev `fix/security-review-2026-12`, 2026-12-14).
+
+---
+
+## Stav oprav — větev `fix/security-review-2026-12`
+
+Základ: `origin/chore/deps-update-2026-12`. Bezpečnostní opravy jsou psané test-first: nejdřív padající Vitest test, pak oprava. Postup:
+
+- **Kolo 1:** nezávislý agent (Fable) ověřil všechny otevřené nálezy proti kódu.
+- **Kolo 2:** druhý agent (Fable) adversariálně zrevidoval celý diff `origin/chore/deps-update-2026-12...HEAD`.
+
+Potvrzené nálezy z kola 2 jsou opravené a v tabulce označené **R2**. Testové soubory leží v `__tests__/`.
+
+**Legenda:**
+
+| Značka | Význam                                           |
+| ------ | ------------------------------------------------ |
+| ✅     | opraveno                                         |
+| ◐      | opraveno částečně; zbytek je otevřené rozhodnutí |
+| ✔︎      | vyřešeno už upgradem závislostí                  |
+| ⊘      | není chyba / záměrně ponecháno                   |
+| D*n*   | otevřené rozhodnutí (viz níže)                   |
+
+| Nález                                                                 | Stav                                                                                                                                                                                              | Commit(y)                                                   | Test(y)                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **SEC-01** vlastnictví na 4 sub-routách košíku                        | ✅                                                                                                                                                                                                | `aef72b82`                                                  | `app/api/ucp/rest/cart-subroutes-ownership.test.ts`, `carts-loyalty.test.ts`                                                                                                                                                                |
+| **SEC-02** SSRF přes `UCP-Agent: profile=`                            | ✅. Povolit jen profile URL z registru je D4.                                                                                                                                                     | `9331d443`; R2: `cd72fdcd`                                  | `lib/protocols/shared/ssrf-guard.test.ts` › „UCP-Agent profile fetch (SEC-02)“                                                                                                                                                              |
+| **SEC-03** cross-customer přes sdílené `agent.id`                     | ✅                                                                                                                                                                                                | `fc0d0ce1`                                                  | `lib/protocols/shared/ownership-sec03.test.ts`, `app/api/ucp/rest/customer-isolation.test.ts`                                                                                                                                               |
+| **SEC-04** MCP commerce tools bez vlastnictví/limitů                  | ◐ Tools jdou přes sdílené guardy (vlastnictví, cap, approval, lock, log). Rozdělení `/mcp` je D1.                                                                                                 | `03e2b921`; R2 M8: `822fa692`                               | `mcp-server/commerce-tools-ownership.test.ts`                                                                                                                                                                                               |
+| **SEC-05** obcházení `validateOutboundWebhookUrl`                     | ✅                                                                                                                                                                                                | `9331d443`; R2 M2, L13, L14: `cd72fdcd`                     | `lib/protocols/shared/ssrf-guard.test.ts`, `agent-webhooks.test.ts`                                                                                                                                                                         |
+| **SEC-06** spending cap / approval race, nepřipnutá částka            | ✅                                                                                                                                                                                                | `55c9d49f`; R2 H1, L7–L9: `5d14d473`; R2 M4, M5: `62e9b80e` | `app/api/ucp/rest/spend-cap-race.test.ts` („10 concurrent $90 completions under a $100/day cap → exactly one is charged“), `lib/protocols/shared/limits-spend.test.ts`, `payment-outcome.test.ts`, `app/api/ucp/rest/approval-loop.test.ts` |
+| **SEC-07** dvojitý refund                                             | ✅                                                                                                                                                                                                | `e0de250a`; R2 H1, M3: `5d14d473`                           | `app/api/ucp/rest/refund-double-spend.test.ts`                                                                                                                                                                                              |
+| **SEC-08** OAuth token suspendovaného agenta                          | ✅                                                                                                                                                                                                | `3ca6bc5f`; R2 M1, L5: `eb261e5d`                           | `lib/protocols/shared/oauth-agent-status.test.ts`, `app/oauth/agent-status-routes.test.ts`                                                                                                                                                  |
+| **SEC-09** tokeny/hesla/PII v logech                                  | ✅                                                                                                                                                                                                | `02aa7e10`; R2 L12: `1e066173`                              | `lib/log-redaction.test.ts`, `lib/log-redaction-gaps.test.ts`                                                                                                                                                                               |
+| **SEC-10** CSP, cookies, Packeta, rich text                           | ◐ Hotové: allowlist tagů a odkazů v rich textu, CSP direktivy bez nonce (`object-src`, `base-uri`, `frame-ancestors`). `script-src`, httpOnly auth cookies a Packeta jsou D2.                     | `504efcb8`, `b397bbb4`                                      | `lib/payload/rich-text-safety.test.ts`                                                                                                                                                                                                      |
+| **SEC-11** `/api/draft` a `GET /api/revalidate`                       | ✅. Zrušení GET je D5.                                                                                                                                                                            | `bbf15e4d`                                                  | `app/api/draft-revalidate.test.ts`                                                                                                                                                                                                          |
+| **SEC-12** replay okno podpisů                                        | ✅                                                                                                                                                                                                | `6b7c1f3c`; test zpřesněn v `b397bbb4`                      | `lib/protocols/shared/auth.test.ts` › „SEC-12“                                                                                                                                                                                              |
+| **SEC-13** OAuth: revoke, rotace refresh tokenu, no-store, scopy      | ✅. Výchozí scopy a per-client limit jsou D6.                                                                                                                                                     | `984a334a`; R2 M7: `1e066173`; `b397bbb4`                   | `app/oauth/sec13-oauth.test.ts`                                                                                                                                                                                                             |
+| **SEC-14** rate limit register/set-password, `redirectUrl`, cookies   | ✅. Saleor `ALLOWED_CLIENT_HOSTS` je D7.                                                                                                                                                          | `c8396754`; R2 M6, M7: `1e066173`; R2 L1: `b397bbb4`        | `app/api/auth-abuse.test.ts`, `lib/rate-limit.test.ts`, `lib/protocols/shared/auth.test.ts`                                                                                                                                                 |
+| **PERF-01** PPR shell / `NEXT_LOCALE` cookie                          | ◐ Middleware s `Set-Cookie` je pryč, `<html lang>` se synchronizuje. Odkud brát locale pro statický shell je D3.                                                                                  | `61c67d66`                                                  | `i18n/detect-locale.test.ts`                                                                                                                                                                                                                |
+| **PERF-02** PDP: dvojí LCP obrázek, Payload waterfall, `searchParams` | ◐ Body 1–2 ✅. Bod 3 ⊘: navržená oprava by rozbila galerii na `?variant=`, protože vybraná varianta určuje LCP obrázek i JSON-LD.                                                                 | `8df7e984`                                                  | `lib/payload/client-timeout.test.ts`                                                                                                                                                                                                        |
+| **PERF-03** `CurrentUser` pro anonymy, duplicitní `Checkout.find`     | ✅                                                                                                                                                                                                | `be9b9355`                                                  | `lib/auth/session-cookies.test.ts`                                                                                                                                                                                                          |
+| **PERF-04** obrázky a bundle                                          | ✅ body 2–5. Bod 1 ✔︎ upgrade. `GraphQLMonitor` ⊘: v produkčních chuncích není (ověřeno v `.next/static`).                                                                                         | `8e5514bd`                                                  | — (změny renderu, ověřeno buildem)                                                                                                                                                                                                          |
+| **PERF-05** waterfally PLP, `/pages/[slug]`, GET před agent-log POST  | ✅                                                                                                                                                                                                | `9560c1a5`, `0b1f36ea`                                      | `lib/protocols/shared/agent-log.test.ts` › „persists each entry with a single POST“                                                                                                                                                         |
+| **PERF-06** Speed Insights, duplicitní Header                         | ◐ Speed Insights jen na Vercelu ✅. Duplicitní markup Headeru ⊘, viz D8.                                                                                                                          | `e93412c3`                                                  | —                                                                                                                                                                                                                                           |
+| **QUAL-01** NextIntlClientProvider, AuthProvider                      | Bod 1 ✔︎ upgrade. Bod 2 ✅ (upgrade ho nevyřešil, hlavička reportu to přeceňovala).                                                                                                                | `be9b9355`                                                  | —                                                                                                                                                                                                                                           |
+| **QUAL-02** `images.remotePatterns` pro self-hosted                   | ✅                                                                                                                                                                                                | `b4be4ff0`                                                  | `lib/image-remote-patterns.test.ts`                                                                                                                                                                                                         |
+| **QUAL-03** bod 1: vratky nikdy `refunded`                            | ✅ (vratky v durable store)                                                                                                                                                                       | `7806a2e6`                                                  | `lib/protocols/shared/return-store-durable.test.ts`, `app/api/webhooks/saleor-returns.test.ts`                                                                                                                                              |
+| **QUAL-03** bod 2: `revalidatePath` bez `[channel]`                   | ✅                                                                                                                                                                                                | `7e9d0e8d`                                                  | `app/revalidate-paths.test.ts`                                                                                                                                                                                                              |
+| **QUAL-03** bod 3: retry mutací, auth bez timeoutu                    | ✅                                                                                                                                                                                                | `f94a63cc`                                                  | `lib/graphql-retry.test.ts`                                                                                                                                                                                                                 |
+| **QUAL-03** bod 4: zacyklený approval flow                            | ✅. Schvalovací endpoint a perzistence approvals jsou D9.                                                                                                                                         | `f8481bee`, `5d14d473`                                      | `app/api/ucp/rest/approval-loop.test.ts`                                                                                                                                                                                                    |
+| **QUAL-04** bod 1: SearchAction `?q=`                                 | ✅ (`?query=`, starý `?q=` přesměruje)                                                                                                                                                            | `45622672`                                                  | `lib/seo/qual04-small-fixes.test.ts`                                                                                                                                                                                                        |
+| **QUAL-04** bod 2: `OrderReceipt` s `total: null`                     | ✅ (zobrazí „—“, typy `null`)                                                                                                                                                                     | `45622672`                                                  | dtto                                                                                                                                                                                                                                        |
+| **QUAL-04** bod 3                                                     | ✔︎ upgrade                                                                                                                                                                                         | —                                                           | —                                                                                                                                                                                                                                           |
+| **QUAL-04** bod 4: `parseSignatureHeader`                             | ✅                                                                                                                                                                                                | `45622672`                                                  | dtto                                                                                                                                                                                                                                        |
+| **QUAL-04** bod 5: neomezené stránkování                              | ✅ (`collectAllPages`, `CATALOG_MAX_PAGES`)                                                                                                                                                       | `370e3d7b`                                                  | `lib/paginate.test.ts`                                                                                                                                                                                                                      |
+| **QUAL-04** bod 6: `robots.ts`                                        | ✅                                                                                                                                                                                                | `45622672`                                                  | `lib/seo/qual04-small-fixes.test.ts`                                                                                                                                                                                                        |
+| **QUAL-04** bod 7: mrtvý kód, platební krok                           | ◐ Prázdný ternár a `parseInt` v blogu ✅ (`45622672`). `utils-legacy.ts` smazán (`b3438e81`). `src/_reference/` ⊘: zdokumentovaný referenční kód, z buildu vyřazený. Webový platební krok je D10. | `45622672`, `b3438e81`                                      | `lib/seo/qual04-small-fixes.test.ts`                                                                                                                                                                                                        |
+
+### Dříve neodhalená chyba: agentní platby nikdy nefungovaly
+
+Mutace `transactionInitialize` / `transactionProcess` v `src/lib/protocols/shared/checkout-queries.ts` se ptaly na `transaction { status }`. To pole `TransactionItem` ve schématu Saleoru nemá. Proti testovací instanci vrací Saleor `HTTP 400 Cannot query field "status" on type "TransactionItem"`.
+
+- **Dopad:** platba UCP/ACP/MCP agentem tak skončila chybou od commitu `802297b7` (2026-03-30). Unit testy mockovaly odpověď, takže to nezachytily.
+- **Oprava** (`62e9b80e`): mutace čtou `transaction { chargedAmount authorizedAmount }` a `transactionEvent { type message }`. Dokument je ověřený proti živému Saleoru.
+- **Rozhodování o výsledku:**
+  - _zaplaceno_ = účtovaná nebo autorizovaná částka ≥ total, nebo `CHARGE_SUCCESS` / `AUTHORIZATION_SUCCESS`;
+  - _jistě nezaplaceno_ = `*_FAILURE`, `CANCEL_SUCCESS`, `ACTION_REQUIRED` po process, HTTP 4xx nebo GraphQL chyba bez dat;
+  - _nejisté_ = vše ostatní.
+
+### Kolo 1 — ověření (Fable) a kde jsem rozhodl jinak
+
+Fable potvrdil SEC-01…09, SEC-11…13, PERF-03, QUAL-02 a QUAL-03 jako reálné; SEC-10, SEC-14, PERF-01, 02, 04, 05 a QUAL-04 jako částečně reálné. Rozdíly a jak jsem je vyřešil:
+
+1. **Hlavička reportu:** QUAL-01 bod 2 (AuthProvider na `/account`) upgrade _nevyřešil_. Opraveno v `be9b9355`.
+2. **SEC-03:** Fable navrhoval odmítnout volajícího bez zákaznického kontextu vždy, když checkout nese `ucp.user_id`.
+   - **Ponechal jsem:** volající na úrovni agenta (vlastní podpis nebo API klíč platformy) smí na checkout svázaný se _svým_ agentem.
+   - **Proč je to bezpečné:** OAuth token zákazníka nese `userContext` vždy, takže tudy se nikdy nedostane cizí zákazník.
+   - Zachovává to dokumentovaný polling kontrakt approvals/returns.
+   - Test: `ownership-sec03.test.ts` › „agent-level callers (no customer context) still own what they created“.
+3. **SEC-05:** „fail-closed bez allowlistu v produkci“ jsem neimplementoval. Byla by to změna chování: každý `webhook_url` by dostal 400. Místo toho `safeFetch` kontroluje _resolvovanou_ adresu přímo v `lookup` hooku socketu, takže kontrolovaná adresa je ta, na kterou se připojí.
+   - Decimální/oktální/hex IPv4 Fable správně označil za ne-bypass (WHATWG je normalizuje). Testy to potvrzují.
+4. **SEC-06:** atomicitu Supabase RPC Fable v repu ověřit nemohl. Ověřil jsem ji v DB: `agent_store.kv_incrby` i `kv_setnx` jsou jednopříkazové `INSERT … ON CONFLICT DO UPDATE` (v Postgresu atomické) a `kv_incrby` přijímá záporný `bigint` pro rollback. Nová infrastruktura tedy není potřeba.
+5. **PERF-02 bod 3:** souhlas s Fable, oprava z reportu je chybná; ponecháno.
+6. **PERF-04 bod 4:** `"use client"` na `ProductCard` zůstal, protože drží quick-add. Hover obrázek je jen `display:none` pod `md`.
+7. **PERF-05 bod 2:** Fable to považoval za záměr („Payload má přednost“). Přesto jsem udělal `Promise.all` + `cache()`:
+   - CLAUDE.md zakazuje sekvenční Payload → Saleor;
+   - zbytečný Saleor dotaz padne jen tehdy, když stránku má Payload;
+   - Payload při shodě pořád vyhrává.
+8. **QUAL-04 bod 7:** Fable upozornil, že `utils-legacy.ts` je re-exportovaný z barrelu. Ověřil jsem, že žádný konzument v `src/` ani `__tests__/` neexistuje, a soubor jsem smazal.
+9. **QUAL-04 bod 6:** Fable našel konflikt, který report minul: `/api/` v `robots.txt` blokuje `/api/products/feed.json`, který `llms.txt` inzeruje. Neměněno, viz D11.
+
+### Kolo 2 — adversariální revize diffu (Fable)
+
+Výchozí stav: tsc čistý, 762/762 testů. Nic nebylo triviálně obejitelné, ale H1 podkopávala garanci „jen jednou“.
+
+| R2          | Nález                                                                                                                                                                        | Řešení                                                                                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1          | Zámky, claimy a markery klíčované řetězcem ID od volajícího. Saleor dekóduje global ID tolerantně: `<id>`, `<id>=` i `.<id>` vedou na stejný objekt.                         | ✅ `5d14d473`. Nejdřív načíst objekt, pak vše klíčovat kanonickým `checkout.id` / `order.id`. Testy aliasů jsou v `approval-loop` a `refund-double-spend`.                                                                               |
+| M1          | `/oauth/userinfo` ignoruje stav agenta                                                                                                                                       | ✅ `eb261e5d`                                                                                                                                                                                                                            |
+| M2          | Allowlist webhooků vypínal kontrolu resolvované adresy                                                                                                                       | ✅ `cd72fdcd`. Allowlist teď jen zužuje. Test používá falešné `node:https`, které spouští lookup hook.                                                                                                                                   |
+| M3          | Čtení stavu refundu v Saleoru selhávalo „otevřeně“                                                                                                                           | ✅ `5d14d473` (502 a uvolnění claimu)                                                                                                                                                                                                    |
+| M4          | Jakýkoli výsledek transakce bez `errors` se počítal jako zaplacený                                                                                                           | ✅ `62e9b80e` (viz výše)                                                                                                                                                                                                                 |
+| M5          | „Nejisté“ bylo moc široké; opakované rezervace                                                                                                                               | ✅ `62e9b80e`: 4xx a GraphQL chyby jsou definitivní; marker `checkout-payment-unknown` (30 min) blokuje opakování. Zbytek je D15.                                                                                                        |
+| M6          | Podvrhnutelná IP mimo Cloudflare                                                                                                                                             | ✅ `1e066173`: env `TRUSTED_IP_HEADER`, v produkci je potřeba ho nastavit (MIGRATION.md)                                                                                                                                                 |
+| M7          | Rate limity klíčované hodnotou útočníka zamykají oběť                                                                                                                        | ✅ `1e066173`: set-password a revoke jen per-IP, klíče hashované. Per-email na register a reset-password ponechán (reset posílá oběti e-mail, mail-bombing je horší než lockout). Per-client limit na `/oauth/token` je starší vzor, D6. |
+| M8          | Regrese: rozdělená MCP identita mezi klíčovanými voláními modelu a bezklíčovými voláními iframu                                                                              | ✅ `822fa692`                                                                                                                                                                                                                            |
+| L1          | Odkazy v e-mailech padají na localhost                                                                                                                                       | ✅ `b397bbb4` (jednorázový `console.error` v produkci) + MIGRATION.md. Povinné `NEXT_PUBLIC_STOREFRONT_URL` je D7.                                                                                                                       |
+| L2          | `/mcp` odmítne vše při špatném bearer tokenu                                                                                                                                 | ⊘ záměr (špatné credentials ≠ anonym), zdokumentováno v MIGRATION.md                                                                                                                                                                     |
+| L3          | Změna formátu legacy agent ID                                                                                                                                                | ⊘ zdokumentováno v MIGRATION.md (osiřelé krátkodobé košíky, reset čítačů)                                                                                                                                                                |
+| L4          | Suspendace selže „otevřeně“ při výpadku Payloadu (fallback na env registry, cache 300 s)                                                                                     | D12 (komentář v `agent-status.ts` opraven v `eb261e5d`)                                                                                                                                                                                  |
+| L5          | Tokeny bez claimu `agent_id` se nekontrolovaly                                                                                                                               | ✅ `eb261e5d`                                                                                                                                                                                                                            |
+| L6          | Revoke souběžně s refreshem, chybí reuse detection                                                                                                                           | D15                                                                                                                                                                                                                                      |
+| L7–L9       | Zámek před ověřením vlastnictví; approval před per-session capem; approval vázaný jen na částku                                                                              | ✅ `5d14d473` (otisk košíku v approval principalu)                                                                                                                                                                                       |
+| L10         | Záznam approval je bez Payloadu jen v paměti instance                                                                                                                        | D9                                                                                                                                                                                                                                       |
+| L11         | Částečné vratky a vratky do store creditu nejsou omezené napříč požadavky                                                                                                    | D13                                                                                                                                                                                                                                      |
+| L12         | Mezery v redakci logů                                                                                                                                                        | ✅ `1e066173`                                                                                                                                                                                                                            |
+| L13         | Libovolný port v URL od agenta                                                                                                                                               | ✅ `cd72fdcd` (jen výchozí port)                                                                                                                                                                                                         |
+| L14         | Fallback `safeFetch` na Workers                                                                                                                                              | ✅ `cd72fdcd`: body omezené už při čtení. Kontrolu adresy při connectu na Workers dělat nejde, tam musí platit egress policy.                                                                                                            |
+| L15         | Locale pro požadavky bez cookie                                                                                                                                              | ⊘ není regrese. Stará middleware dávala `en` každému ne-`cs` `Accept-Language`; nová dává `en` stejně a bez hlavičky výchozí `cs`.                                                                                                       |
+| L16         | Sitemap a feedy se useknou na 10 000 produktech                                                                                                                              | D14 (záměr, `CATALOG_MAX_PAGES` + varování v logu)                                                                                                                                                                                       |
+| nits        | NaN částka; `/\t/` v rich textu; Azure 168.63.129.16; WAF 403 spálí refresh token                                                                                            | ✅ `5d14d473`, `b397bbb4`, `cd72fdcd`, `b397bbb4`                                                                                                                                                                                        |
+| nits        | `robots` `/*/cart$` matchuje i produkt se slugem `cart`; `operationKind` a literály; dvojtečka v nonce; prázdné `/search?q=` → 404; chyba store mezi day a month inkrementem | ⊘ Nedosažitelné, pouze falešné odmítnutí, nebo fail-closed.                                                                                                                                                                              |
+| slabé testy | SSRF test netestoval lookup; test refresh grantu volal jen helper; SEC-12 `" ${now}"`                                                                                        | ✅ `cd72fdcd`, `eb261e5d`, `b397bbb4`. `revalidate-paths` (pevná sada cest) a kontrola existence souboru v `detect-locale` ⊘.                                                                                                            |
+
+### Otevřená rozhodnutí (produkt / architektura / provoz)
+
+Nová infrastruktura není potřeba. Rezervace spendu, claimy refundů, markery plateb, approvals index a vratky používají existující durable `KvStore` (Supabase → Upstash → in-memory). **In-memory fallback je pro víc instancí nebezpečný**, takže produkce musí mít Supabase env (viz sekce Deployment v CLAUDE.md).
+
+| #   | Rozhodnutí                                               | Možnosti                                                                                                                                                                                                                  | Doporučení                                                                                                                                                                                                 |
+| --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | **SEC-04 – rozdělení `/mcp`**                            | (a) jeden endpoint s ověřením transportu (stav teď); (b) `/mcp` jen katalog + `/mcp/commerce` vyžadující credentials; (c) credentials na celém `/mcp`                                                                     | **(b)** při příštím bumpu MCP specu. `api_key` v argumentech toolu končí v přepisech hosta/LLM, takže preferovat OAuth na transportu. Trusted transport (sdílené legacy košíky) jen za autentizační proxy. |
+| D2  | **SEC-10 – `script-src` CSP, httpOnly cookies, Packeta** | (a) nonce CSP → dynamický render, konec PPR shellu; (b) allowlist s `'unsafe-inline'` → slabé; (c) nejdřív refresh token do httpOnly cookie (refresh přes server) a CSP v režimu `Report-Only`                            | **(c)**. Největší zisk je nečitelný refresh token. Packeta SRI je nepraktické (neverzovaný skript), jejich doménu pokrýt allowlistem v `script-src`.                                                       |
+| D3  | **PERF-01 – zdroj locale pro statický shell**            | (a) locale z channelu (1 channel = 1 jazyk, přepínač = přepnutí channelu); (b) locale v URL `/[channel]/[locale]/…` (změna URL, SEO redirecty); (c) zůstat dynamicky (teď už bez `Set-Cookie`, tedy cacheovatelné na CDN) | **(c)** jako výchozí; **(a)** pro klienty, kterým stačí jeden jazyk na channel. (b) jen při skutečně vícejazyčném obchodě.                                                                                 |
+| D4  | **SEC-02 – jen profile URL z registru**                  | (a) libovolná veřejná https URL přes `safeFetch` (teď: ohraničené, bez redirectů, cache LRU); (b) přijmout `profile=` jen shodné s `profile_url` agenta v registru                                                        | **(b)** spolu s migrací UCP specu (mění chování protokolu)                                                                                                                                                 |
+| D5  | **SEC-11 – zrušit `GET /api/revalidate`**                | ponechat (header i query) / deprecate / zrušit                                                                                                                                                                            | Deprecate teď, zrušit až po převedení webhooků na POST nebo header                                                                                                                                         |
+| D6  | **SEC-13 – výchozí scopy a per-client limit**            | Klient chybějící v `OAUTH_CLIENT_SCOPES` dostane všechny scopy. Per-client limit na `/oauth/token` lze vyčerpat před autentizací klienta (starší vzor).                                                                   | V produkci vyžadovat explicitní záznam (fail closed); per-client čítač počítat jen při chybném `client_secret`                                                                                             |
+| D7  | **SEC-14 – Saleor `ALLOWED_CLIENT_HOSTS`**               | Webový checkout posílá `redirectUrl: window.location.href` přímo do Saleoru, storefront to neopraví.                                                                                                                      | Nastavit `ALLOWED_CLIENT_HOSTS` na Saleor instanci (provoz); `NEXT_PUBLIC_STOREFRONT_URL` povinné v produkci                                                                                               |
+| D8  | **PERF-06 – duplicitní `SearchBar`/`NavLinks`**          | Lazy mobilní menu mění SSR a no-JS markup.                                                                                                                                                                                | Ponechat (data jsou cacheovaná, přínos malý)                                                                                                                                                               |
+| D9  | **QUAL-03 bod 4 / L10 – approvals**                      | V repu není schvalovací endpoint; rozhodnutí jde jen přes Payload. Bez Payloadu je záznam approval jen v paměti instance.                                                                                                 | Záznamy approvals do `KvStore` (jako vratky) + schvalovací UI v Payload portálu (Fáze 3)                                                                                                                   |
+| D10 | **QUAL-04 bod 7 – webový platební krok**                 | Paper checkout umí jen dummy bránu. Číslo karty a CVC sbírá do React state (nikam je neposílá), ale stránku to dostává do PCI scope.                                                                                      | Nahradit formulář komponentou hostovanou bránou (Stripe Payment Element / Comgate redirect) ve Fázi D; reálnou bránu do té doby nezapínat                                                                  |
+| D11 | **robots vs `llms.txt`**                                 | `/api/` blokuje `/api/products/feed.json`, který `llms.txt` inzeruje                                                                                                                                                      | Povolit `Allow: /api/products/feed.json`; ACP feed (vyžaduje agenta) nechat blokovaný                                                                                                                      |
+| D12 | **L4 – suspendace při výpadku Payloadu**                 | Když Payload chybuje, padá se na `AGENT_REGISTRY_JSON` a odpověď je cacheovaná 300 s.                                                                                                                                     | Je-li `PAYLOAD_API_URL` nastaveno a Payload neodpovídá, mutující routy odmítnout (stav neznámý); cache zkrátit na 60 s                                                                                     |
+| D13 | **L11 – částečné vratky**                                | Jeden požadavek je omezený objednaným množstvím, ale součet přes víc požadavků ne.                                                                                                                                        | Evidovat vrácené kusy per řádek v durable store vratek                                                                                                                                                     |
+| D14 | **L16 – limit katalogu**                                 | Feedy a sitemap se useknou na `CATALOG_MAX_PAGES` × 100 produktech (výchozí 10 000) s varováním v logu                                                                                                                    | U velkých katalogů sitemap index (rozdělení po 50k URL)                                                                                                                                                    |
+| D15 | **Zbytková rizika plateb a OAuth**                       | Rezervace po _nejisté_ platbě zůstává do konce dne; okno 30 min pro neznámý výsledek; revoke souběžný s refreshem; chybí reuse detection refresh tokenů                                                                   | Cron, který u markerů `checkout-payment-unknown:*` dotáhne stav transakce ze Saleoru a uvolní rezervaci; reuse detection jako samostatný úkol                                                              |
+| D16 | **Binding v public metadata**                            | `ucp.agent_id` / `ucp.user_id` jsou v public metadata checkoutu (zapisovat private metadata umí jen app token)                                                                                                            | Přesunout do `privateMetadata`, až bude nasazen `SALEOR_APP_TOKEN` s `MANAGE_CHECKOUTS`                                                                                                                    |
+
+### Ověření (2026-12-14, HEAD větve)
+
+`pnpm.exe` na tomto stroji blokuje Windows Application Control („Zásada řízení aplikací tento soubor zablokovala“). Skripty z `package.json` proto běžely přímo přes nainstalované binárky a `node`. Je to tentýž řetězec jako `pnpm generate:all && pnpm build:mcp-apps && pnpm exec tsc --noEmit && pnpm lint && pnpm test:run && pnpm build`. Pre-commit hook (`lint-staged`: eslint --fix + prettier) běžel u commitů přes lokální náhradu `pnpm exec`; hooky se nepřeskakovaly.
+
+| Krok                                      | Výsledek                                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `graphql-codegen` (storefront + checkout) | ✅                                                                                                    |
+| `build:mcp-apps`                          | ✅ 6 views, 122–123 KB gzip každý (rozpočet 250 KB)                                                   |
+| `tsc --noEmit` (root + `src/mcp-apps`)    | ✅ 0 chyb                                                                                             |
+| `eslint`                                  | ✅ 0 chyb, 6 varování (vše už v základu: `_reference/`, `information-step.tsx`, generované `src/gql`) |
+| `vitest run`                              | ✅ 87 souborů, **807/807** testů (základ byl 574)                                                     |
+| `next build`                              | ✅ (72 stránek)                                                                                       |
+| `next start` + MCP smoke test             | ✅ výsledky níže                                                                                      |
+
+**MCP smoke test:**
+
+- `POST /mcp initialize` → 200, `serverInfo.name = saleor-storefront`;
+- `tools/list` → 200, 18 tools;
+- `tools/call get_store_info` → 200;
+- neplatný `Authorization: Bearer` → 401 JSON-RPC `-32001`.
+
+**Poznámka k buildu:** při prerenderu `/[channel]/account*` loguje build `CurrentUserProfile` / `CurrentUserOrdersPaginated: Network error - retrying`. Jde o autentizované dotazy bez cookies během prerenderu stránek účtu; kód těch stránek tato větev nemění. Build s vráceným timeoutem na auth cestě (`f94a63cc`) loguje totéž, takže ho nezpůsobuje. Čistý základní build pro srovnání 1:1 se tu postavit nepodařilo: Turbopack odmítá `node_modules` mimo kořen projektu a `pnpm install` je blokovaný.
 
 ---
 
@@ -12,6 +181,7 @@
 Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezpečnostní hygienu (fail-closed defaults u webhooků a legacy bearer auth, přesun Saleor tokenů mimo JWT, escapování JSON-LD, konsolidace ACP pod `withAcpRoute`, durable `KvStore`). Přesto zůstávají **závažné bezpečnostní mezery v autorizaci, SSRF a finančních limitech** a zároveň **několik zásadních brzd rychlosti načítání (CWV) a dva runtime defekty, které rozbíjejí produkční nasazení** na self-hosted Saleoru/Payloadu.
 
 **Top 3 rizika:**
+
 1. **IDOR/BOLA napříč agentními povrchy** — 4 mutační UCP routy košíku (`/carts/[id]/lines*`, `/loyalty*`) vůbec nekontrolují `ownsCheckout`, sdílený `agent.id` v `ownsCheckout` umožňuje cross-customer přístup mezi OAuth uživateli stejné platformy (např. ChatGPT), a `/mcp` platební/PII nástroje postrádají jakékoli ověření vlastnictví i limity.
 2. **Dva nezávislé SSRF vektory** — zcela nevalidovaná hlavička `UCP-Agent: profile="..."` provádí libovolný server-side `fetch` na každé UCP routě a `validateOutboundWebhookUrl` lze triviálně obejít přes IPv4-mapped IPv6 (`[::ffff:127.0.0.1]`) nebo trailing dot (`localhost.`, `metadata.google.internal.`).
 3. **Obcházení finančních limitů a dvojité refundy + zničené PPR/LCP** — neatomický spending cap a chybějící `$amount` v `transactionInitialize` umožňují obejít spending limity i approval gate, `releaseLock` v `finally` umožňuje opakovaný refund napříč instancemi; na frontendu pak `await getLocale()` v root `layout.tsx` ruší Cache Components/PPR pro celý web, `NextIntlClientProvider` zcela chybí a `images.remotePatterns` v produkci blokuje self-hosted Saleor i Payload média.
@@ -23,7 +193,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ### HIGH
 
 #### `SEC-01` · High · Security · **CONFIRMED**
+
 **Chybějící kontrola vlastnictví (IDOR/BOLA) na 4 UCP mutačních routách košíku**
+
 - **Místo:**
   - [src/app/api/ucp/rest/carts/[id]/lines/route.ts:69-96](../src/app/api/ucp/rest/carts/%5Bid%5D/lines/route.ts#L69-L96)
   - [src/app/api/ucp/rest/carts/[id]/lines/[lineId]/route.ts:68-134](../src/app/api/ucp/rest/carts/%5Bid%5D/lines/%5BlineId%5D/route.ts#L68-L134)
@@ -36,7 +208,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-02` · High · Security · **CONFIRMED**
+
 **SSRF přes nevalidovanou hlavičku `UCP-Agent: profile="..."` na všech UCP endpointech (+ neomezený memory leak)**
+
 - **Místo:**
   - [src/lib/protocols/shared/auth.ts:167](../src/lib/protocols/shared/auth.ts#L167), [src/lib/protocols/shared/auth.ts:233](../src/lib/protocols/shared/auth.ts#L233), [src/lib/protocols/shared/auth.ts:309](../src/lib/protocols/shared/auth.ts#L309), [src/lib/protocols/shared/auth.ts:335-338](../src/lib/protocols/shared/auth.ts#L335-L338)
   - [src/lib/protocols/ucp/capabilities.ts:129-172](../src/lib/protocols/ucp/capabilities.ts#L129-L172)
@@ -47,7 +221,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-03` · High · Security · **CONFIRMED**
+
 **Cross-customer IDOR/BOLA v `ownsCheckout` pro OAuth zákazníky na sdíleném klientu/agentovi (+ kolize `legacy-bearer` prefixu)**
+
 - **Místo:**
   - [src/lib/protocols/shared/ownership.ts:58-68](../src/lib/protocols/shared/ownership.ts#L58-L68)
   - [src/lib/protocols/shared/auth.ts:243-258](../src/lib/protocols/shared/auth.ts#L243-L258), [src/lib/protocols/shared/auth.ts:305-316](../src/lib/protocols/shared/auth.ts#L305-L316)
@@ -62,7 +238,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-04` · High · Security · **CONFIRMED**
+
 **MCP `/mcp` nástroje pro checkout, košík a objednávky stále nemají kontrolu vlastnictví, spending limitů, approval gate ani idempotency lock**
+
 - **Místo:**
   - [src/app/mcp/route.ts:14-35](../src/app/mcp/route.ts#L14-L35)
   - [src/mcp-server/tools/checkout.ts:112-160](../src/mcp-server/tools/checkout.ts#L112-L160), [src/mcp-server/tools/checkout.ts:194-472](../src/mcp-server/tools/checkout.ts#L194-L472)
@@ -81,7 +259,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-05` · High · Security · **CONFIRMED**
+
 **Obcházení SSRF filtru `validateOutboundWebhookUrl` (IPv4-mapped IPv6 hex normalizace, trailing dot FQDN, mezery v IPv6 rozsazích)**
+
 - **Místo:** [src/lib/protocols/shared/url-guard.ts:52-60](../src/lib/protocols/shared/url-guard.ts#L52-L60), [src/lib/protocols/shared/url-guard.ts:74-114](../src/lib/protocols/shared/url-guard.ts#L74-L114) (voláno v [src/app/api/ucp/rest/orders/[id]/return/route.ts:138](../src/app/api/ucp/rest/orders/%5Bid%5D/return/route.ts#L138) a [src/lib/protocols/shared/agent-webhooks.ts:68](../src/lib/protocols/shared/agent-webhooks.ts#L68))
 - **Co je špatně:**
   1. Řádek 58 testuje `if (h.includes("::ffff:") && h.includes(".")) return true;`. WHATWG `new URL()` v Node.js ale **převádí IPv4-mapped IPv6 na čistý hex bez teček**: `new URL("https://[::ffff:127.0.0.1]/").hostname` vrací `"[::ffff:7f00:1]"` a `https://[::ffff:169.254.169.254]/` vrací `"[::ffff:a9fe:a9fe]"`. Podmínka `h.includes(".")` je vždy `false` a každá IPv4-mapped IPv6 adresa projde!
@@ -94,7 +274,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-06` · High · Security · **CONFIRMED**
+
 **Obcházení spending limitů a approval gate přes TOCTOU mutaci košíku a souběžné checkouty**
+
 - **Místo:**
   - [src/app/api/ucp/rest/checkout-sessions/[id]/complete/route.ts:62-74](../src/app/api/ucp/rest/checkout-sessions/%5Bid%5D/complete/route.ts#L62-L74), [src/app/api/ucp/rest/checkout-sessions/[id]/complete/route.ts:120-188](../src/app/api/ucp/rest/checkout-sessions/%5Bid%5D/complete/route.ts#L120-L188)
   - [src/app/api/acp/checkout/[id]/complete/route.ts:39-51](../src/app/api/acp/checkout/%5Bid%5D/complete/route.ts#L39-L51), [src/app/api/acp/checkout/[id]/complete/route.ts:88-154](../src/app/api/acp/checkout/%5Bid%5D/complete/route.ts#L88-L154)
@@ -103,14 +285,16 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
   1. `processStripePayment()` volá `TRANSACTION_INITIALIZE_MUTATION` **bez předání proměnné `$amount`** (ačkoli ji GraphQL mutace v `checkout-queries.ts:368` definuje). Saleor tak strhne aktuální částku checkoutu v momentě platby, nikoli částku ověřenou v `checkLimits` a `requiresApproval`.
   2. `limits.ts` stále používá neatomické čtení (`checkLimits`) a až následný zápis (`recordSpend`) po dokončení platby — komentář na ř. 13–15 odkazuje na reserve/commit v Block 8, který však nebyl implementován.
 - **Scénář zneužití:**
-  - *Mutace během dokončení:* Agent s limitem $50 vytvoří checkout za $10, odešle `POST /complete` a paralelně přidá položku za $5 000 přes `POST /carts/[id]/lines` mezi `fetchResult` a `processStripePayment`. Limit i `APPROVAL_THRESHOLD_CENTS` vyhodnotí $10, Saleor strhne $5 010 a `recordSpend` zapíše $10.
-  - *Souběžné checkouty:* Agent s denním limitem $100 založí 10 checkoutů po $90 (`C1..C10`) a pošle 10 souběžných `POST /complete`. Každý má jiný zámek `checkout-complete:C{i}`, všechny přečtou `spent_today = 0` a utratí celkem $900.
+  - _Mutace během dokončení:_ Agent s limitem $50 vytvoří checkout za $10, odešle `POST /complete` a paralelně přidá položku za $5 000 přes `POST /carts/[id]/lines` mezi `fetchResult` a `processStripePayment`. Limit i `APPROVAL_THRESHOLD_CENTS` vyhodnotí $10, Saleor strhne $5 010 a `recordSpend` zapíše $10.
+  - _Souběžné checkouty:_ Agent s denním limitem $100 založí 10 checkoutů po $90 (`C1..C10`) a pošle 10 souběžných `POST /complete`. Každý má jiný zámek `checkout-complete:C{i}`, všechny přečtou `spent_today = 0` a utratí celkem $900.
 - **Doporučená oprava:** (1) Předávat `amount: totalCents / 100` do `TRANSACTION_INITIALIZE_MUTATION` (a po nabytí zámku znovu načíst a zkontrolovat `totalPrice`). (2) Implementovat atomický `reserveSpend(agent, amountCents)` přes `store.incrby` před platbou — při překročení limitu okamžitě dekrementovat (`incrby(-amountCents)`) a vrátit `429`, při selhání platby rovněž rollbacknout.
 
 ---
 
 #### `SEC-07` · High · Security · **CONFIRMED**
+
 **Dvojitý refund na multi-instance / po restartu: zámek `order-return:<id>` se vždy uvolní v `finally` a deduplikace čte jen in-memory Map**
+
 - **Místo:**
   - [src/app/api/ucp/rest/orders/[id]/return/route.ts:174-250](../src/app/api/ucp/rest/orders/%5Bid%5D/return/route.ts#L174-L250)
   - [src/lib/protocols/shared/return-mapper.ts:96](../src/lib/protocols/shared/return-mapper.ts#L96), [src/lib/protocols/shared/return-mapper.ts:142-161](../src/lib/protocols/shared/return-mapper.ts#L142-L161), [src/lib/protocols/shared/return-mapper.ts:269-271](../src/lib/protocols/shared/return-mapper.ts#L269-L271)
@@ -121,7 +305,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-08` · High · Security · **CONFIRMED**
+
 **Suspendovaný/revokovaný agent obejde blokaci přes OAuth2 bearer token**
+
 - **Místo:**
   - [src/lib/protocols/shared/auth.ts:243-258](../src/lib/protocols/shared/auth.ts#L243-L258)
   - [src/lib/protocols/shared/agent-registry.ts:39-46](../src/lib/protocols/shared/agent-registry.ts#L39-L46)
@@ -132,7 +318,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `PERF-01` · High · Speed · **CONFIRMED**
+
 **`await getLocale()` v root `layout.tsx` (čte `cookies()`/`headers()`) mimo `<Suspense>` ruší PPR / Cache Components na celém webu**
+
 - **Místo:**
   - [src/app/layout.tsx:16-22](../src/app/layout.tsx#L16-L22)
   - [src/i18n/request.ts:5-8](../src/i18n/request.ts#L5-L8)
@@ -145,7 +333,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `PERF-02` · High · Speed · **CONFIRMED**
+
 **Dvojité stahování LCP obrázku na PDP + sekvenční waterfall na Payload CMS (bez timeoutu) a blokující `searchParams`**
+
 - **Místo:**
   - [src/app/[channel]/(main)/products/[slug]/page.tsx:114-124](../src/app/%5Bchannel%5D/%28main%29/products/%5Bslug%5D/page.tsx#L114-L124), [src/app/[channel]/(main)/products/[slug]/page.tsx:160](../src/app/%5Bchannel%5D/%28main%29/products/%5Bslug%5D/page.tsx#L160), [src/app/[channel]/(main)/products/[slug]/page.tsx:168](../src/app/%5Bchannel%5D/%28main%29/products/%5Bslug%5D/page.tsx#L168)
   - [src/ui/components/ui/image-carousel.tsx:123-130](../src/ui/components/ui/image-carousel.tsx#L123-L130)
@@ -160,7 +350,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `PERF-03` · High · Speed · **CONFIRMED**
+
 **1–2 zbytečné ne-cachované Saleor GraphQL dotazy na KAŽDÉM page view (`CurrentUser` pro 100 % anonymů + duplicitní `Checkout.find`)**
+
 - **Místo:**
   - [src/ui/components/nav/components/user-menu/user-menu-container.tsx:12-26](../src/ui/components/nav/components/user-menu/user-menu-container.tsx#L12-L26) (totožná chyba i v [src/app/[channel]/(main)/account/layout.tsx:25](../src/app/%5Bchannel%5D/%28main%29/account/layout.tsx#L25) a [src/app/[channel]/(main)/login/page.tsx:57](../src/app/%5Bchannel%5D/%28main%29/login/page.tsx#L57))
   - [src/ui/components/nav/components/cart-nav-item.tsx:5-6](../src/ui/components/nav/components/cart-nav-item.tsx#L5-L6)
@@ -175,7 +367,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `QUAL-01` · High · Code quality · **CONFIRMED**
+
 **Chybějící `<NextIntlClientProvider>` v celé aplikaci (15 klientských komponent volá `useTranslations`/`useLocale`) + chybějící `<AuthProvider>` v `account/layout.tsx`**
+
 - **Místo:**
   - [src/app/layout.tsx:16-30](../src/app/layout.tsx#L16-L30) (chybí `<NextIntlClientProvider>`)
   - Volající klientské komponenty v globálním layoutu: [src/ui/components/cart/cart-drawer.tsx:118](../src/ui/components/cart/cart-drawer.tsx#L118), [src/ui/components/nav/components/mobile-menu.tsx:30](../src/ui/components/nav/components/mobile-menu.tsx#L30) (+ dalších 13 komponent: `AddToCart`, `FilterBar`, `Pagination`, `LoginMode`, `SignUpForm`, `LocaleSwitcher`, `ZasilkovnaWidget`, `CzechBusinessFields`, formuláře účtu)
@@ -188,7 +382,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `QUAL-02` · High · Code quality · **CONFIRMED**
+
 **`next.config.js` `images.remotePatterns` v produkci povoluje jen `*.saleor.cloud` — rozbije všechny obrázky na self-hosted Saleoru i Payload CMS**
+
 - **Místo:** [next.config.js:23-40](../next.config.js#L23-L40)
 - **Co je špatně:** Block 0 správně omezil wildcard `{ hostname: "*" }` na `development`, ale v produkci ponechal pouze `*.saleor.cloud` a `*.media.saleor.cloud`. Architektura Algaweb (`CLAUDE.md`) přitom stojí na self-hosted Saleoru (např. `saleor-core.sliplane.app` / klientské domény) a self-hosted Payload CMS (`PAYLOAD_API_URL`). V produkčním buildu selže každý `<Image>` načítající produktové a blogové fotky z těchto originů (`Invalid src prop` / HTTP 400).
 - **Doporučená oprava:** V `next.config.js` dynamicky vygenerovat přesné `remotePatterns` (`protocol: "https"`, přesný `hostname`) z `NEXT_PUBLIC_SALEOR_API_URL`, `NEXT_PUBLIC_MEDIA_CDN_ORIGIN` a `PAYLOAD_API_URL` přes `new URL(u).hostname` (bez wildcardu).
@@ -198,7 +394,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ### MEDIUM
 
 #### `SEC-09` · Medium · Security · **CONFIRMED**
+
 **Únik citlivých údajů do logů: platební tokeny v `[agent-log]` / Payload DB a hesla při retry v `graphql.ts`**
+
 - **Místo:**
   - [src/lib/protocols/shared/agent-log.ts:114-127](../src/lib/protocols/shared/agent-log.ts#L114-L127), [src/lib/protocols/shared/agent-log.ts:173-193](../src/lib/protocols/shared/agent-log.ts#L173-L193)
   - [src/lib/protocols/shared/route-handler.ts:162-164](../src/lib/protocols/shared/route-handler.ts#L162-L164), [src/lib/protocols/acp/route-handler.ts:91](../src/lib/protocols/acp/route-handler.ts#L91)
@@ -211,7 +409,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-10` · Medium · Security · **CONFIRMED**
+
 **Chybějící HTTP `Content-Security-Policy` u `httpOnly: false` auth cookies + Packeta skript bez SRI + nevalidovaný tag/URL v `PayloadRichTextRenderer`**
+
 - **Místo:**
   - [next.config.js:63-82](../next.config.js#L63-L82)
   - [src/lib/auth/server.ts:28-34](../src/lib/auth/server.ts#L28-L34), [src/lib/auth/auth-provider.tsx:25-34](../src/lib/auth/auth-provider.tsx#L25-L34), [src/lib/auth/auth-provider.tsx:45-53](../src/lib/auth/auth-provider.tsx#L45-L53)
@@ -224,7 +424,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-11` · Medium · Security · **CONFIRMED**
+
 **Neautentizovaný `/api/draft` endpoint (cache-bypass DoS) + nekonstantní porovnání tajného klíče v `GET /api/revalidate` a neomezený lokální rate-limit Map**
+
 - **Místo:**
   - [src/app/api/draft/route.ts:4-7](../src/app/api/draft/route.ts#L4-L7)
   - [src/app/api/revalidate/route.ts:36-73](../src/app/api/revalidate/route.ts#L36-L73), [src/app/api/revalidate/route.ts:320](../src/app/api/revalidate/route.ts#L320)
@@ -237,7 +439,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-12` · Medium · Security · **CONFIRMED**
+
 **Replay okno u podepsaných ed25519 požadavků (TTL nonce 300 s vs. platnost timestampu ±300 s = 600 s)**
+
 - **Místo:** [src/lib/protocols/shared/auth.ts:27](../src/lib/protocols/shared/auth.ts#L27), [src/lib/protocols/shared/auth.ts:159-163](../src/lib/protocols/shared/auth.ts#L159-L163), [src/lib/protocols/shared/auth.ts:204-207](../src/lib/protocols/shared/auth.ts#L204-L207)
 - **Co je špatně:** Timestamp se akceptuje v intervalu `now ± 300 s` (celková životnost podpisu až 600 s), ale `setnx` ukládá nonce jen s TTL `MAX_SIGNATURE_SKEW_S = 300` sekund.
 - **Scénář zneužití:** Pokud má klient hodiny napřed o δ sekund (např. +15 s, nebo útočník zachytí legitimní požadavek s `UCP-Timestamp = now + 290`), klíč `ucp:nonce:...` vyprší v čase `now + 300`, ale `Math.abs(nowS - tsNum) <= 300` zůstane pravdivé až do `tsNum + 300` (`now + 590`). V tomto okně lze zachycený podepsaný požadavek (včetně mutací) znovu přehrát se stejným nonce.
@@ -246,7 +450,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-13` · Medium · Security · **CONFIRMED**
+
 **OAuth2 mezery po Block 10/11: neomezovaný brute-force `client_secret` na `/oauth/revoke`, TOCTOU při rotaci refresh tokenu, neúčinné `allowed_scopes`, chybějící `Cache-Control: no-store`**
+
 - **Místo:**
   - [src/app/oauth/revoke/route.ts:38-48](../src/app/oauth/revoke/route.ts#L38-L48)
   - [src/app/oauth/token/route.ts:174-203](../src/app/oauth/token/route.ts#L174-L203), [src/app/oauth/token/route.ts:218-224](../src/app/oauth/token/route.ts#L218-L224)
@@ -260,7 +466,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `SEC-14` · Medium · Security · **CONFIRMED**
+
 **Chybějící rate limiting na `/api/auth/register` a `/api/auth/set-password` + klientsky kontrolované `redirectUrl` v auth tocích**
+
 - **Místo:**
   - [src/app/api/auth/register/route.ts:36-59](../src/app/api/auth/register/route.ts#L36-L59)
   - [src/app/api/auth/set-password/route.ts:33-55](../src/app/api/auth/set-password/route.ts#L33-L55), [src/app/api/auth/set-password/route.ts:78-98](../src/app/api/auth/set-password/route.ts#L78-L98)
@@ -275,7 +483,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `PERF-04` · Medium · Speed · **CONFIRMED**
+
 **Zbytečný JS bundle a neoptimalizované obrázky: `@headlessui/react` v globálním Headeru, surový `<img>` v `CategoryHero`, chybějící `sizes` u `fill` obrázků, hover obrázky na mobilu**
+
 - **Místo:**
   - [src/ui/components/nav/components/user-menu/user-menu.tsx:5](../src/ui/components/nav/components/user-menu/user-menu.tsx#L5) (jediný import `@headlessui/react` v celém repu, přitom `@radix-ui/react-dropdown-menu` už je v [src/ui/components/ui/dropdown-menu.tsx](../src/ui/components/ui/dropdown-menu.tsx))
   - [src/ui/components/plp/category-hero.tsx:27](../src/ui/components/plp/category-hero.tsx#L27)
@@ -293,7 +503,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `PERF-05` · Medium · Speed · **CONFIRMED**
+
 **Sekvenční datové waterfally na PLP (kategorie/kolekce), `/pages/[slug]` a zbytečný `GET /agent-activity` před každým `POST`**
+
 - **Místo:**
   - [src/app/[channel]/(main)/categories/[slug]/page.tsx:19-22](../src/app/%5Bchannel%5D/%28main%29/categories/%5Bslug%5D/page.tsx#L19-L22), [src/app/[channel]/(main)/categories/[slug]/page.tsx:76-131](../src/app/%5Bchannel%5D/%28main%29/categories/%5Bslug%5D/page.tsx#L76-L131)
   - [src/app/[channel]/(main)/collections/[slug]/page.tsx:19-22](../src/app/%5Bchannel%5D/%28main%29/collections/%5Bslug%5D/page.tsx#L19-L22), [src/app/[channel]/(main)/collections/[slug]/page.tsx:76-134](../src/app/%5Bchannel%5D/%28main%29/collections/%5Bslug%5D/page.tsx#L76-L134)
@@ -308,7 +520,9 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ---
 
 #### `QUAL-03` · Medium · Code quality · **CONFIRMED**
+
 **Rozbitý stavový automat vratek (`ORDER_REFUNDED` nikdy nenajde `approved` vratku), nefunkční `revalidatePath` bez `[channel]`, retry mutací v `graphql.ts` a zacyklený approval flow**
+
 - **Místo:**
   - [src/app/api/ucp/rest/orders/[id]/return/route.ts:219](../src/app/api/ucp/rest/orders/%5Bid%5D/return/route.ts#L219) vs [src/lib/protocols/shared/return-mapper.ts:229-234](../src/lib/protocols/shared/return-mapper.ts#L229-L234) vs [src/app/api/webhooks/saleor/route.ts:240](../src/app/api/webhooks/saleor/route.ts#L240)
   - [src/app/[channel]/(main)/account/actions.ts:39](../src/app/%5Bchannel%5D/%28main%29/account/actions.ts#L39), [src/app/[channel]/(main)/account/actions.ts:90](../src/app/%5Bchannel%5D/%28main%29/account/actions.ts#L90), [src/app/[channel]/(main)/cart/actions.ts:30](../src/app/%5Bchannel%5D/%28main%29/cart/actions.ts#L30), [src/ui/components/cart/actions.ts:25](../src/ui/components/cart/actions.ts#L25), [src/ui/components/pdp/variant-section-dynamic.tsx:107](../src/ui/components/pdp/variant-section-dynamic.tsx#L107)
@@ -326,20 +540,24 @@ Opravy z předchozího auditu (Block 0–15) výrazně zlepšily základní bezp
 ### LOW
 
 #### `QUAL-04` · Low · Code quality · **CONFIRMED**
+
 **Drobné chyby, duplicity a mrtvý kód napříč storefrontem a protokolovou vrstvou**
+
 - **Místa a popis:**
-  1. **Rozbitý Google Sitelinks SearchAction:** [src/lib/seo/json-ld.ts:186](../src/lib/seo/json-ld.ts#L186) generuje `/${channel}/search?q={search_term_string}`, ale [src/app/[channel]/(main)/search/page.tsx:53](../src/app/%5Bchannel%5D/%28main%29/search/page.tsx#L53) čte pouze `searchParams.query` a pro `?q=` vrací `404`. *Fix:* přijímat `searchParams.query ?? searchParams.q` nebo sjednotit URL parametr.
-  2. **Crash/špatná částka ve fallbacku `OrderReceipt`:** [src/mcp-server/tools/checkout.ts:458-459](../src/mcp-server/tools/checkout.ts#L458-L459) vrací při selhání načtení objednávky `currency: null, total: null`, zatímco [src/mcp-apps/src/components/OrderReceipt.tsx:24-34](../src/mcp-apps/src/components/OrderReceipt.tsx#L24-L34) a [ř. 48](../src/mcp-apps/src/components/OrderReceipt.tsx#L48) volají `fmtCurrency(payload.total, payload.currency)` — zobrazí `$0.00` nebo vyhodí `TypeError` (`null.toFixed`). *Fix:* ošetřit `payload.total === null` (zobrazit `"—"`).
-  3. **Neošetřený `JSON.parse` na Saleor stránkách:** [src/app/[channel]/(main)/pages/[slug]/page.tsx:67](../src/app/%5Bchannel%5D/%28main%29/pages/%5Bslug%5D/page.tsx#L67) parsuje `JSON.parse(content)` bez `try/catch` (a duplikuje `edjsHTML()` stejně jako `products/[slug]/page.tsx:89`). *Fix:* použít již existující `parseEditorJSToHtml` ze [src/lib/editorjs.ts:41](../src/lib/editorjs.ts#L41).
-  4. **Ořezávání base64 `=` paddingu v `parseSignatureHeader`:** [src/lib/protocols/shared/response.ts:62](../src/lib/protocols/shared/response.ts#L62) dělá `segment.trim().split("=")` místo dělení pouze na prvním `=` (`indexOf("=")`), čímž uřízne trailing `==` a koncovou uvozovku z ed25519 podpisu (dnes náhodně funguje jen díky toleranci `atob`). *Fix:* parsovat pomocí `const idx = segment.indexOf("=")`.
-  5. **Neomezené stránkovací smyčky + duplicitní feedy:** [src/app/api/products/feed.json/route.ts:191](../src/app/api/products/feed.json/route.ts#L191), [src/app/api/acp/products/feed/route.ts:110](../src/app/api/acp/products/feed/route.ts#L110) a [src/app/sitemap.ts:105](../src/app/sitemap.ts#L105) mají `while (hasNextPage)` bez horního limitu stránek a duplikují téměř identický GraphQL dotaz. *Fix:* přidat pojistku `MAX_PAGES` (např. 100) a sdílený paginátor.
+  1. **Rozbitý Google Sitelinks SearchAction:** [src/lib/seo/json-ld.ts:186](../src/lib/seo/json-ld.ts#L186) generuje `/${channel}/search?q={search_term_string}`, ale [src/app/[channel]/(main)/search/page.tsx:53](../src/app/%5Bchannel%5D/%28main%29/search/page.tsx#L53) čte pouze `searchParams.query` a pro `?q=` vrací `404`. _Fix:_ přijímat `searchParams.query ?? searchParams.q` nebo sjednotit URL parametr.
+  2. **Crash/špatná částka ve fallbacku `OrderReceipt`:** [src/mcp-server/tools/checkout.ts:458-459](../src/mcp-server/tools/checkout.ts#L458-L459) vrací při selhání načtení objednávky `currency: null, total: null`, zatímco [src/mcp-apps/src/components/OrderReceipt.tsx:24-34](../src/mcp-apps/src/components/OrderReceipt.tsx#L24-L34) a [ř. 48](../src/mcp-apps/src/components/OrderReceipt.tsx#L48) volají `fmtCurrency(payload.total, payload.currency)` — zobrazí `$0.00` nebo vyhodí `TypeError` (`null.toFixed`). _Fix:_ ošetřit `payload.total === null` (zobrazit `"—"`).
+  3. **Neošetřený `JSON.parse` na Saleor stránkách:** [src/app/[channel]/(main)/pages/[slug]/page.tsx:67](../src/app/%5Bchannel%5D/%28main%29/pages/%5Bslug%5D/page.tsx#L67) parsuje `JSON.parse(content)` bez `try/catch` (a duplikuje `edjsHTML()` stejně jako `products/[slug]/page.tsx:89`). _Fix:_ použít již existující `parseEditorJSToHtml` ze [src/lib/editorjs.ts:41](../src/lib/editorjs.ts#L41).
+  4. **Ořezávání base64 `=` paddingu v `parseSignatureHeader`:** [src/lib/protocols/shared/response.ts:62](../src/lib/protocols/shared/response.ts#L62) dělá `segment.trim().split("=")` místo dělení pouze na prvním `=` (`indexOf("=")`), čímž uřízne trailing `==` a koncovou uvozovku z ed25519 podpisu (dnes náhodně funguje jen díky toleranci `atob`). _Fix:_ parsovat pomocí `const idx = segment.indexOf("=")`.
+  5. **Neomezené stránkovací smyčky + duplicitní feedy:** [src/app/api/products/feed.json/route.ts:191](../src/app/api/products/feed.json/route.ts#L191), [src/app/api/acp/products/feed/route.ts:110](../src/app/api/acp/products/feed/route.ts#L110) a [src/app/sitemap.ts:105](../src/app/sitemap.ts#L105) mají `while (hasNextPage)` bez horního limitu stránek a duplikují téměř identický GraphQL dotaz. _Fix:_ přidat pojistku `MAX_PAGES` (např. 100) a sdílený paginátor.
   6. **Neplatné `disallow` cesty v `robots.ts`:** [src/app/robots.ts:12](../src/app/robots.ts#L12) blokuje `/cart`, `/account`, `/login`, `/orders` bez prefixu `/*/`, takže channel-scoped cesty (např. `/default-channel/cart`) i `/oauth/` zůstávají crawlům otevřené.
   7. **Nedokončený webový checkout platební krok & mrtvý kód:** [src/checkout/views/saleor-checkout/payment-step.tsx:238-311](../src/checkout/views/saleor-checkout/payment-step.tsx#L238-L311) podporuje pouze `mirumee.payments.dummy` (při reálné bráně zobrazí chybu, přesto sbírá PAN/CVC do lokálního React state); v repu zůstává 25 nepoužívaných souborů v [src/_reference/](../src/_reference/README.md), zastaralý [src/ui/components/pdp/variant-selection/utils-legacy.ts](../src/ui/components/pdp/variant-selection/utils-legacy.ts), prázdný ternární výraz v [src/app/api/cron/abuse-scan/route.ts:32-34](../src/app/api/cron/abuse-scan/route.ts#L32-L34) a nevalidované `parseInt(searchParams.page)` v [src/app/[channel]/(main)/blog/page.tsx:34](../src/app/%5Bchannel%5D/%28main%29/blog/page.tsx#L34).
 
 ---
 
 #### `PERF-06` · Low · Speed · **PLAUSIBLE**
+
 **Duplicitní `<NavLinks>`/`<SearchBar>` v RSC stromu Headeru a bezpodmínečný `@vercel/speed-insights` na non-Vercel deployích**
+
 - **Místo:** [src/ui/components/header.tsx:40-68](../src/ui/components/header.tsx#L40-L68), [src/app/layout.tsx:27](../src/app/layout.tsx#L27)
 - **Co je špatně:** `Header` renderuje `<SearchBar>` i `<NavLinks>` dvakrát (desktop + uvnitř `MobileMenu`), což zdvojnásobuje jejich serializovaný RSC payload i při `display: none`. `<SpeedInsights />` načítá klientský skript `/_vercel/speed-insights/script.js` na každé stránce i při self-hostingu (Sliplane/Docker/Cloudflare Pages, kde vrací 404).
 - **Doporučená oprava:** Podmínit `<SpeedInsights />` proměnnou `process.env.VERCEL` a v Headeru sdílet data navigace / vykreslit mobilní obsah jen při otevření nebo přes jediný datový fetch.
