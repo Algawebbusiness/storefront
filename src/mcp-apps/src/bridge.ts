@@ -97,7 +97,12 @@ function renderHandshakeFallback(name: string, error: unknown): void {
 }
 
 export function createBridge<TPayload = unknown>(name: string, version = "1.0.0"): BridgeHandle<TPayload> {
-	const app = new App({ name, version });
+	// ext-apps 2.1 bridges App tools and `document.modelContext` (WebMCP) both
+	// ways by default. These views register no tools, and a view must not
+	// become a tool surface for whatever the iframe document registers, so the
+	// bridge stays off (same behaviour as 2.0.x). The storefront's own WebMCP
+	// tools live on the shop pages, not here (docs/specs/webmcp.md).
+	const app = new App({ name, version }, undefined, { webMcpBridge: false });
 
 	// connect() initiates the postMessage handshake (ui/initialize →
 	// ui/notifications/initialized). We race it against HANDSHAKE_TIMEOUT_MS
