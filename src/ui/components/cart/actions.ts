@@ -22,8 +22,11 @@ export async function deleteCartLine(checkoutId: string, lineId: string) {
 		}
 	}
 
-	revalidatePath("/cart");
-	revalidatePath("/");
+	// QUAL-03: route patterns, not literal URLs (every page is under
+	// /[channel]). The header cart badge is dynamic (reads the cart cookie),
+	// so it needs no path revalidation; the old revalidatePath("/") matched
+	// only the root redirect page.
+	revalidatePath("/[channel]/(main)/cart", "page");
 }
 
 export async function updateCartLineQuantity(checkoutId: string, lineId: string, quantity: number) {
@@ -39,6 +42,9 @@ export async function updateCartLineQuantity(checkoutId: string, lineId: string,
 		cache: "no-cache",
 	});
 
-	revalidatePath("/cart");
-	revalidatePath("/");
+	// QUAL-03: route patterns, not literal URLs (every page is under
+	// /[channel]). The header cart badge is dynamic (reads the cart cookie),
+	// so it needs no path revalidation; the old revalidatePath("/") matched
+	// only the root redirect page.
+	revalidatePath("/[channel]/(main)/cart", "page");
 }

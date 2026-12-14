@@ -27,5 +27,5 @@ export const deleteLineFromCheckout = async ({ lineId, checkoutId }: deleteLineF
 		}
 	}
 
-	revalidatePath("/cart");
+	revalidatePath("/[channel]/(main)/cart", "page");
 };
