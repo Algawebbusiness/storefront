@@ -92,6 +92,7 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 			"dev.ucp.shopping.checkout",
 			"dev.ucp.shopping.discount",
 			"dev.ucp.shopping.fulfillment",
+			"dev.ucp.shopping.order",
 		]);
 		for (const [name, entries] of Object.entries(profile.ucp.capabilities as Record<string, Json[]>)) {
 			expect(entries, name).toHaveLength(1);

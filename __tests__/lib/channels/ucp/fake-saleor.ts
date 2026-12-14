@@ -4,13 +4,15 @@
  * name. Prices are tax-inclusive (21 % VAT), like a Czech Saleor channel.
  *
  * Covers: checkout by id, create, lines add/update/delete, metadata, e-mail,
- * shipping/billing address, delivery method, promo codes, complete.
+ * shipping/billing address, delivery method, promo codes, complete, and the
+ * order read (`ProtocolOrderById`) for orders it placed.
  */
 import type {
 	SaleorCheckout,
 	SaleorCheckoutAddress,
 	SaleorShippingMethod,
 } from "@/lib/commerce/saleor/checkout.queries";
+import type { SaleorFulfillment, SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 export interface FakeVariant {
 	id: string;
@@ -100,7 +102,70 @@ export function createFakeSaleor() {
 	const checkouts = new Map<string, FakeCheckout>();
 	let seq = 0;
 	const calls: string[] = [];
-	const orders: Array<{ id: string; number: string; status: string; checkout: SaleorCheckout }> = [];
+	interface FakeOrder {
+		id: string;
+		number: string;
+		status: string;
+		checkout: SaleorCheckout;
+		fulfillments: SaleorFulfillment[];
+		refunded: number;
+		created: string;
+	}
+	const orders: FakeOrder[] = [];
+
+	function orderView(o: FakeOrder): SaleorOrder {
+		const c = o.checkout;
+		const address = (a: SaleorCheckoutAddress | null) =>
+			a && {
+				firstName: a.firstName,
+				lastName: a.lastName,
+				streetAddress1: a.streetAddress1,
+				streetAddress2: a.streetAddress2,
+				city: a.city,
+				postalCode: a.postalCode,
+				country: { code: a.country.code },
+				phone: a.phone,
+			};
+		const shipped = (lineId: string) =>
+			o.fulfillments
+				.filter((f) => f.status === "FULFILLED")
+				.flatMap((f) => f.lines ?? [])
+				.filter((l) => l.orderLine?.id === lineId)
+				.reduce((acc, l) => acc + l.quantity, 0);
+		return {
+			id: o.id,
+			number: o.number,
+			status: o.status,
+			created: o.created,
+			updatedAt: o.created,
+			checkoutId: c.id,
+			userEmail: c.email,
+			isPaid: true,
+			channel: { slug: c.channel.slug },
+			total: c.totalPrice,
+			subtotal: c.subtotalPrice,
+			shippingPrice: c.shippingPrice,
+			shippingAddress: address(c.shippingAddress),
+			billingAddress: address(c.billingAddress),
+			lines: c.lines.map((l) => ({
+				id: `order-${l.id}`,
+				productName: l.variant.product.name,
+				variantName: l.variant.name,
+				productVariantId: l.variant.id,
+				productSku: l.variant.sku,
+				quantity: l.quantity,
+				quantityFulfilled: shipped(`order-${l.id}`),
+				unitPrice: l.unitPrice,
+				totalPrice: l.totalPrice,
+				thumbnail: null,
+			})),
+			deliveryMethod: c.deliveryMethod ? { name: c.deliveryMethod.name } : null,
+			discounts: c.discount ? [{ name: c.discountName ?? null, amount: c.discount }] : [],
+			fulfillments: o.fulfillments,
+			totalRefunded: money(o.refunded),
+			statusDisplay: o.status,
+		};
+	}
 	let failNextComplete = false;
 	const variant = (id: string) => VARIANTS.find((v) => v.id === id);
 
@@ -301,10 +366,23 @@ export function createFakeSaleor() {
 				if (!c.deliveryMethodId)
 					return fail("shippingMethod", "Shipping method is not set", "SHIPPING_METHOD_NOT_SET");
 				const number = String(1000 + orders.length + 1);
-				const order = { id: `T3JkZXI6${number}`, number, status: "UNFULFILLED", checkout: view(c) };
+				const order: FakeOrder = {
+					id: `T3JkZXI6${number}`,
+					number,
+					status: "UNFULFILLED",
+					checkout: view(c),
+					fulfillments: [],
+					refunded: 0,
+					created: new Date().toISOString(),
+				};
 				orders.push(order);
 				checkouts.delete(c.id);
 				return { checkoutComplete: { order: { id: order.id, number, status: order.status }, errors: [] } };
+			}
+			case "ProtocolOrderById": {
+				const id = String(vars.id).replace(/^\.+|=+$/g, "");
+				const order = orders.find((o) => o.id.replace(/=+$/g, "") === id);
+				return { order: order ? orderView(order) : null };
 			}
 			default:
 				throw new Error(`fake Saleor: unhandled operation ${op}`);
@@ -315,6 +393,19 @@ export function createFakeSaleor() {
 		checkouts,
 		calls,
 		orders,
+		/** Ship units of a placed order (`lineIndex` into its lines), as Saleor's fulfillOrder would. */
+		ship: (orderId: string, lineIndex: number, quantity: number, trackingNumber = "") => {
+			const o = orders.find((x) => x.id === orderId)!;
+			const line = o.checkout.lines[lineIndex]!;
+			o.fulfillments.push({
+				id: `RnVsZmlsbG1lbnQ6${o.fulfillments.length + 1}`,
+				status: "FULFILLED",
+				trackingNumber,
+				created: new Date().toISOString(),
+				lines: [{ quantity, orderLine: { id: `order-${line.id}` } }],
+			});
+			o.status = "PARTIALLY_FULFILLED";
+		},
 		/** Make the next `checkoutComplete` fail with a Saleor error (after any charge). */
 		failNextComplete: () => {
 			failNextComplete = true;

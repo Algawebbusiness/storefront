@@ -38,10 +38,9 @@ vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({
 
 const { GET: getSession } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/route");
 const { GET: pollApproval } = await import("@/app/api/ucp/rest/approvals/[id]/route");
-const { GET: pollReturn } = await import("@/app/api/ucp/rest/orders/[id]/return/[returnId]/route");
 const { createPendingApproval, _resetApprovalsState } = await import("@/lib/commerce/identity/approvals");
 const { createReturnRecord, _resetReturnsStore } = await import("@/lib/commerce/services/return-records");
-const { ownershipBindingMetadata } = await import("@/lib/commerce/identity/ownership");
+const { ownershipBindingMetadata, ownsAgentRecord } = await import("@/lib/commerce/identity/ownership");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 
 const CLIENT: AgentIdentity = {
@@ -150,7 +149,7 @@ describe("SEC-03: customers sharing one OAuth client are isolated", () => {
 		expect((await pollApproval(req(), { params: Promise.resolve({ id: approval.id }) })).status).toBe(200);
 	});
 
-	it("GET orders/[id]/return/[returnId]: Bob is refused Alice's return", async () => {
+	it("return records: Bob does not own Alice's return", async () => {
 		const rec = await createReturnRecord(
 			{
 				order_id: "ord_1",
@@ -178,14 +177,12 @@ describe("SEC-03: customers sharing one OAuth client are isolated", () => {
 				statusDisplay: "Fulfilled",
 			} satisfies SaleorOrder,
 		);
-		const req = () => new Request(`https://store.example/api/ucp/rest/orders/ord_1/return/${rec.id}`);
-
-		as(...BOB);
-		const denied = await pollReturn(req(), { params: Promise.resolve({ id: "ord_1", returnId: rec.id }) });
-		expect(denied.status).toBe(403);
-
-		as(...ALICE);
-		const ok = await pollReturn(req(), { params: Promise.resolve({ id: "ord_1", returnId: rec.id }) });
-		expect(ok.status).toBe(200);
+		// Returns left the UCP surface (R3); the record ownership rule stays.
+		const caller = ([userId, email]: readonly [string, string]) => ({
+			agent: CLIENT,
+			userContext: { userId, email, scope: "orders", saleorToken: "" },
+		});
+		expect(ownsAgentRecord(rec, caller(BOB))).toBe(false);
+		expect(ownsAgentRecord(rec, caller(ALICE))).toBe(true);
 	});
 });

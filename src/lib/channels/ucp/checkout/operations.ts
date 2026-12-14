@@ -632,6 +632,8 @@ export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Pr
 export interface CompleteOptions {
 	/** Activity log: the total actually charged (read under the completion lock). */
 	reportAmountCents?: (amountCents: number) => void;
+	/** Runs once when this call placed the order (order webhooks); must not throw. */
+	onOrderPlaced?: (orderId: string) => Promise<void>;
 }
 
 /** Canonical completed checkout for the final record, from the checkout as completed. */
@@ -720,6 +722,7 @@ export async function completeUcpCheckout(
 				// The order exists; only the post-completion read model is lost.
 				console.error("[ucp] could not store the completed checkout", before.id, error);
 			}
+			await options.onOrderPlaced?.(outcome.order.id);
 			return renderFinal(ctx, record);
 		}
 		case "pending_approval":

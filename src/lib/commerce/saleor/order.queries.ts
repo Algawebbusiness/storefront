@@ -13,6 +13,8 @@ export const ORDER_BY_ID_QUERY = `
       number
       status
       created
+      updatedAt
+      checkoutId
       userEmail
       isPaid
       channel {
@@ -68,7 +70,10 @@ export const ORDER_BY_ID_QUERY = `
         id
         productName
         variantName
+        productVariantId
+        productSku
         quantity
+        quantityFulfilled
         unitPrice {
           gross {
             amount
@@ -98,6 +103,22 @@ export const ORDER_BY_ID_QUERY = `
           currency
         }
       }
+      fulfillments {
+        id
+        status
+        trackingNumber
+        created
+        lines {
+          quantity
+          orderLine {
+            id
+          }
+        }
+      }
+      totalRefunded {
+        amount
+        currency
+      }
       statusDisplay
     }
   }
@@ -122,10 +143,29 @@ export interface SaleorOrderLine {
 	id: string;
 	productName: string;
 	variantName: string;
+	/** Optional in fixtures written before the UCP order capability (M6). */
+	productVariantId?: string | null;
+	productSku?: string | null;
 	quantity: number;
+	quantityFulfilled?: number;
 	unitPrice: { gross: { amount: number; currency: string } };
 	totalPrice: { gross: { amount: number; currency: string } };
 	thumbnail: { url: string; alt: string | null } | null;
+}
+
+/** A line of a fulfillment or granted refund: which order line, how many units. */
+export interface SaleorOrderLineRef {
+	quantity: number;
+	orderLine: { id: string } | null;
+}
+
+export interface SaleorFulfillment {
+	id: string;
+	/** `FULFILLED`, `WAITING_FOR_APPROVAL`, `CANCELED`, `RETURNED`, `REFUNDED`, … */
+	status: string;
+	trackingNumber: string;
+	created: string;
+	lines: SaleorOrderLineRef[] | null;
 }
 
 export interface SaleorOrderDiscount {
@@ -138,6 +178,10 @@ export interface SaleorOrder {
 	number: string;
 	status: string;
 	created: string;
+	/** Optional in fixtures written before the UCP order capability (M6). */
+	updatedAt?: string;
+	/** The checkout the order was placed from (Saleor global ID), when there was one. */
+	checkoutId?: string | null;
 	userEmail: string | null;
 	isPaid: boolean;
 	channel: { slug: string };
@@ -152,6 +196,9 @@ export interface SaleorOrder {
 	lines: SaleorOrderLine[];
 	deliveryMethod: { name: string } | null;
 	discounts: SaleorOrderDiscount[];
+	/** Public fields only: this query runs without a staff token (`grantedRefunds` needs MANAGE_ORDERS). */
+	fulfillments?: SaleorFulfillment[];
+	totalRefunded?: { amount: number; currency: string };
 	statusDisplay: string;
 }
 

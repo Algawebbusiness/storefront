@@ -175,7 +175,12 @@ The store signs with its own ES256 key, published first in `keys[]` of
   operations by default (`UCP_SIGN_RESPONSES=mutating`); catalog reads only with
   `UCP_SIGN_RESPONSES=all`; `=required` signs only `complete_checkout`.
 - **Webhooks:** `@method`, `@authority`, `@path` (`@query`), `ucp-agent` (our
-  profile URL), `content-digest`, `content-type`. Always signed.
+  profile URL), `content-digest`, `content-type`, and on order webhooks also
+  `webhook-id` and `webhook-timestamp`. Always signed, freshly on every retry.
+  Order webhooks go to the `config.webhook_url` of the `dev.ucp.shopping.order`
+  capability in **your** profile, as negotiated when the checkout completed; the
+  body is the full order (same as `GET /orders/{id}`), `Webhook-Id` is a UUID per
+  event (unchanged across retries), `Webhook-Timestamp` the event time (unix s).
 
 Keys: `node scripts/generate-signing-keys.mjs` prints `UCP_SIGNING_KEY_ES256`
 (a private P-256 JWK) and an optional Ed25519 key, published as a second entry

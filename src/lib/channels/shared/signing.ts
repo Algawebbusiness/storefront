@@ -101,6 +101,9 @@ export async function signRequestHeaders(
 	if (new URL(url).search) components.push("@query");
 	if (headers.has("ucp-agent")) components.push("ucp-agent");
 	if (headers.has("idempotency-key")) components.push("idempotency-key");
+	// Order webhooks: bind the event id and time so a captured delivery can't be replayed as another event.
+	if (headers.has("webhook-id")) components.push("webhook-id");
+	if (headers.has("webhook-timestamp")) components.push("webhook-timestamp");
 	if (body.length > 0) {
 		headers.set("Content-Digest", await contentDigestHeader(body));
 		if (!headers.has("content-type")) headers.set("Content-Type", "application/json");

@@ -1,10 +1,10 @@
 /**
  * Saleor order → canonical {@link Order}. Pure; amounts leave as minor units.
  */
-import { type Address, buildTotals, type LineItem } from "@/lib/commerce/model/checkout";
+import { type Address, buildTotals } from "@/lib/commerce/model/checkout";
 import { decimalToMinor, normalizeCurrency } from "@/lib/commerce/model/money";
-import type { Order } from "@/lib/commerce/model/order";
-import type { SaleorOrder, SaleorOrderAddress, SaleorOrderLine } from "./order.queries";
+import type { Order, OrderLineItem, OrderShipment, ShipmentStatus } from "@/lib/commerce/model/order";
+import type { SaleorFulfillment, SaleorOrder, SaleorOrderAddress, SaleorOrderLine } from "./order.queries";
 
 export interface MapOrderOptions {
 	/** Storefront origin without trailing slash. */
@@ -24,21 +24,47 @@ function mapOrderAddress(addr: SaleorOrderAddress): Address {
 	};
 }
 
-function mapOrderLine(line: SaleorOrderLine): LineItem {
+function mapOrderLine(line: SaleorOrderLine): OrderLineItem {
 	const lineTotal = decimalToMinor(line.totalPrice.gross).amount;
 	return {
 		id: line.id,
-		// Order lines in our query do not carry variant/product ids; adapters that
-		// need them re-fetch. Empty strings keep the shape total without inventing ids.
-		variantId: "",
+		// Saleor keeps the variant id on the line even after the variant is
+		// deleted; the product id is not on the line (empty, never invented).
+		variantId: line.productVariantId ?? "",
 		productId: "",
-		sku: null,
+		sku: line.productSku ?? null,
 		title: line.productName,
 		...(line.variantName && { variantTitle: line.variantName }),
 		...(line.thumbnail && { imageUrl: line.thumbnail.url }),
 		quantity: line.quantity,
+		quantityFulfilled: Math.min(Math.max(line.quantityFulfilled ?? 0, 0), line.quantity),
 		unitPrice: decimalToMinor(line.unitPrice.gross),
 		totals: buildTotals({ subtotal: lineTotal, total: lineTotal }),
+	};
+}
+
+const SHIPMENT_STATUS: Record<string, ShipmentStatus> = {
+	FULFILLED: "fulfilled",
+	WAITING_FOR_APPROVAL: "awaiting_approval",
+	CANCELED: "canceled",
+	RETURNED: "returned",
+	REFUNDED: "refunded",
+	REFUNDED_AND_RETURNED: "refunded_and_returned",
+	REPLACED: "replaced",
+};
+
+function mapShipment(f: SaleorFulfillment): OrderShipment | null {
+	const status = SHIPMENT_STATUS[f.status];
+	if (!status) return null;
+	const lines = (f.lines ?? []).flatMap((l) =>
+		l.orderLine && l.quantity > 0 ? [{ lineId: l.orderLine.id, quantity: l.quantity }] : [],
+	);
+	return {
+		id: f.id,
+		status,
+		createdAt: f.created,
+		...(f.trackingNumber && { trackingNumber: f.trackingNumber }),
+		lines,
 	};
 }
 
@@ -52,6 +78,8 @@ export function mapSaleorOrder(order: SaleorOrder, opts: MapOrderOptions): Order
 		status: order.status.toLowerCase(),
 		statusDisplay: order.statusDisplay,
 		createdAt: order.created,
+		updatedAt: order.updatedAt ?? order.created,
+		...(order.checkoutId && { checkoutId: order.checkoutId }),
 		buyerEmail: order.userEmail,
 		isPaid: order.isPaid,
 		currency: normalizeCurrency(order.total.gross.currency),
@@ -67,6 +95,8 @@ export function mapSaleorOrder(order: SaleorOrder, opts: MapOrderOptions): Order
 		...(order.billingAddress && { billingAddress: mapOrderAddress(order.billingAddress) }),
 		...(order.deliveryMethod && { fulfillmentTitle: order.deliveryMethod.name }),
 		discounts,
+		shipments: (order.fulfillments ?? []).flatMap((f) => mapShipment(f) ?? []),
+		refundedAmount: order.totalRefunded ? decimalToMinor(order.totalRefunded).amount : 0,
 		permalinkUrl: `${opts.storefrontUrl}/orders/${encodeURIComponent(order.number)}`,
 	};
 }

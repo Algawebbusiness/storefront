@@ -65,38 +65,62 @@ export interface NotifyResult {
 export async function notifyAgent(
 	webhook_url: string,
 	event: AgentEvent,
-	opts: {
-		max_attempts?: number;
-		sleepMs?: (ms: number) => Promise<void>;
-	} = {},
+	opts: DeliveryOptions = {},
 ): Promise<NotifyResult> {
-	// SECURITY (SSRF): defense-in-depth. The URL is validated when an agent
-	// registers it, but re-check here before every server-side fetch in case a
+	const enriched: AgentEvent = {
+		...event,
+		emitted_at: event.emitted_at ?? new Date().toISOString(),
+	};
+	return deliverSignedWebhook(
+		{
+			url: webhook_url,
+			body: JSON.stringify(enriched),
+			headers: { "UCP-Event-Type": enriched.type },
+			log: { type: enriched.type, agent_id: enriched.agent_id, resource_id: enriched.resource_id },
+		},
+		opts,
+	);
+}
+
+export interface DeliveryOptions {
+	max_attempts?: number;
+	/** Pluggable for tests — they pass a no-op to avoid waiting. */
+	sleepMs?: (ms: number) => Promise<void>;
+}
+
+/** One outbound webhook: JSON body plus extra headers; signing and `UCP-Agent` are added here. */
+export interface SignedWebhook {
+	url: string;
+	body: string;
+	headers?: Record<string, string>;
+	/** Activity-log fields. */
+	log: { type: string; agent_id: string; resource_id: string };
+}
+
+/**
+ * POST `webhook.body` with up to `MAX_ATTEMPTS` tries and exponential
+ * backoff. Every attempt carries `Content-Type: application/json`,
+ * `UCP-Agent` (the store's profile) and a fresh RFC 9421 signature (its
+ * `created` stays current across retries); any 2xx is success. Never throws.
+ */
+export async function deliverSignedWebhook(
+	webhook: SignedWebhook,
+	opts: DeliveryOptions = {},
+): Promise<NotifyResult> {
+	const webhook_url = webhook.url;
+	// SECURITY (SSRF): defense-in-depth. The URL is validated when it is
+	// registered, but re-check here before every server-side fetch in case a
 	// stored value predates the guard or arrives via another path (CWE-918).
 	const guard = validateOutboundWebhookUrl(webhook_url);
 	if (!guard.ok) {
 		const result: NotifyResult = { delivered: false, attempts: 0, last_error: `blocked: ${guard.reason}` };
-		logDelivery(event, webhook_url, result);
+		logDelivery(webhook.log, webhook_url, result);
 		return result;
 	}
 
 	const max = opts.max_attempts ?? MAX_ATTEMPTS;
 	const sleep = opts.sleepMs ?? defaultSleep;
-	const enriched: AgentEvent = {
-		...event,
-		emitted_at: event.emitted_at ?? new Date().toISOString(),
-	};
-	const body = JSON.stringify(enriched);
-	const headers = await signRequestHeaders(
-		"POST",
-		webhook_url,
-		body,
-		new Headers({
-			"Content-Type": "application/json",
-			"UCP-Agent": `profile="${storeProfileUrl()}"`,
-			"UCP-Event-Type": enriched.type,
-		}),
-	);
+	const body = webhook.body;
 
 	let lastStatus: number | undefined;
 	let lastError: string | undefined;
@@ -105,6 +129,16 @@ export async function notifyAgent(
 	for (let attempt = 1; attempt <= max; attempt++) {
 		attemptsMade = attempt;
 		try {
+			const headers = await signRequestHeaders(
+				"POST",
+				webhook_url,
+				body,
+				new Headers({
+					"Content-Type": "application/json",
+					"UCP-Agent": `profile="${storeProfileUrl()}"`,
+					...webhook.headers,
+				}),
+			);
 			// SECURITY (SSRF, SEC-05): safeFetch re-validates the URL, checks every
 			// resolved address at connect time (DNS rebinding) and never follows a
 			// redirect — a 3xx is a failed attempt, so the signed request can't be
@@ -119,7 +153,11 @@ export async function notifyAgent(
 			});
 			lastStatus = res.status;
 			if (res.ok) {
-				logDelivery(enriched, webhook_url, { delivered: true, attempts: attempt, last_status: res.status });
+				logDelivery(webhook.log, webhook_url, {
+					delivered: true,
+					attempts: attempt,
+					last_status: res.status,
+				});
 				return { delivered: true, attempts: attempt, last_status: res.status };
 			}
 			lastError = `HTTP ${res.status}`;
@@ -139,14 +177,14 @@ export async function notifyAgent(
 		...(lastStatus !== undefined ? { last_status: lastStatus } : {}),
 		...(lastError ? { last_error: lastError } : {}),
 	};
-	logDelivery(enriched, webhook_url, result);
+	logDelivery(webhook.log, webhook_url, result);
 	return result;
 }
 
 const MAX_ATTEMPTS = 5;
 
 /** The business profile receivers resolve our signing keys from. */
-function storeProfileUrl(): string {
+export function storeProfileUrl(): string {
 	return `${(process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000").replace(/\/+$/, "")}/.well-known/ucp`;
 }
 
@@ -171,7 +209,7 @@ export function logSafeUrl(url: string): string {
 	}
 }
 
-function logDelivery(event: AgentEvent, url: string, result: NotifyResult): void {
+function logDelivery(event: SignedWebhook["log"], url: string, result: NotifyResult): void {
 	const safeUrl = logSafeUrl(url);
 	console.log(
 		`[agent-webhook] ${event.type} → ${safeUrl} delivered=${result.delivered} attempts=${result.attempts}${
