@@ -67,20 +67,20 @@ Kroky 1 a 5 jsou na ostatních nezávislé a dají se udělat hned.
 Fáze 1 je větev `feat/mcp-dual-era-channel-core-impl` (nad `feat/mcp-dual-era-channel-core`),
 fáze 2 větev `feat/webmcp-cimd` (nad fází 1):
 
-| Část                                 | Stav             | Poznámka                                                                                                                                          |
-| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP kroky 1–2 (dvě revize na `/mcp`) | hotovo           | 2026-07-28 i 2025-11-25 z jedné adresy, testy obou revizí                                                                                         |
-| Jádro kroky 1–4                      | hotovo           | Saleor klient, kanonický model, `Principal`, `runGuarded`                                                                                         |
-| MCP kroky 3, 4, 6                    | hotovo           | `/mcp` veřejné, `/mcp/shop` s přihlášením; OAuth discovery, `iss`, tokeny vázané na `resource`; CIMD ve fázi 2                                    |
-| MCP krok 5 (anonymní košíky)         | odloženo         | otevřené rozhodnutí                                                                                                                               |
-| Jádro kroky 5–8                      | hotovo           | služby cart/checkout/catalog/orders/returns, hranice importů v lintu, adaptéry v `src/lib/channels`                                               |
-| UCP M1 (poctivý profil)              | hotovo           | jen verze 2026-04-08; profil ověřený proti oficiálnímu schématu                                                                                   |
-| ACP krok 0                           | hotovo           | experimentální, vypnuto bez `ACP_ENABLED=true`                                                                                                    |
-| MCP krok 6 — CIMD (fáze 2)           | hotovo           | MCP host se může připojit bez ruční registrace (https `client_id`); souhlasová stránka ho označí jako neověřený; vypínač `OAUTH_CIMD_ENABLED`     |
-| MCP krok 7 (fáze 2)                  | hotovo           | `@modelcontextprotocol/ext-apps` 2.1.0, dokumentace MCP Apps znovu připnutá                                                                       |
-| WebMCP kroky 1–4 (fáze 2)            | hotovo           | rozhraní `/api/storefront/<kanál>/…`, 8 nástrojů ve stránce za `NEXT_PUBLIC_WEBMCP_ENABLED`, tokeny origin trial, test v prohlížeči (jen lokálně) |
-| WebMCP kroky 5–6                     | čeká na nasazení | potřebují nasazený obchod s tokenem; kontrolní seznamy ve `webmcp.md` §10                                                                         |
-| MCP krok 8, UCP M2–M7                | nezačato         |                                                                                                                                                   |
+| Část                                 | Stav             | Poznámka                                                                                                                                                                                                                                        |
+| ------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP kroky 1–2 (dvě revize na `/mcp`) | hotovo           | 2026-07-28 i 2025-11-25 z jedné adresy, testy obou revizí                                                                                                                                                                                       |
+| Jádro kroky 1–4                      | hotovo           | Saleor klient, kanonický model, `Principal`, `runGuarded`                                                                                                                                                                                       |
+| MCP kroky 3, 4, 6                    | hotovo           | `/mcp` veřejné, `/mcp/shop` s přihlášením; OAuth discovery, `iss`, tokeny vázané na `resource`; CIMD ve fázi 2                                                                                                                                  |
+| MCP krok 5 (anonymní košíky)         | odloženo         | otevřené rozhodnutí                                                                                                                                                                                                                             |
+| Jádro kroky 5–8                      | hotovo           | služby cart/checkout/catalog/orders/returns, hranice importů v lintu, adaptéry v `src/lib/channels`                                                                                                                                             |
+| UCP M1 (poctivý profil)              | hotovo           | jen verze 2026-04-08; profil ověřený proti oficiálnímu schématu                                                                                                                                                                                 |
+| ACP krok 0                           | hotovo           | experimentální, vypnuto bez `ACP_ENABLED=true`                                                                                                                                                                                                  |
+| MCP krok 6 — CIMD (fáze 2)           | hotovo           | MCP host se může připojit bez ruční registrace (https `client_id`); souhlasová stránka ho označí jako neověřený; vypínač `OAUTH_CIMD_ENABLED`; po kontrole Fable zpřísněno podle draftu -03 (výchozí rozsah bez `addresses`, limity, mezipaměť) |
+| MCP krok 7 (fáze 2)                  | hotovo           | `@modelcontextprotocol/ext-apps` 2.1.0, dokumentace MCP Apps znovu připnutá                                                                                                                                                                     |
+| WebMCP kroky 1–4 (fáze 2)            | hotovo           | rozhraní `/api/storefront/<kanál>/…`, 8 nástrojů ve stránce za `NEXT_PUBLIC_WEBMCP_ENABLED`, tokeny origin trial, test v prohlížeči (jen lokálně)                                                                                               |
+| WebMCP kroky 5–6                     | čeká na nasazení | potřebují nasazený obchod s tokenem; kontrolní seznamy ve `webmcp.md` §10                                                                                                                                                                       |
+| MCP krok 8, UCP M2–M7                | nezačato         |                                                                                                                                                                                                                                                 |
 
 ## Stav rozhodnutí (14. 12. 2026)
 
@@ -96,6 +96,14 @@ Ve fázi 2 doplnil majitel:
 - **R8** WebMCP: rozsah a) — hledání, detail, kategorie, informace o obchodě a košík návštěvníka; pokladnu dokončuje člověk. Tokeny origin trial pro každý obchod zvlášť přes proměnnou prostředí.
 - Veřejné `/mcp` zůstává jen katalog (bez anonymních košíků), dokud se vazba košíku nepřesune na server; tokeny pro `/mcp/shop` nesou `aud`.
 - **CIMD** implementovat (varianta b), aby se skutečné MCP hosty připojily bez ruční registrace klienta.
+
+Bezpečné výchozí volby fáze 2, které zatím nikdo nepotvrdil (podrobnosti v `webmcp.md` §10, `mcp-2026-07-28.md` a `MIGRATION.md`):
+
+- CIMD klient smí dostat jen `profile checkout orders` (bez zápisu do adresáře zákazníka); mění se `OAUTH_CIMD_DEFAULT_SCOPES`.
+- CIMD klient bez mapování na agenta má limity syntetického agenta (1 000 000 nejmenších jednotek měny na relaci, tj. 10 000 Kč nebo 10 000 USD) jako dosud neregistrovaní OAuth klienti.
+- Hostingy se sdíleným názvem (raw.githubusercontent.com, jsDelivr, S3 …) se jako `client_id` neberou; logo nad 32 KB se nezobrazí (týká se i VS Code).
+- Košík ve stránce: nejvýš 100 kusů na řádek, limity podle IP a košíku; rozhraní `/api/storefront` běží i při vypnutém WebMCP.
+- Tokeny origin trial jako `<meta>` značky, čtené při sestavení.
 
 Ostatní (R2, R3, R5, R6, R10–R12) zatím platí doporučení z textu níže, dokud je majitel nezmění.
 

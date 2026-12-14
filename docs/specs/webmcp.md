@@ -344,7 +344,15 @@ origin-trial token; their checklists are in §10.2–10.3. No results are record
 Verified locally on 2026-12-14 against the project's test Saleor (channel `hosting`, the
 only channel with public products): all tools, the cart badge following each change, the
 checkout hand-off, no tools on `/checkout`, cross-site POST → 403, and a browser without
-the flag rendering home, product and cart pages without errors. Saleor's own search
+the flag rendering home, product and cart pages without errors. Re-run after the review
+hardening (BFF bodies now read as a stream and cut off at 2 KB, so a chunked body without
+`Content-Length` is never buffered whole): same result, Chrome 158.
+
+Known limits, accepted for now (adversarial review, 2026-12-14): the 100-unit line cap is
+checked against the cart as read, then written, so two parallel requests can exceed it on the
+visitor's own cart (Saleor still enforces stock; no other cart is affected). The per-IP
+limits are only as good as the client IP: set `TRUSTED_IP_HEADER` in production (see
+`src/lib/rate-limit.ts`). Saleor's own search
 returned no hits for any query on that instance (its search index is empty), so the search
 test checks the contract and only checks hits when there are any.
 
