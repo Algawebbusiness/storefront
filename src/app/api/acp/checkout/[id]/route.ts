@@ -9,11 +9,11 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { protocolToSaleor } from "@/lib/protocols/shared/address";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
-import type { ProtocolAddress } from "@/lib/protocols/shared/types";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
+import { protocolToSaleor } from "@/lib/channels/shared/address";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
+import type { ProtocolAddress } from "@/lib/channels/shared/types";
 import {
 	applyCheckoutUpdates,
 	canonicalToLegacyProtocolCheckout,

@@ -14,12 +14,12 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
 import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
 import { canonicalToLegacyProtocolCheckout } from "@/lib/commerce/services/checkout";
-import { processStripePayment } from "@/lib/protocols/shared/payment";
+import { processStripePayment } from "@/lib/channels/shared/payment";
 
 interface CompleteAcpCheckoutBody {
 	payment_token: string;

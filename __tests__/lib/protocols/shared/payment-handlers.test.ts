@@ -10,7 +10,7 @@ import {
 	buildPaymentHandlersForProfile,
 	listRegisteredPaymentHandlers,
 	registerPaymentHandler,
-} from "@/lib/protocols/shared/payment-handlers";
+} from "@/lib/channels/shared/payment-handlers";
 
 describe("payment-handlers registry", () => {
 	beforeEach(() => {
@@ -83,7 +83,7 @@ describe("payment-handlers registry", () => {
 	});
 
 	it("reads env at build() time so per-deploy configuration is respected", async () => {
-		await import("@/lib/protocols/handlers/stripe-spt");
+		await import("@/lib/channels/handlers/stripe-spt");
 
 		// Without STRIPE_PUBLISHABLE_KEY → no entry
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");

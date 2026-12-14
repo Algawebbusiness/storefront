@@ -6,7 +6,7 @@ import {
 	META_KEY_INTENT,
 	META_KEY_SESSION_ID,
 	validateContext,
-} from "@/lib/protocols/shared/context-mapper";
+} from "@/lib/channels/shared/context-mapper";
 
 describe("validateContext", () => {
 	it("ok for undefined", () => {

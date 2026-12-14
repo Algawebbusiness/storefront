@@ -30,7 +30,7 @@ import {
 	updateCheckoutMetadata,
 } from "@/lib/commerce/services/checkout";
 import { completeCheckout, fetchCompletedOrder } from "@/lib/commerce/services/checkout-completion";
-import { processStripePayment } from "@/lib/protocols/shared/payment";
+import { processStripePayment } from "@/lib/channels/shared/payment";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
 import { withIdempotencyKey } from "@/lib/commerce/identity/idempotency";

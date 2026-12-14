@@ -10,10 +10,10 @@
  */
 
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
-import { signedJsonResponse, signedProtocolDisabled } from "@/lib/protocols/shared/response";
+import { signedJsonResponse, signedProtocolDisabled } from "@/lib/channels/shared/response";
 import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
 	if (process.env.UCP_ENABLED !== "true") {

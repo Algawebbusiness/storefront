@@ -8,11 +8,11 @@
  * The checkout will expire naturally via Saleor's TTL.
  */
 
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { canonicalToLegacyProtocolCheckout, getOwnedCheckout } from "@/lib/commerce/services/checkout";
 
 interface CheckoutParams {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapCategoryToCatalogCategory, mapProductToCatalogItem } from "@/lib/protocols/shared/catalog-mapper";
+import { mapCategoryToCatalogCategory, mapProductToCatalogItem } from "@/lib/channels/shared/catalog-mapper";
 import type {
 	SaleorCatalogProduct,
 	SaleorCatalogVariant,

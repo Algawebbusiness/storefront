@@ -17,7 +17,7 @@
 >   - **F6 ✅** — First paired-tool surface. `get_cart` (paired model) + `get_cart_full` (paired app, `visibility:["app"]`, hidden) sdílí `ui://saleor/cart-preview.html`; iframe pulls PII via `bridge.fetchAppData("get_cart", {checkout_id})`. Standalone app-only `update_cart_line` handles qty steppers (`quantity:0` → delete, `>0` → update). `create_checkout` + `get_checkout` migrated to `registerAppTool` with cart-preview view; both return `CartPreviewPayload` (no PII), `wrapAsData(..., "cart-preview")`. `api_key` optional through the group — iframe-relayed calls omit it, HTTP agents may still pass. New mapper split (`mapCheckoutToCartPreview` model + `…Full` for app). Komponenty `CartLine` + `TotalsBlock` + `CartPreview` (Proceed CTA gated on `hasEmail && hasShippingAddress`; fires `sendUiMessage({kind:"cart.proceed_to_checkout"})` — first F3 typed-enum consumed). Bundle: cart-preview 137.6 KB gz. 482/482 tests pass; commit f9392161.
 >   - **F7 ✅** — Checkout summary + order receipt views. `get_checkout` re-homed → paired (model+full v `tools/checkout-summary.ts`); NEW paired `get_order` + `get_order_full` (`tools/order-receipt.ts`). `update_checkout` + `complete_checkout` → `registerAppTool` s `visibility:["app"]` (hidden from `tools/list`, iframe-only). Po platbě `complete_checkout` natáhne novou order přes ORDER_BY_ID_QUERY → reálná 7-field receipt. Allow-listed key sety: checkout summary = 9 klíčů, order receipt = 7. Nové komponenty `AddressBlock`, `ShippingPicker`, `CheckoutSummary` (Confirm CTA fires `sendUiMessage({kind:"checkout.confirm_requested"})` — payment_token nikdy v iframe), `OrderReceipt`. Bundles gz: checkout-summary 138.5 KB, order-receipt 137.9 KB. 492/492 tests pass; commit e1cea6d4.
 >   - **F8 ✅** — Three fallback layers. `MCP_APPS_ENABLED` env flag (default ON; `false`/`0`/`no`/`off` disable, case-insensitive); flag-aware `registerAppTool` shim strips `_meta.ui`, `registerToolPair` skips `_full` sibling entirely when off. `ErrorBoundary` wraps all six entries; on render error fires `sendUiMessage({kind:"view.error", view, code:"render_error"})` (F3 `view.error` typed-enum finally konzumovaný). `bridge.ts` 5s `HANDSHAKE_TIMEOUT_MS` race against `app.connect()` — on timeout iframe rewrites `document.body` to `<pre>` JSON dump (escapes `<`). Nový `docs/mcp-apps-spec-pinning.md` (7 sekcí: snapshot 2026-01-26, pinned versions, quarterly review, escape hatch, smoke matrix, unresolved questions, deprecation plan). 501/501 tests pass; commit 5e956af7.
->   - **F9 ✅** — Phase F closure. `src/mcp-server/apps/telemetry.ts` (`logAppView` přes Phase B `logAgentAction`); `apps/index.ts` volá při každém `resources/read`. Hard bundle budget v build scriptu (>250 KB gz → exit 1; `MCP_APPS_BUNDLE_BUDGET_KB=<n>` overrides). `csp.test.ts` (8 cases) env-permutation coverage. Čtyři nové docs: `docs/mcp-apps-readme.md` (developer guide + 9-step manual smoke), `docs/mcp-apps-spec-snapshot-2026-01-26.md` (provenance freeze), `docs/announcements/2026-mcp-apps-launch.md` (Czech 1-pager pro klienty), plus `AGENTS.md` + `MIGRATION.md` updates. 509/509 tests pass; commit 189637b8.
+>   - **F9 ✅** — Phase F closure. `src/lib/channels/mcp/apps/telemetry.ts` (`logAppView` přes Phase B `logAgentAction`); `apps/index.ts` volá při každém `resources/read`. Hard bundle budget v build scriptu (>250 KB gz → exit 1; `MCP_APPS_BUNDLE_BUDGET_KB=<n>` overrides). `csp.test.ts` (8 cases) env-permutation coverage. Čtyři nové docs: `docs/mcp-apps-readme.md` (developer guide + 9-step manual smoke), `docs/mcp-apps-spec-snapshot-2026-01-26.md` (provenance freeze), `docs/announcements/2026-mcp-apps-launch.md` (Czech 1-pager pro klienty), plus `AGENTS.md` + `MIGRATION.md` updates. 509/509 tests pass; commit 189637b8.
 > - **Fáze D: čeká.** Czech moat (Comgate, GoPay, Zásilkovna jako UCP fulfillment, ARES IČO/DIČ). D a F jsou nezávislé.
 >
 > Před implementační prací načti relevantní krok z `agentic-commerce-2026-plan.md`.
@@ -34,15 +34,15 @@
 
 ### Co se mění v každé route
 
-| Před                                                                 | Po                                                                                                                     |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `import { validateAgentApiKey } from "@/lib/protocols/shared/auth";` | `import { verifyAgentRequest } from "@/lib/protocols/shared/auth";`                                                    |
-| `const auth = validateAgentApiKey(request);`                         | `const verify = await verifyAgentRequest(request);`                                                                    |
-| `if (!auth.valid) return signedUnauthorized();`                      | `if (!verify.ok) return signedUnauthorized(verify.reason);`                                                            |
-| `auth.profileUrl` → `buildUcpMeta(...)`                              | `verify.profileUrl` → `buildUcpMeta(...)`                                                                              |
-| `await request.json()` / `await request.text()`                      | `JSON.parse(verify.bodyText)` (body už byl konzumován middleware)                                                      |
-| Mutující route bez limit checku                                      | Před mutací: `await checkLimits(verify.agent, amountCents?, sessionId?)` → 429 pokud blocked                           |
-| Handler return                                                       | Obal celého handleru `withAgentActivityLog({ agent_id, action, scope, resource_id, amount_cents }, async () => {...})` |
+| Před                                                                          | Po                                                                                                                     |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `import { validateAgentApiKey } from "@/lib/commerce/identity/authenticate";` | `import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";`                                           |
+| `const auth = validateAgentApiKey(request);`                                  | `const verify = await verifyAgentRequest(request);`                                                                    |
+| `if (!auth.valid) return signedUnauthorized();`                               | `if (!verify.ok) return signedUnauthorized(verify.reason);`                                                            |
+| `auth.profileUrl` → `buildUcpMeta(...)`                                       | `verify.profileUrl` → `buildUcpMeta(...)`                                                                              |
+| `await request.json()` / `await request.text()`                               | `JSON.parse(verify.bodyText)` (body už byl konzumován middleware)                                                      |
+| Mutující route bez limit checku                                               | Před mutací: `await checkLimits(verify.agent, amountCents?, sessionId?)` → 429 pokud blocked                           |
+| Handler return                                                                | Obal celého handleru `withAgentActivityLog({ agent_id, action, scope, resource_id, amount_cents }, async () => {...})` |
 
 ### Routes v scope (12)
 
@@ -69,7 +69,7 @@ Catalog routes (`/api/ucp/rest/catalog/*`) jsou GET-only, scope `catalog.read`, 
 
 ### Strategie
 
-1. **Helper soubor** `src/lib/protocols/shared/route-handler.ts` (nový): `withUcpRoute({ action, scope, computeAmount? }, handler)` — kombinuje `verifyAgentRequest` + `hasScope` guard + `checkLimits` + `withAgentActivityLog`. Routes pak deklarativně použijí jeden wrapper místo 4 helperů.
+1. **Helper soubor** `src/lib/channels/shared/route-handler.ts` (nový): `withUcpRoute({ action, scope, computeAmount? }, handler)` — kombinuje `verifyAgentRequest` + `hasScope` guard + `checkLimits` + `withAgentActivityLog`. Routes pak deklarativně použijí jeden wrapper místo 4 helperů.
 2. **Migrace per-route** s sed pattern kde je shoda + targeted Edit kde není.
 3. **Test coverage:** existujícím route mappers přidat 1 integration-style test per route group (cart, checkout-sessions, orders) přes `Request` → handler → `Response`. Drží se mimo live Saleor — mockují `saleorQuery`.
 4. **Backwards compat:** legacy bearer (přes `verifyAgentRequest` fallback) stále funguje, jen logguje deprecation. To je B9 dual-mode chování.
@@ -807,7 +807,7 @@ src/app/api/products/feed.json/route.ts   — JSON feed všech produktů s varia
 ### 4. MCP Server (Model Context Protocol)
 
 ```
-src/mcp-server/
+src/lib/channels/mcp/
   index.ts                — McpServer setup, registrace nástrojů + MCP Apps resources
   saleor-client.ts        — Lightweight GraphQL client pro MCP tools
   apps/                   — MCP Apps layer (Fáze F)
@@ -979,7 +979,7 @@ PRD: `saleor-agent-first-prd.md`
 ### Struktura kódu
 
 ```
-src/lib/protocols/
+src/lib/channels/
 ├── shared/
 │   ├── types.ts          — Shared types (ProtocolMoney, ProtocolAddress, CheckoutStatus)
 │   ├── money.ts          — Currency minor units conversion (toMinorUnits/fromMinorUnits)
@@ -1098,11 +1098,11 @@ OAUTH_REFRESH_TOKEN_TTL=2592000  # Refresh token lifetime (default 30d)
 
 ### MCP — jak přidat nový tool
 
-1. Vytvoř soubor v `src/mcp-server/tools/`
+1. Vytvoř soubor v `src/lib/channels/mcp/tools/`
 2. Exportuj funkci `registerXxxTools(server: McpServer)`
 3. Uvnitř zavolej `server.tool(name, description, zodSchema, handler)`
 4. Handler volá `saleorQuery()` z `../saleor-client.js` a vrací `{ content: [{ type: "text", text: JSON.stringify(data) }] }`
-5. Zaregistruj v `src/mcp-server/index.ts`
+5. Zaregistruj v `src/lib/channels/mcp/index.ts`
 6. **Nikdy neexponuj admin mutations** (productCreate, orderUpdate, staffCreate atd.)
 
 ### Caching strategie
@@ -1327,8 +1327,8 @@ S = small (config/1-file, ~minutes) · M = medium (a few files + logic) · L = l
 
 **Phase 3a — Order ownership (DONE, the crown-jewel IDOR: read any customer's PII + refund any order):**
 
-- [x] [HIGH] `saleorQuery` now takes an optional `{ authToken }` → `Authorization: Bearer` (root-cause enabler, backward compatible; all 111 existing 2-arg calls unaffected) — `src/mcp-server/saleor-client.ts`.
-- [x] [HIGH] New `src/lib/protocols/shared/ownership.ts` `ownsOrder(order, auth)` — case-insensitive `order.userEmail === userContext.email`; requires a customer (OAuth) context, so agent-only tokens never own a customer order.
+- [x] [HIGH] `saleorQuery` now takes an optional `{ authToken }` → `Authorization: Bearer` (root-cause enabler, backward compatible; all 111 existing 2-arg calls unaffected) — `src/lib/commerce/saleor/client.ts`.
+- [x] [HIGH] New `src/lib/commerce/identity/ownership.ts` `ownsOrder(order, auth)` — case-insensitive `order.userEmail === userContext.email`; requires a customer (OAuth) context, so agent-only tokens never own a customer order.
 - [x] [HIGH] UCP `orders/[id]` GET — 404 unless `ownsOrder` (covers both non-owner and agent-only). CWE-639.
 - [x] [HIGH] UCP `orders/[id]/return` — ownership check (404) after fetch, BEFORE eligibility/refund, so no one can refund another customer's order.
 - [x] [TEST] `orders.test.ts` rewritten (was codifying IDOR): owner→200, different customer→404, agent-only→404, not-found→404. Added IDOR negative test to `orders-return.test.ts` (different customer→404, no refund mutation). Full suite 530/530.
@@ -1345,7 +1345,7 @@ S = small (config/1-file, ~minutes) · M = medium (a few files + logic) · L = l
 
 **Phase 4a (DONE):**
 
-- [x] New `src/lib/protocols/acp/route-handler.ts` `withAcpRoute` — ACP sibling of `withUcpRoute` (ACP_ENABLED flag + `verifyAgentRequest` + `hasScope` + `computeAmountCents`/`checkLimits` + activity log), plain JSON responses.
+- [x] New `src/lib/channels/acp/route-handler.ts` `withAcpRoute` — ACP sibling of `withUcpRoute` (ACP_ENABLED flag + `verifyAgentRequest` + `hasScope` + `computeAmountCents`/`checkLimits` + activity log), plain JSON responses.
 - [x] [HIGH] `acp/checkout/[id]/complete` migrated to `withAcpRoute`: scope `checkout.complete` + spending cap + B6 high-value approval gate (was bypassing ALL of them).
 - [x] [HIGH] `acp/orders/[id]` migrated → scope `order.read` + `ownsOrder` (closes ACP order IDOR, Phase 3b). 5 ACP guard tests; 543/543 suite.
 
@@ -1370,12 +1370,12 @@ S = small (config/1-file, ~minutes) · M = medium (a few files + logic) · L = l
 
 ### BLOCK 7 — SSRF on agent webhook_url · size: **M**
 
-- [x] [HIGH] Validate `webhook_url` before server-side fetch. New `src/lib/protocols/shared/url-guard.ts` (`validateOutboundWebhookUrl`): require https, reject credentials-in-URL, block private/loopback/link-local/CGNAT/metadata IPv4, IPv6 loopback/ULA/link-local, decimal/hex IP encodings, and internal hostnames (`localhost`, `*.internal`, `*.local`, GCP metadata). Optional operator allowlist via `UCP_WEBHOOK_ALLOWED_HOSTS`. Enforced at acceptance (`return/route.ts` → 400) AND delivery (`agent-webhooks.ts` notifyAgent) + `redirect: "manual"` so 3xx can't bounce internal. 18 unit tests added; existing tests pass. CWE-918.
+- [x] [HIGH] Validate `webhook_url` before server-side fetch. New `src/lib/commerce/identity/url-guard.ts` (`validateOutboundWebhookUrl`): require https, reject credentials-in-URL, block private/loopback/link-local/CGNAT/metadata IPv4, IPv6 loopback/ULA/link-local, decimal/hex IP encodings, and internal hostnames (`localhost`, `*.internal`, `*.local`, GCP metadata). Optional operator allowlist via `UCP_WEBHOOK_ALLOWED_HOSTS`. Enforced at acceptance (`return/route.ts` → 400) AND delivery (`agent-webhooks.ts` notifyAgent) + `redirect: "manual"` so 3xx can't bounce internal. 18 unit tests added; existing tests pass. CWE-918.
   - **Residual (edge-safe, no DNS):** a public hostname resolving to an internal IP (DNS rebinding) is NOT blocked — close via `UCP_WEBHOOK_ALLOWED_HOSTS` and/or network egress policy. Documented in `url-guard.ts`.
 
 ### BLOCK 8 — Idempotency & atomicity on money paths · size: **L** · (durable store ties to Block 9)
 
-- [x] [HIGH] Checkout completion idempotency. New `src/lib/protocols/shared/idempotency.ts` (`acquireLock`/`releaseLock` over `store.setnx`). UCP + ACP complete routes take a per-checkout lock (`checkout-complete:<id>`) AFTER the approval gate, then charge+complete inside try/finally: lock released on failure (retryable), KEPT on success → concurrent POSTs / retries get 409 instead of a double charge. CWE-367.
+- [x] [HIGH] Checkout completion idempotency. New `src/lib/commerce/identity/idempotency.ts` (`acquireLock`/`releaseLock` over `store.setnx`). UCP + ACP complete routes take a per-checkout lock (`checkout-complete:<id>`) AFTER the approval gate, then charge+complete inside try/finally: lock released on failure (retryable), KEPT on success → concurrent POSTs / retries get 409 instead of a double charge. CWE-367.
 - [x] [HIGH] Return/refund concurrency: UCP return route holds a per-order lock (`order-return:<id>`) across eligibility + `triggerSaleorRefund` (try/finally) → concurrent requests can't double-refund (409). CWE-367.
   - **Remaining (cross-instance durability):** `return-mapper` still keeps return records in an in-memory `Map`, so a SEQUENTIAL repeat on a different instance / after restart isn't caught by the eligibility check (the lock only covers concurrency). Proper fix = migrate `returnsStore` to the durable `KvStore` (a Block 9-style follow-up) or check existing Saleor refunds before triggering. Documented; lower-frequency than the concurrent race now closed.
 - [x] +2 idempotency unit tests; 564/564; tsc 0.

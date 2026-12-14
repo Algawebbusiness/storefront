@@ -20,7 +20,7 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 }));
 
-const { processStripePayment } = await import("@/lib/protocols/shared/payment");
+const { processStripePayment } = await import("@/lib/channels/shared/payment");
 const { TRANSACTION_INITIALIZE_MUTATION, TRANSACTION_PROCESS_MUTATION } =
 	await import("@/lib/commerce/saleor/checkout.queries");
 

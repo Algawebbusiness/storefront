@@ -9,11 +9,11 @@
  * line, which matches UCP cart semantics.
  */
 
-import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { mapCheckoutToCart } from "@/lib/channels/shared/cart-mapper";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { addCartLines, getOwnedCart } from "@/lib/commerce/services/cart";
 import { canonicalToLegacyProtocolCheckout, joinErrors } from "@/lib/commerce/services/checkout";
 

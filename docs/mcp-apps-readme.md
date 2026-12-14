@@ -1,7 +1,7 @@
 # MCP Apps — developer guide
 
 > Single source of truth for the MCP Apps surface in this storefront.
-> Read this before touching anything under `src/mcp-server/apps/`,
+> Read this before touching anything under `src/lib/channels/mcp/apps/`,
 > `src/mcp-apps/`, or wiring a new `_meta.ui.resourceUri` on a tool.
 >
 > See also: [`mcp-apps-threat-model.md`](./mcp-apps-threat-model.md),
@@ -42,7 +42,7 @@ Six views ship today (one bundle per view, all themed per tenant via
 ## 2. Source layout
 
 ```
-src/mcp-server/apps/             — server side
+src/lib/channels/mcp/apps/             — server side
   registry.ts                    — APP_RESOURCES map
   csp.ts                         — env-driven CSP for sandboxed iframes
   serve-html.ts                  — read bundle + inject brand.css + window.__BRAND__
@@ -79,7 +79,7 @@ feature-flag fallback is wired in automatically.
 
 ## 3. Adding a new view
 
-1. Add an entry to `APP_RESOURCES` in `src/mcp-server/apps/registry.ts`
+1. Add an entry to `APP_RESOURCES` in `src/lib/channels/mcp/apps/registry.ts`
    with a stable key, URI, bundle path, and human-readable name.
 2. Drop `src/mcp-apps/views/<name>.html` (copy an existing one, change
    the title + entry path) and `src/mcp-apps/src/entries/<name>.tsx`
@@ -217,7 +217,7 @@ the 2025 revision can be switched off (`docs/specs/README.md`, R6).
 
 ## 7. Telemetry
 
-Phase F9 added `logAppView()` in `src/mcp-server/apps/telemetry.ts`.
+Phase F9 added `logAppView()` in `src/lib/channels/mcp/apps/telemetry.ts`.
 Every `resources/read` on a `ui://saleor/*` resource fires
 `app.view.<resourceKey>` through the existing Phase B
 `logAgentAction()` pipeline:

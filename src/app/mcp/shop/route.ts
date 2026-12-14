@@ -5,7 +5,7 @@ import {
 	OAuthError,
 } from "@modelcontextprotocol/server";
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
-import { createShopServer } from "@/mcp-server";
+import { createShopServer } from "@/lib/channels/mcp";
 import {
 	hasAgentCredentials,
 	jsonRpcError,
@@ -14,7 +14,7 @@ import {
 	shopContextFromAuthInfo,
 	shopResourceUrl,
 	toAuthInfo,
-} from "@/mcp-server/http";
+} from "@/lib/channels/mcp/http";
 
 /**
  * Authenticated MCP endpoint: carts, checkout, payment and orders.

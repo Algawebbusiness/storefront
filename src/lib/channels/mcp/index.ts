@@ -1,6 +1,6 @@
 import { McpServer, type ServerOptions } from "@modelcontextprotocol/server";
 import { brandConfig } from "@/config/brand";
-import packageJson from "../../package.json";
+import packageJson from "../../../../package.json";
 import { registerAllAppResources } from "./apps";
 import { registerSearchTools } from "./tools/search";
 import { registerCategoryTools } from "./tools/categories";

@@ -13,8 +13,8 @@ import {
 	contextToMetadataInput,
 	extractContextFromMetadata,
 	type SaleorMetadataItem,
-} from "@/lib/protocols/shared/context-mapper";
-import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
+} from "@/lib/channels/shared/context-mapper";
+import { notifyAgent } from "@/lib/channels/shared/agent-webhooks";
 import { findPendingReturnForOrder, updateReturnStatus } from "@/lib/commerce/services/return-records";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;

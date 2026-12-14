@@ -6,10 +6,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withUcpRoute, type UcpRouteAuth } from "@/lib/protocols/shared/route-handler";
+import { withUcpRoute, type UcpRouteAuth } from "@/lib/channels/shared/route-handler";
 import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
 import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
 
 function bearerRequest(opts: { method?: string; body?: string } = {}): Request {
 	return new Request("https://store.example/api/ucp/rest/test", {

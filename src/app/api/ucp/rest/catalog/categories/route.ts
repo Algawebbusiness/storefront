@@ -7,10 +7,10 @@
  * up to 50 immediate children per category. Cached for 5 minutes.
  */
 
-import { mapCategoryToCatalogCategory } from "@/lib/protocols/shared/catalog-mapper";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { mapCategoryToCatalogCategory } from "@/lib/channels/shared/catalog-mapper";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { canonicalToLegacyProtocolCategory, listCatalogCategories } from "@/lib/commerce/services/catalog";
 

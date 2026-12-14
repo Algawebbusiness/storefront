@@ -22,7 +22,7 @@ vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 const mockProcessStripePayment = vi.fn();
-vi.mock("@/lib/protocols/shared/payment", () => ({
+vi.mock("@/lib/channels/shared/payment", () => ({
 	processStripePayment: (...args: unknown[]) => mockProcessStripePayment(...args),
 }));
 

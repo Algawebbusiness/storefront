@@ -9,7 +9,7 @@
  *
  * Design:
  *   - **Registration via side effect.** Handlers live in
- *     `src/lib/protocols/handlers/<id>.ts` and call `registerPaymentHandler`
+ *     `src/lib/channels/handlers/<id>.ts` and call `registerPaymentHandler`
  *     at module load. The profile builder imports the barrel
  *     `protocols/handlers` for the side effect.
  *   - **build() returns null when unconfigured.** A handler whose env vars

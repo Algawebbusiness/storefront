@@ -86,14 +86,16 @@ src/
 ├── lib/                    # Utilities
 │   ├── seo/                # SEO helpers (JSON-LD, metadata)
 │   ├── oauth/              # OAuth2 library (JWT, PKCE, codes, client registry)
-│   ├── protocols/          # ACP + UCP agentic commerce protocols
-│   │   ├── shared/         # Money, address, auth, checkout mapper, order mapper
+│   ├── commerce/           # Shared commerce core: model, identity, guard, services, Saleor client
+│   ├── channels/           # Channel adapters (import the core, never the reverse)
+│   │   ├── shared/         # Protocol mappers, signed responses, route-handler, payment
+│   │   ├── handlers/       # Payment handler registry
 │   │   ├── acp/            # ACP types + product mapper
-│   │   └── ucp/            # UCP types + profile builder + capabilities
+│   │   ├── ucp/            # UCP types + profile builder + capabilities
+│   │   └── mcp/            # MCP server (public /mcp + authenticated /mcp/shop tools)
+│   │       └── apps/       # MCP Apps surface (Phase F): visual ui:// resources + paired-tool helpers
 │   ├── payload/            # Payload CMS client (REST API, graceful degradation)
 │   └── search/             # Search abstraction
-├── mcp-server/             # MCP server (12+ tools incl. 4 paired tools w/ _full PII siblings)
-│   └── apps/               # MCP Apps surface (Phase F): visual ui:// resources + paired-tool helpers
 ├── mcp-apps/               # Iframe bundles served as ui:// resources (Vite single-file per view)
 ├── i18n/                   # next-intl config (cs/en)
 ├── messages/               # Translation files (cs.json, en.json)

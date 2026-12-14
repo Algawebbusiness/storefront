@@ -10,13 +10,13 @@ import {
 	buildLineDisclosures,
 	getDisclosureSlugs,
 	registerDisclosureEligibilityChecker,
-} from "@/lib/protocols/shared/disclosures";
+} from "@/lib/channels/shared/disclosures";
 import {
 	_registeredCheckerCount,
 	_resetEligibilityCheckers,
 	checkEligibility,
-} from "@/lib/protocols/shared/eligibility";
-import type { UcpCart, UcpCartLine } from "@/lib/protocols/shared/cart-mapper";
+} from "@/lib/channels/shared/eligibility";
+import type { UcpCart, UcpCartLine } from "@/lib/channels/shared/cart-mapper";
 
 function lineWithDisclosures(slugs: string[]) {
 	return {

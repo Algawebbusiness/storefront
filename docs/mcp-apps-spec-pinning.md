@@ -21,7 +21,7 @@ stable release.
 | Status               | Draft (`specification/draft/apps.mdx`)                   |
 | Last storefront sync | 2026-05-13 (Phase F1 introduction)                       |
 
-The implementation lives under `src/mcp-server/apps/` (server) and
+The implementation lives under `src/lib/channels/mcp/apps/` (server) and
 `src/mcp-apps/` (client iframe bundle). Every entry that ships in
 `src/mcp-apps/views/` is bound to a `ui://saleor/<name>.html` resource
 registered through `registerAppResource` (ext-apps server helper).
@@ -71,18 +71,18 @@ trying to support both shapes simultaneously.
 `process.env.MCP_APPS_ENABLED=false` (or `0`, `no`, `off`, case-insensitive)
 disables the Apps surface across the entire MCP server. Concretely:
 
-- `registerAppTool` (shim in `src/mcp-server/apps/feature-flag.ts`)
+- `registerAppTool` (shim in `src/lib/channels/mcp/apps/feature-flag.ts`)
   strips `_meta.ui` before forwarding to the raw SDK `server.registerTool`.
   Tools keep working, their schemas stay intact — `tools/list` just no
   longer advertises a UI resource per tool.
 - `registerToolPair` skips the `_full` sibling entirely (see
-  `src/mcp-server/apps/paired-tools.ts`). Without `_meta.ui.visibility =
+  `src/lib/channels/mcp/apps/paired-tools.ts`). Without `_meta.ui.visibility =
 ["app"]` the sibling would land in `tools/list` and leak PII, so the
   helper degrades to "model only".
 - The iframe bundles themselves stay registered as `ui://` resources but
   no tool references them, so a host that ignores the `resources/list`
   output never loads them.
-- Tool responses still pass through `wrapAsData` (`src/mcp-server/apps/sanitize.ts`).
+- Tool responses still pass through `wrapAsData` (`src/lib/channels/mcp/apps/sanitize.ts`).
   The indirect-prompt-injection defense is independent of the iframe
   surface; even without MCP Apps, the BEGIN/END delimiters keep the
   model framed correctly.

@@ -1,6 +1,6 @@
 # Skill rule: agentic commerce protocols (ACP + UCP)
 
-> **Scope:** anything under `src/lib/protocols/`, `src/app/api/(ucp|acp)/`, `src/app/.well-known/ucp/`, `src/app/api/webhooks/saleor/`, `src/mcp-server/`, or any task touching how AI agents (ChatGPT, Gemini, MCP-compatible) talk to this storefront.
+> **Scope:** anything under `src/lib/channels`, `src/app/api/(ucp|acp)/`, `src/app/.well-known/ucp/`, `src/app/api/webhooks/saleor/`, `src/lib/channels/mcp/`, or any task touching how AI agents (ChatGPT, Gemini, MCP-compatible) talk to this storefront.
 >
 > **Status:** UCP `2026-04-08` (Phase A1–A10 complete, May 2026). Active plan in `agentic-commerce-2026-plan.md`.
 
@@ -23,7 +23,7 @@ Skip this rule for storefront UI work, Payload integration, or pure Saleor admin
 ## Architecture in 60 seconds
 
 ```
-~/code/storefront/src/lib/protocols/
+~/code/storefront/src/lib/channels
 ├── shared/                     # used by both ACP and UCP
 │   ├── types.ts                # ProtocolMoney, UcpContext, UcpTotals, ...
 │   ├── money.ts                # toMinorUnits, normalizeCurrency
@@ -51,17 +51,17 @@ Skip this rule for storefront UI work, Payload integration, or pure Saleor admin
 
 **Routes:**
 
-| Path | Purpose |
-|------|---------|
-| `GET /.well-known/ucp` | Discovery profile (NOT signed — bootstrap of trust) |
-| `POST/GET/PATCH/DELETE /api/ucp/rest/carts[/[id]/lines/[lineId]]` | Cart CRUD (A4) |
-| `POST/GET/PATCH/POST(complete\|cancel) /api/ucp/rest/checkout-sessions/[id]` | Checkout flow |
-| `GET /api/ucp/rest/orders/[id]` | Order status |
-| `GET /api/ucp/rest/catalog/(search\|products/[slug]\|categories)` | Catalog (A5) |
-| `POST /api/acp/checkout/[id]/(complete\|update)` | ACP checkout |
-| `GET /api/acp/products/feed` | ACP product feed |
-| `POST /mcp` | MCP transport (12 tools: 7 read-only + 5 checkout) |
-| `POST /api/webhooks/saleor` | ORDER_CREATED → propagate UCP context to order metadata |
+| Path                                                                         | Purpose                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `GET /.well-known/ucp`                                                       | Discovery profile (NOT signed — bootstrap of trust)     |
+| `POST/GET/PATCH/DELETE /api/ucp/rest/carts[/[id]/lines/[lineId]]`            | Cart CRUD (A4)                                          |
+| `POST/GET/PATCH/POST(complete\|cancel) /api/ucp/rest/checkout-sessions/[id]` | Checkout flow                                           |
+| `GET /api/ucp/rest/orders/[id]`                                              | Order status                                            |
+| `GET /api/ucp/rest/catalog/(search\|products/[slug]\|categories)`            | Catalog (A5)                                            |
+| `POST /api/acp/checkout/[id]/(complete\|update)`                             | ACP checkout                                            |
+| `GET /api/acp/products/feed`                                                 | ACP product feed                                        |
+| `POST /mcp`                                                                  | MCP transport (12 tools: 7 read-only + 5 checkout)      |
+| `POST /api/webhooks/saleor`                                                  | ORDER_CREATED → propagate UCP context to order metadata |
 
 ---
 
@@ -69,7 +69,7 @@ Skip this rule for storefront UI work, Payload integration, or pure Saleor admin
 
 ### 1. Edge-runtime safety in signing.ts
 
-`src/lib/protocols/shared/signing.ts` MUST NOT import from `node:crypto`. UCP/ACP routes deploy to edge runtimes (Vercel Edge, Cloudflare Workers) where Node crypto is unavailable. Use `globalThis.crypto.subtle` only. The keygen script (`scripts/generate-signing-keys.mjs`) is the only place where `node:crypto` is allowed — it runs on Node.
+`src/lib/channels/shared/signing.ts` MUST NOT import from `node:crypto`. UCP/ACP routes deploy to edge runtimes (Vercel Edge, Cloudflare Workers) where Node crypto is unavailable. Use `globalThis.crypto.subtle` only. The keygen script (`scripts/generate-signing-keys.mjs`) is the only place where `node:crypto` is allowed — it runs on Node.
 
 ### 2. Sign every UCP/ACP response — but never `/.well-known/ucp`
 
@@ -79,23 +79,23 @@ The signature header is `UCP-Signature: keyid="<id>",alg="ed25519",sig="<base64>
 
 ### 3. Adding a new capability
 
-Edit `src/lib/protocols/ucp/capabilities.ts`:
+Edit `src/lib/channels/ucp/capabilities.ts`:
 
 ```ts
 export const SHOPPING_FOO: CapabilityDef = {
-    id: "dev.ucp.shopping.foo",
-    spec: "foo",
-    schema: "schemas/shopping/foo.json",
-    extends: SHOPPING_CHECKOUT.id,  // optional
+	id: "dev.ucp.shopping.foo",
+	spec: "foo",
+	schema: "schemas/shopping/foo.json",
+	extends: SHOPPING_CHECKOUT.id, // optional
 };
 
 export const ALL_BUSINESS_CAPABILITIES: readonly CapabilityDef[] = [
-    SHOPPING_CHECKOUT,
-    SHOPPING_FULFILLMENT,
-    SHOPPING_DISCOUNT,
-    SHOPPING_CART,
-    SHOPPING_CATALOG,
-    SHOPPING_FOO,  // ← new
+	SHOPPING_CHECKOUT,
+	SHOPPING_FULFILLMENT,
+	SHOPPING_DISCOUNT,
+	SHOPPING_CART,
+	SHOPPING_CATALOG,
+	SHOPPING_FOO, // ← new
 ];
 ```
 
@@ -125,7 +125,7 @@ Saleor returns decimal amounts. `toMinorUnits({amount, currency})` converts to i
 
 The protocols layer is for buying. Anything that mutates products, channels, staff, vouchers, etc. must NOT be reachable via `/api/ucp/*`, `/api/acp/*`, or any MCP tool. Use `executeAuthenticatedGraphQL` with `SALEOR_APP_TOKEN` server-side only, behind admin-scoped routes.
 
-### 8. Use `saleorQuery` from `@/mcp-server/saleor-client` for protocol routes
+### 8. Use `saleorQuery` from `@/lib/commerce/saleor/client` for protocol routes
 
 The protocols layer uses raw GraphQL strings (no codegen) to stay independent from the storefront's typed query layer. The pattern:
 
@@ -169,7 +169,7 @@ if (!result.ok) {
 
 ## Testing
 
-`__tests__/lib/protocols/` mirrors `src/lib/protocols/`. Mappers are pure functions — fast, deterministic. Run subset:
+`__tests__/lib/protocols/` mirrors `src/lib/channels`. Mappers are pure functions — fast, deterministic. Run subset:
 
 ```bash
 pnpm exec vitest run __tests__/lib/protocols

@@ -3,7 +3,7 @@
  *
  * The MCP server inlines a `<script>window.__BRAND__ = {...}</script>`
  * into every served view *before* the React bundle mounts (see
- * `src/mcp-server/apps/serve-html.ts`), so this snapshot is always
+ * `src/lib/channels/mcp/apps/serve-html.ts`), so this snapshot is always
  * available during the first render. The shape matches `brandConfig`
  * from `src/config/brand.ts` so the storefront and MCP Apps stay
  * source-of-truth-consistent.

@@ -4,8 +4,8 @@ import {
 	signedJsonResponse,
 	signedProtocolDisabled,
 	signedUnauthorized,
-} from "@/lib/protocols/shared/response";
-import { getSigningKey } from "@/lib/protocols/shared/signing";
+} from "@/lib/channels/shared/response";
+import { getSigningKey } from "@/lib/channels/shared/signing";
 import { parseSignatureHeader, verifySignature } from "@/lib/commerce/identity/request-signing";
 
 describe("signedJsonResponse", () => {

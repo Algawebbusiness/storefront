@@ -60,7 +60,7 @@ vi.mock("node:https", () => {
 const { validateOutboundWebhookUrl, isBlockedIpAddress } = await import("@/lib/commerce/identity/url-guard");
 const { safeFetch } = await import("@/lib/commerce/identity/outbound-fetch");
 const { negotiateCapabilities, _agentProfileCacheSize, _resetAgentProfileCache } =
-	await import("@/lib/protocols/ucp/capabilities");
+	await import("@/lib/channels/ucp/capabilities");
 
 function resolvesTo(...addresses: string[]) {
 	mockLookup.mockImplementation((...args: unknown[]) => {

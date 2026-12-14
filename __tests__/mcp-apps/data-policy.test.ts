@@ -23,7 +23,7 @@ import {
 	isModelVisibleClass,
 	MODEL_VISIBLE_CLASSES,
 	type DataClass,
-} from "@/mcp-server/apps/data-policy";
+} from "@/lib/channels/mcp/apps/data-policy";
 
 const ALL_DATA_CLASSES: DataClass[] = [
 	"public",

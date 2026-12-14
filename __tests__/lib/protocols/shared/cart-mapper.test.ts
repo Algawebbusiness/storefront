@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
+import { mapCheckoutToCart } from "@/lib/channels/shared/cart-mapper";
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 
 function makeCheckout(overrides: Partial<SaleorCheckout> = {}): SaleorCheckout {

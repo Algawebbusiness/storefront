@@ -21,12 +21,12 @@
  * estimated refund amount.
  */
 
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
 import { validateOutboundWebhookUrl } from "@/lib/commerce/identity/url-guard";
 import type { RefundMethod, ReturnLineRequest, ReturnReason } from "@/lib/commerce/services/return-records";
 import { requestReturn } from "@/lib/commerce/services/returns";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 
 interface ReturnRouteBody {
 	reason?: string;

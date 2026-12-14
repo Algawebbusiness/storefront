@@ -76,7 +76,7 @@ describe("formatVariablesForLog masks sensitive GraphQL variables", () => {
 
 describe("agent webhook delivery log", () => {
 	it("logs only origin + path of the webhook URL", async () => {
-		const { logSafeUrl } = await import("@/lib/protocols/shared/agent-webhooks");
+		const { logSafeUrl } = await import("@/lib/channels/shared/agent-webhooks");
 		const out = logSafeUrl("https://user:pw@hooks.example.com/ucp/events?token=SECRET#frag");
 		expect(out).toBe("https://hooks.example.com/ucp/events");
 	});

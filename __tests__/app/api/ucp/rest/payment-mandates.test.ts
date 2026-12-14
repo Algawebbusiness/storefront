@@ -13,7 +13,7 @@ vi.mock("@/lib/commerce/identity/authenticate", () => ({
 
 import { POST as createMandateRoute } from "@/app/api/ucp/rest/payment-mandates/route";
 import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
-import { _resetMandates } from "@/lib/protocols/shared/payment-mandates";
+import { _resetMandates } from "@/lib/channels/shared/payment-mandates";
 
 function agentWithScopes(scopes: AgentIdentity["scope"]): AgentIdentity {
 	return {

@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { pairedAppToolName, registerToolPair } from "@/mcp-server/apps/paired-tools";
+import { pairedAppToolName, registerToolPair } from "@/lib/channels/mcp/apps/paired-tools";
 
 interface CapturedRegistration {
 	name: string;

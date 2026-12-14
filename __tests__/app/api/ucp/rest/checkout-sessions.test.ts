@@ -16,7 +16,7 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 
 const mockProcessStripePayment = vi.fn();
 
-vi.mock("@/lib/protocols/shared/payment", () => ({
+vi.mock("@/lib/channels/shared/payment", () => ({
 	processStripePayment: (...args: unknown[]) => mockProcessStripePayment(...args),
 }));
 

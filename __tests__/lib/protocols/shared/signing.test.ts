@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { signPayload, getSigningKey } from "@/lib/protocols/shared/signing";
+import { signPayload, getSigningKey } from "@/lib/channels/shared/signing";
 import { importPublicKeyFromBase64, verifySignature } from "@/lib/commerce/identity/request-signing";
 
 describe("Ed25519 signing — signPayload", () => {
@@ -72,7 +72,7 @@ describe("getSigningKey — environment handling", () => {
 		vi.stubEnv("UCP_SIGNING_PRIVATE_KEY", "");
 		vi.stubEnv("UCP_SIGNING_PUBLIC_KEY", "");
 
-		const mod = await import("@/lib/protocols/shared/signing");
+		const mod = await import("@/lib/channels/shared/signing");
 		await expect(mod.getSigningKey()).rejects.toThrow(/UCP_SIGNING_PRIVATE_KEY/);
 	});
 
@@ -94,7 +94,7 @@ describe("getSigningKey — environment handling", () => {
 		vi.stubEnv("UCP_SIGNING_PUBLIC_KEY", toBase64(publicRaw));
 		vi.stubEnv("UCP_SIGNING_KEY_ID", "test-key-2026");
 
-		const mod = await import("@/lib/protocols/shared/signing");
+		const mod = await import("@/lib/channels/shared/signing");
 		const key = await mod.getSigningKey();
 		expect(key.keyId).toBe("test-key-2026");
 

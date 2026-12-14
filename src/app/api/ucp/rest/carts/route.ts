@@ -17,14 +17,14 @@
  * back in the cart response.
  */
 
-import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
-import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
+import { mapCheckoutToCart } from "@/lib/channels/shared/cart-mapper";
+import { contextToMetadataInput, validateContext } from "@/lib/channels/shared/context-mapper";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
-import type { UcpContext } from "@/lib/protocols/shared/types";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
+import type { UcpContext } from "@/lib/channels/shared/types";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { createCart, fetchCart, updateCartMetadata } from "@/lib/commerce/services/cart";
 import { canonicalToLegacyProtocolCheckout, joinErrors } from "@/lib/commerce/services/checkout";

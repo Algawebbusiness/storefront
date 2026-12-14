@@ -25,7 +25,7 @@ import {
 	type UcpRouteAuth as ProtocolRouteAuth,
 	type UcpRouteContext,
 	type UcpRouteOptions,
-} from "@/lib/protocols/shared/route-handler";
+} from "@/lib/channels/shared/route-handler";
 
 export type AcpRouteAuth = ProtocolRouteAuth;
 

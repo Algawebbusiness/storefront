@@ -5,7 +5,7 @@
 > accepted-platforms publishing, abuse detection, and the legacy
 > `AGENT_API_KEYS` migration).
 >
-> Types live in `src/lib/protocols/shared/agent-registry-types.ts`. The loader
+> Types live in `src/lib/commerce/identity/registry-types.ts`. The loader
 > arrives in B2.
 
 ## Why this matters
@@ -29,10 +29,10 @@ The registry is the source of truth for all of this.
 The registry has two backends because the project ships before its full
 admin UI does:
 
-| Backend | When | What it gives the merchant |
-|---------|------|----------------------------|
-| Payload collection `Agents` | When Payload backend is deployed (Algaweb roadmap Phase 2) | Visual admin, per-tenant isolation, audit log UI, approval inbox, suspend/reactivate buttons |
-| Env JSON `AGENT_REGISTRY_JSON` | Always works | Same data, edited by hand or by deploy automation |
+| Backend                        | When                                                       | What it gives the merchant                                                                   |
+| ------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Payload collection `Agents`    | When Payload backend is deployed (Algaweb roadmap Phase 2) | Visual admin, per-tenant isolation, audit log UI, approval inbox, suspend/reactivate buttons |
+| Env JSON `AGENT_REGISTRY_JSON` | Always works                                               | Same data, edited by hand or by deploy automation                                            |
 
 The loader presents a single API (`getAgentById`, `listActiveAgents`) and
 tries Payload first, env second. The rest of the protocols layer doesn't
@@ -80,9 +80,9 @@ bearer-token path, not a real keyed agent.
 
 ### Status: `active | suspended | revoked`
 
-- `suspended` is *reversible*. B10 abuse detection can auto-set it; the
+- `suspended` is _reversible_. B10 abuse detection can auto-set it; the
   merchant flips it back.
-- `revoked` is *terminal*. Used when an agent platform is compromised or
+- `revoked` is _terminal_. Used when an agent platform is compromised or
   permanently delisted. Code paths that handle revoked agents may delete
   cached state more aggressively than for suspended.
 - Distinction matters for B6: a suspended agent's pending approvals stay

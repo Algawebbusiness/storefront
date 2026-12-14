@@ -9,15 +9,15 @@
  * }
  */
 
-import { protocolToSaleor } from "@/lib/protocols/shared/address";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { contextToMetadataInput, validateContext } from "@/lib/protocols/shared/context-mapper";
+import { protocolToSaleor } from "@/lib/channels/shared/address";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
+import { contextToMetadataInput, validateContext } from "@/lib/channels/shared/context-mapper";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
-import type { ProtocolAddress, UcpContext } from "@/lib/protocols/shared/types";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
+import type { ProtocolAddress, UcpContext } from "@/lib/channels/shared/types";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import {
 	applyBuyerDetails,

@@ -15,11 +15,11 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
-import { protocolToSaleor } from "@/lib/protocols/shared/address";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { legacyErrorBody, legacyServiceError } from "@/lib/protocols/shared/service-errors";
+import { protocolToSaleor } from "@/lib/channels/shared/address";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
+import { legacyErrorBody, legacyServiceError } from "@/lib/channels/shared/service-errors";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import {
 	applyBuyerDetails,
@@ -29,7 +29,7 @@ import {
 	joinErrors,
 	updateCheckoutMetadata,
 } from "@/lib/commerce/services/checkout";
-import type { ProtocolAddress } from "@/lib/protocols/shared/types";
+import type { ProtocolAddress } from "@/lib/channels/shared/types";
 
 interface CreateAcpCheckoutBody {
 	line_items: Array<{ variant_id: string; quantity: number }>;

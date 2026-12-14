@@ -1,4 +1,4 @@
-import { buildUcpProfile } from "@/lib/protocols/ucp/profile-builder";
+import { buildUcpProfile } from "@/lib/channels/ucp/profile-builder";
 import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
 
 /**

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildCsp } from "@/mcp-server/apps/csp";
+import { buildCsp } from "@/lib/channels/mcp/apps/csp";
 
 const ENV_KEYS = [
 	"NEXT_PUBLIC_SALEOR_API_URL",

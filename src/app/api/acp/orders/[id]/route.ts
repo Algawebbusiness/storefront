@@ -10,9 +10,9 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
 import { canonicalToLegacyProtocolOrder, getCustomerOrder } from "@/lib/commerce/services/orders";
-import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
+import { mapOrderToProtocol } from "@/lib/channels/shared/order-mapper";
 
 interface OrderParams {
 	id: string;

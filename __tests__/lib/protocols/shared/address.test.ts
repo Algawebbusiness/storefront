@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { saleorToProtocol, protocolToSaleor } from "@/lib/protocols/shared/address";
-import type { SaleorAddress, ProtocolAddress } from "@/lib/protocols/shared/types";
+import { saleorToProtocol, protocolToSaleor } from "@/lib/channels/shared/address";
+import type { SaleorAddress, ProtocolAddress } from "@/lib/channels/shared/types";
 
 describe("Address mapping — saleorToProtocol", () => {
 	it("maps all fields correctly", () => {

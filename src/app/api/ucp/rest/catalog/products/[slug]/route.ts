@@ -7,10 +7,10 @@
  * Cached for 5 minutes.
  */
 
-import { mapProductToCatalogItem } from "@/lib/protocols/shared/catalog-mapper";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { mapProductToCatalogItem } from "@/lib/channels/shared/catalog-mapper";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { canonicalToLegacyProtocolProduct, getCatalogProduct } from "@/lib/commerce/services/catalog";
 

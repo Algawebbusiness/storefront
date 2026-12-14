@@ -12,8 +12,8 @@ import {
 	checkEligibility,
 	registerEligibilityChecker,
 	type EligibilityChecker,
-} from "@/lib/protocols/shared/eligibility";
-import type { UcpCart } from "@/lib/protocols/shared/cart-mapper";
+} from "@/lib/channels/shared/eligibility";
+import type { UcpCart } from "@/lib/channels/shared/cart-mapper";
 
 function fakeCart(): UcpCart {
 	return {

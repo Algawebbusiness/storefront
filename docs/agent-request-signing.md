@@ -63,7 +63,7 @@ async function signUcpRequest({ method, url, body = "", privateKey, agentId, kid
 
 The server rebuilds the identical canonical string and verifies it with the
 agent's registered public key (`buildSigningString` / `verifySignedRequest` in
-`src/lib/protocols/shared/{signing,auth}.ts`).
+`src/lib/channels/shared/{signing,auth}.ts`).
 
 ## Common pitfalls
 

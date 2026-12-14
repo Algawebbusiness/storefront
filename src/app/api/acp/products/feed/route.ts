@@ -1,6 +1,6 @@
 import { getBaseUrl } from "@/lib/seo";
-import { mapProductToAcp, type SaleorProductNode } from "@/lib/protocols/acp/product-mapper";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
+import { mapProductToAcp, type SaleorProductNode } from "@/lib/channels/acp/product-mapper";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
 import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;

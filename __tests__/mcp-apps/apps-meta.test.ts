@@ -27,23 +27,26 @@ vi.mock("@/lib/commerce/saleor/client", () => ({
 }));
 
 import { saleorQuery } from "@/lib/commerce/saleor/client";
-import { registerSearchTools } from "@/mcp-server/tools/search";
-import { registerCategoryTools } from "@/mcp-server/tools/categories";
-import { registerCollectionTools } from "@/mcp-server/tools/collections";
-import { registerProductTools } from "@/mcp-server/tools/products";
-import { registerCartPreviewTools } from "@/mcp-server/tools/cart-preview";
-import { registerCheckoutTools } from "@/mcp-server/tools/checkout";
-import { registerCheckoutSummaryTools } from "@/mcp-server/tools/checkout-summary";
-import { registerOrderReceiptTools } from "@/mcp-server/tools/order-receipt";
+import { registerSearchTools } from "@/lib/channels/mcp/tools/search";
+import { registerCategoryTools } from "@/lib/channels/mcp/tools/categories";
+import { registerCollectionTools } from "@/lib/channels/mcp/tools/collections";
+import { registerProductTools } from "@/lib/channels/mcp/tools/products";
+import { registerCartPreviewTools } from "@/lib/channels/mcp/tools/cart-preview";
+import { registerCheckoutTools } from "@/lib/channels/mcp/tools/checkout";
+import { registerCheckoutSummaryTools } from "@/lib/channels/mcp/tools/checkout-summary";
+import { registerOrderReceiptTools } from "@/lib/channels/mcp/tools/order-receipt";
 import {
 	mapCheckoutToCartPreview,
 	mapCheckoutToCartPreviewFull,
-} from "@/mcp-server/apps/cart-preview-mapper";
+} from "@/lib/channels/mcp/apps/cart-preview-mapper";
 import {
 	mapCheckoutToCheckoutSummary,
 	mapCheckoutToCheckoutSummaryFull,
-} from "@/mcp-server/apps/checkout-summary-mapper";
-import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "@/mcp-server/apps/order-receipt-mapper";
+} from "@/lib/channels/mcp/apps/checkout-summary-mapper";
+import {
+	mapOrderToOrderReceipt,
+	mapOrderToOrderReceiptFull,
+} from "@/lib/channels/mcp/apps/order-receipt-mapper";
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 

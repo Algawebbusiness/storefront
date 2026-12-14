@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
 import { _resetEnvRegistryCache } from "@/lib/commerce/identity/registry";
-import { signPayload, getPublicKeyBase64 } from "@/lib/protocols/shared/signing";
+import { signPayload, getPublicKeyBase64 } from "@/lib/channels/shared/signing";
 import { buildSigningString, sha256Hex } from "@/lib/commerce/identity/request-signing";
 import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 

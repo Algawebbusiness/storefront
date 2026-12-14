@@ -9,7 +9,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 	it("defaults version to 2026-04-08", async () => {
 		vi.resetModules();
 		vi.stubEnv("UCP_VERSION", "");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.ucp.version).toBe("2026-04-08");
 	});
@@ -17,7 +17,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 	it("emits schema URLs under https://ucp.dev/2026-04-08", async () => {
 		vi.resetModules();
 		vi.stubEnv("UCP_VERSION", "");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
 		const restService = profile.ucp.services["dev.ucp.shopping"]?.find((s) => s.transport === "rest");
@@ -37,7 +37,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 
 	it("publishes the request_signing contract (B3 / Block 5)", async () => {
 		vi.resetModules();
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
 		expect(profile.request_signing.algorithm).toBe("ed25519");
@@ -50,7 +50,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 
 	it("advertises the foundation capabilities including cart (A4) and catalog (A5)", async () => {
 		vi.resetModules();
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
 		expect(Object.keys(profile.ucp.capabilities)).toEqual(
@@ -78,7 +78,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 	it("respects an explicit UCP_VERSION override", async () => {
 		vi.resetModules();
 		vi.stubEnv("UCP_VERSION", "2026-99-99");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.ucp.version).toBe("2026-99-99");
 		const checkout = profile.ucp.capabilities["dev.ucp.shopping.checkout"]?.[0];
@@ -87,7 +87,7 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 
 	it("publishes a non-empty signing_keys array (populated in A3)", async () => {
 		vi.resetModules();
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.signing_keys).toHaveLength(1);
 		const key = profile.signing_keys[0]!;
@@ -108,7 +108,7 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 	it("does not advertise the Stripe handler when no publishable key is set", async () => {
 		vi.resetModules();
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.ucp.payment_handlers).toEqual({});
 	});
@@ -117,7 +117,7 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 		vi.resetModules();
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_123");
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", "");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
 		const handlers = profile.ucp.payment_handlers["com.stripe.shared_payment_token"];
@@ -132,7 +132,7 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 		vi.resetModules();
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_123");
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", "card, apple_pay,google_pay ,klarna ,affirm");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
 		const handler = profile.ucp.payment_handlers["com.stripe.shared_payment_token"]![0]!;
@@ -149,7 +149,7 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 		vi.resetModules();
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_123");
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", " , , ,");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		const handler = profile.ucp.payment_handlers["com.stripe.shared_payment_token"]![0]!;
 		expect(handler.config.available_payment_instruments).toEqual(["card"]);
@@ -159,7 +159,7 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 		vi.resetModules();
 		vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_123");
 		vi.stubEnv("STRIPE_AVAILABLE_INSTRUMENTS", "card,cz.comgate,sk.tatrapay");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		const handler = profile.ucp.payment_handlers["com.stripe.shared_payment_token"]![0]!;
 		expect(handler.config.available_payment_instruments).toEqual(["card", "cz.comgate", "sk.tatrapay"]);
@@ -176,7 +176,7 @@ describe("buildUcpProfile — accepted_platforms (B8)", () => {
 		vi.resetModules();
 		vi.stubEnv("AGENT_REGISTRY_JSON", "");
 		vi.stubEnv("PAYLOAD_API_URL", "");
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.accepted_platforms).toBeUndefined();
 	});
@@ -226,7 +226,7 @@ describe("buildUcpProfile — accepted_platforms (B8)", () => {
 			]),
 		);
 
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.accepted_platforms).toBeDefined();
 		const openai = profile.accepted_platforms!.find((p) => p.platform === "openai");
@@ -271,7 +271,7 @@ describe("buildUcpProfile — accepted_platforms (B8)", () => {
 			]),
 		);
 
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		const google = profile.accepted_platforms!.find((p) => p.platform === "google");
 		expect(google!.public_keys).toEqual(["GA="]);
@@ -310,7 +310,7 @@ describe("buildUcpProfile — accepted_platforms (B8)", () => {
 			]),
 		);
 
-		const { buildUcpProfile } = await import("@/lib/protocols/ucp/profile-builder");
+		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		const anthropic = profile.accepted_platforms!.find((p) => p.platform === "anthropic");
 		expect(anthropic!.public_keys).toEqual(["AN="]);

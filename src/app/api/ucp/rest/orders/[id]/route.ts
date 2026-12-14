@@ -6,10 +6,10 @@
  * Returns the order details in protocol format with UCP metadata wrapper.
  */
 
-import { mapOrderToProtocol } from "@/lib/protocols/shared/order-mapper";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { mapOrderToProtocol } from "@/lib/channels/shared/order-mapper";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { canonicalToLegacyProtocolOrder, getCustomerOrder } from "@/lib/commerce/services/orders";
 
 interface OrderParams {

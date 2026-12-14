@@ -18,13 +18,13 @@ import {
 	type RpcCall,
 } from "./jsonrpc-helpers";
 
-vi.mock("@/mcp-server/apps/serve-html", () => ({
+vi.mock("@/lib/channels/mcp/apps/serve-html", () => ({
 	loadThemedView: async () => "<!doctype html><html><head></head><body>view</body></html>",
 }));
 
 const { GET, POST, DELETE } = await import("@/app/mcp/route");
 const { brandConfig } = await import("@/config/brand");
-const { MCP_SERVED_REVISIONS } = await import("@/mcp-server");
+const { MCP_SERVED_REVISIONS } = await import("@/lib/channels/mcp");
 
 const URL = "http://localhost/mcp";
 

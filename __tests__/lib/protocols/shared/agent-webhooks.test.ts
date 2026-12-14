@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
+import { notifyAgent } from "@/lib/channels/shared/agent-webhooks";
 
 const fetchSpy = vi.fn<(url: string, init?: unknown) => Promise<Response>>();
 vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({

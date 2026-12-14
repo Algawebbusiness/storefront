@@ -9,8 +9,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPaymentHandlersForProfile } from "@/lib/protocols/shared/payment-handlers";
-import "@/lib/protocols/handlers/stripe-link-wallet";
+import { buildPaymentHandlersForProfile } from "@/lib/channels/shared/payment-handlers";
+import "@/lib/channels/handlers/stripe-link-wallet";
 
 describe("stripe-link-wallet handler", () => {
 	afterEach(() => {

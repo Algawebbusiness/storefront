@@ -18,10 +18,10 @@
  * advertised in the profile and we return 404 here.
  */
 
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { createMandate, type MandatePeriod } from "@/lib/protocols/shared/payment-mandates";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { createMandate, type MandatePeriod } from "@/lib/channels/shared/payment-mandates";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 
 interface CreateMandateBody {
 	max_per_period_cents?: number;

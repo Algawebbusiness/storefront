@@ -4,7 +4,7 @@
  * F2 introduced the umbrella `AppPayload` constraint so the bridge stays
  * typed. F4 adds the first real payload shapes — `ProductCardPayload` +
  * `ProductListPayload` — shared verbatim between the server-side mappers
- * (`src/mcp-server/tools/search.ts`, `categories.ts`) and the client-side
+ * (`src/lib/channels/mcp/tools/search.ts`, `categories.ts`) and the client-side
  * components (`src/mcp-apps/src/components/ProductCard.tsx`, `ProductList.tsx`).
  *
  * F5–F7 will fill in `ProductDetailPayload`, `CartPreviewPayload`,

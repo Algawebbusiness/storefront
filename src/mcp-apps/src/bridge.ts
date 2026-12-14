@@ -25,7 +25,7 @@
  */
 
 import { App } from "@modelcontextprotocol/ext-apps";
-import { unwrapAsData } from "@/mcp-server/apps/sanitize";
+import { unwrapAsData } from "@/lib/channels/mcp/apps/sanitize";
 import { renderUiMessage, type UiMessage } from "./ui-messages";
 
 export interface BridgeHandle<TPayload> {

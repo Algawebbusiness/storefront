@@ -1,6 +1,6 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { createPublicServer } from "@/mcp-server";
-import { serveMcp } from "@/mcp-server/http";
+import { createPublicServer } from "@/lib/channels/mcp";
+import { serveMcp } from "@/lib/channels/mcp/http";
 
 /**
  * Public MCP endpoint: the store catalog for any AI agent.

@@ -33,9 +33,9 @@ Plán, doporučené pořadí a seznam rozhodnutí k těmto položkám: [`docs/sp
 
 Kde se verze protokolů v kódu nastavují:
 
-- UCP: `src/lib/protocols/ucp/capabilities.ts` (`UCP_VERSION`)
-- ACP: `src/lib/protocols/acp/types.ts` (hlavička „Spec version“)
-- MCP: obsluhované revize určuje vstupní bod routy (`createMcpHandler` v `src/app/mcp/route.ts` a `src/app/mcp/shop/route.ts`), dokumentuje je `MCP_SERVED_REVISIONS` v `src/mcp-server/index.ts`. Konstanta `LATEST_PROTOCOL_VERSION` ze SDK označuje jen nejnovější revizi starého handshaku (`initialize`), ne nejnovější obsluhovanou revizi.
+- UCP: `src/lib/channels/ucp/capabilities.ts` (`UCP_VERSION`)
+- ACP: `src/lib/channels/acp/types.ts` (hlavička „Spec version“)
+- MCP: obsluhované revize určuje vstupní bod routy (`createMcpHandler` v `src/app/mcp/route.ts` a `src/app/mcp/shop/route.ts`), dokumentuje je `MCP_SERVED_REVISIONS` v `src/lib/channels/mcp/index.ts`. Konstanta `LATEST_PROTOCOL_VERSION` ze SDK označuje jen nejnovější revizi starého handshaku (`initialize`), ne nejnovější obsluhovanou revizi.
 
 ## Zdroje pro sledování protokolů
 

@@ -16,13 +16,13 @@
  */
 
 import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
 import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
 import { canonicalToLegacyProtocolCheckout } from "@/lib/commerce/services/checkout";
-import { processStripePayment, type StripePaymentMethod } from "@/lib/protocols/shared/payment";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
+import { processStripePayment, type StripePaymentMethod } from "@/lib/channels/shared/payment";
+import { signedJsonResponse } from "@/lib/channels/shared/response";
+import { withUcpRoute } from "@/lib/channels/shared/route-handler";
+import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 
 interface CompleteCheckoutBody {
 	payment: {
