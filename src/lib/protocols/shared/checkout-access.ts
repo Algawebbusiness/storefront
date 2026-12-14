@@ -1,0 +1,40 @@
+/**
+ * Central object-level guard for agent access to a Saleor checkout/cart
+ * (IDOR/BOLA, CWE-639 — code review SEC-01/SEC-04).
+ *
+ * Every protocol surface that reads or mutates a checkout by ID (UCP cart and
+ * checkout-session routes, ACP checkout routes, MCP cart/checkout tools) loads
+ * it through `loadOwnedCheckout` BEFORE any Saleor mutation, so "knows the ID"
+ * never equals "may access it". Ownership itself is the single predicate
+ * `ownsCheckout` in `./ownership`.
+ */
+
+import { saleorQuery } from "@/mcp-server/saleor-client";
+import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData, type SaleorCheckout } from "./checkout-queries";
+import { ownsCheckout } from "./ownership";
+import type { UcpRouteAuth } from "./route-handler";
+
+export type OwnedCheckoutResult =
+	| { ok: true; checkout: SaleorCheckout }
+	| { ok: false; status: 404; code: "not_found"; message: string }
+	| { ok: false; status: 500; code: "server_error"; message: string };
+
+/**
+ * Fetch checkout `id` and assert that `auth` owns it.
+ *
+ * A missing checkout and a checkout owned by someone else both yield the same
+ * 404 outcome, so a non-owner cannot probe which IDs exist.
+ */
+export async function loadOwnedCheckout(
+	id: string,
+	auth: Pick<UcpRouteAuth, "agent" | "userContext">,
+	notFoundMessage = "Checkout not found",
+): Promise<OwnedCheckoutResult> {
+	const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
+	if (!result.ok) return { ok: false, status: 500, code: "server_error", message: result.error };
+	const checkout = result.data.checkout;
+	if (!checkout || !ownsCheckout(checkout, auth)) {
+		return { ok: false, status: 404, code: "not_found", message: notFoundMessage };
+	}
+	return { ok: true, checkout };
+}

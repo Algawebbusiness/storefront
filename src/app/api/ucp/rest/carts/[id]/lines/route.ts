@@ -14,6 +14,7 @@ import {
 	CHECKOUT_LINES_ADD_MUTATION,
 	type CheckoutLinesAddData,
 } from "@/lib/protocols/shared/checkout-queries";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
@@ -63,6 +64,16 @@ export const POST = withUcpRoute<CartParams>(
 					},
 				},
 				{ status: 400 },
+			);
+		}
+
+		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
+		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		if (!owned.ok) {
+			return signedJsonResponse(
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
 			);
 		}
 

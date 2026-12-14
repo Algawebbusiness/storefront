@@ -14,6 +14,7 @@ import {
 	type CheckoutLinesDeleteData,
 	type CheckoutLinesUpdateData,
 } from "@/lib/protocols/shared/checkout-queries";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
@@ -65,6 +66,16 @@ export const PATCH = withUcpRoute<LineParams>(
 			);
 		}
 
+		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
+		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		if (!owned.ok) {
+			return signedJsonResponse(
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
+			);
+		}
+
 		const result = await saleorQuery<CheckoutLinesUpdateData>(CHECKOUT_LINES_UPDATE_MUTATION, {
 			id,
 			lines: [{ lineId, quantity: body.quantity }],
@@ -103,6 +114,16 @@ export const DELETE = withUcpRoute<LineParams>(
 		resourceId: (p) => p.id,
 	},
 	async (_request, auth, { id, lineId }) => {
+		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
+		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		if (!owned.ok) {
+			return signedJsonResponse(
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
+			);
+		}
+
 		const result = await saleorQuery<CheckoutLinesDeleteData>(CHECKOUT_LINES_DELETE_MUTATION, {
 			id,
 			linesIds: [lineId],

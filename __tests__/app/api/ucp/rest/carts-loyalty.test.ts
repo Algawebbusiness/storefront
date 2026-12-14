@@ -56,7 +56,8 @@ function fakeCheckout() {
 		isShippingRequired: false,
 		authorizeStatus: "NONE",
 		chargeStatus: "NONE",
-		metadata: [],
+		// SEC-01: cart sub-routes now verify ownership first — bind to the test agent.
+		metadata: [{ key: "ucp.agent_id", value: "agent_a" }],
 	};
 }
 
@@ -84,6 +85,8 @@ describe("POST /api/ucp/rest/carts/:id/loyalty", () => {
 			bodyText: JSON.stringify({ code: "WELCOME10" }),
 			isLegacy: false,
 		});
+		// Ownership pre-read (SEC-01).
+		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout() } });
 		mockSaleorQuery.mockResolvedValueOnce({
 			ok: true,
 			data: { checkoutAddPromoCode: { checkout: fakeCheckout(), errors: [] } },
@@ -111,6 +114,8 @@ describe("POST /api/ucp/rest/carts/:id/loyalty", () => {
 			bodyText: JSON.stringify({ code: "DOESNOTEXIST" }),
 			isLegacy: false,
 		});
+		// Ownership pre-read (SEC-01).
+		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout() } });
 		mockSaleorQuery.mockResolvedValueOnce({
 			ok: true,
 			data: {
@@ -181,6 +186,8 @@ describe("DELETE /api/ucp/rest/carts/:id/loyalty/:appliedId", () => {
 			bodyText: "",
 			isLegacy: false,
 		});
+		// Ownership pre-read (SEC-01).
+		mockSaleorQuery.mockResolvedValueOnce({ ok: true, data: { checkout: fakeCheckout() } });
 		mockSaleorQuery.mockResolvedValueOnce({
 			ok: true,
 			data: {

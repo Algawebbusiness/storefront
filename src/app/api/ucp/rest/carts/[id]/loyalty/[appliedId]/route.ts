@@ -11,6 +11,7 @@
 
 import { mapCheckoutToCart } from "@/lib/protocols/shared/cart-mapper";
 import { removeLoyaltyCode } from "@/lib/protocols/shared/loyalty-mapper";
+import { loadOwnedCheckout } from "@/lib/protocols/shared/checkout-access";
 import { signedJsonResponse } from "@/lib/protocols/shared/response";
 import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
 import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
@@ -27,11 +28,27 @@ export const DELETE = withUcpRoute<LoyaltyParams>(
 		resourceId: (p) => p.id,
 	},
 	async (_request, auth, { id, appliedId }) => {
-		const code = decodeURIComponent(appliedId).trim();
+		let code: string;
+		try {
+			code = decodeURIComponent(appliedId).trim();
+		} catch {
+			// Malformed percent-escape → client error, not an unhandled URIError 500.
+			code = "";
+		}
 		if (!code) {
 			return signedJsonResponse(
 				{ error: { code: "bad_request", message: "Applied code is required" } },
 				{ status: 400 },
+			);
+		}
+
+		// SECURITY (IDOR, CWE-639 — SEC-01): only the owning agent/customer may
+		// touch this cart. 404 to a non-owner, before any Saleor mutation runs.
+		const owned = await loadOwnedCheckout(id, auth, "Cart not found");
+		if (!owned.ok) {
+			return signedJsonResponse(
+				{ error: { code: owned.code, message: owned.message } },
+				{ status: owned.status },
 			);
 		}
 
