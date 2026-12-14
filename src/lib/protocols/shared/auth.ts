@@ -19,6 +19,7 @@ import { lookupAgent } from "./agent-registry";
 import type { AgentIdentity } from "./agent-registry-types";
 import { parseSignatureHeader } from "./response";
 import { buildSigningString, sha256Hex, verifyDetached } from "./signing";
+import { getAgentForOauthClient } from "@/lib/oauth/config";
 import { verifyJwt, type JwtPayload } from "@/lib/oauth/tokens";
 import { mapOAuthToAgentScopes } from "@/lib/oauth/scopes";
 import { getStore } from "@/lib/store";
@@ -261,8 +262,12 @@ async function verifyOAuthBearer(
 		scope: consentedScopes,
 	};
 	let isLegacy = true;
-	if (payload.agent_id) {
-		const lookup = await lookupAgent(payload.agent_id);
+	// A token minted before its client was mapped carries no agent_id claim;
+	// it still acts for the agent the client maps to now (and its status).
+	const boundAgentId =
+		payload.agent_id ?? (payload.client_id ? getAgentForOauthClient(payload.client_id) : null) ?? undefined;
+	if (boundAgentId) {
+		const lookup = await lookupAgent(boundAgentId);
 		if (!lookup.found) {
 			// SECURITY (SEC-08): a token bound to a suspended/revoked (or unknown)
 			// agent must NOT fall back to the synthetic full-scope agent — that

@@ -13,8 +13,13 @@ export type OAuthAgentStatus = { ok: true } | { ok: false; status: 401 | 403; re
 
 /**
  * `{ ok: true }` when there is no agent binding or the bound agent is active.
- * Unknown agents → 401; suspended/revoked → 403. A registry outage surfaces as
- * "unknown" and therefore fails closed.
+ * Unknown agents → 401; suspended/revoked → 403.
+ *
+ * Caveat: `lookupAgent` reads Payload first and falls back to
+ * `AGENT_REGISTRY_JSON` when Payload has no answer (miss, error, timeout), and
+ * Payload answers are cached for up to 5 minutes. A suspension recorded only
+ * in Payload therefore does not hold during a Payload outage if the env
+ * registry still lists the agent as active.
  */
 export async function checkOAuthAgentStatus(agentId: string | undefined): Promise<OAuthAgentStatus> {
 	if (!agentId) return { ok: true };
