@@ -21,14 +21,11 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 		const profile = await buildUcpProfile();
 
 		const restService = profile.ucp.services["dev.ucp.shopping"]?.find((s) => s.transport === "rest");
-		expect(restService?.schema).toMatch(/^https:\/\/ucp\.dev\/2026-04-08\//);
+		expect(restService?.schema).toBe("https://ucp.dev/2026-04-08/services/shopping/rest.openapi.json");
 		expect(restService?.spec).toMatch(/^https:\/\/ucp\.dev\/2026-04-08\/specification\//);
 
-		// A9: MCP transport endpoint must point at the real route at /mcp,
-		// not the misnamed /api/ucp/mcp the profile-builder used to advertise.
-		const mcpService = profile.ucp.services["dev.ucp.shopping"]?.find((s) => s.transport === "mcp");
-		expect(mcpService?.endpoint).toMatch(/\/mcp$/);
-		expect(mcpService?.endpoint).not.toMatch(/\/api\/ucp\/mcp$/);
+		// M1: /mcp does not speak UCP's MCP binding (M7), so no mcp service entry.
+		expect(profile.ucp.services["dev.ucp.shopping"]?.map((s) => s.transport)).toEqual(["rest"]);
 
 		const checkout = profile.ucp.capabilities["dev.ucp.shopping.checkout"]?.[0];
 		expect(checkout?.schema).toBe("https://ucp.dev/2026-04-08/schemas/shopping/checkout.json");
@@ -48,20 +45,17 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 		expect(profile.request_signing.canonical_string).toContain("{nonce}");
 	});
 
-	it("advertises the foundation capabilities including cart (A4) and catalog (A5)", async () => {
+	it("advertises only spec-defined capability IDs (M1)", async () => {
 		vi.resetModules();
 		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 
-		expect(Object.keys(profile.ucp.capabilities)).toEqual(
-			expect.arrayContaining([
-				"dev.ucp.shopping.checkout",
-				"dev.ucp.shopping.fulfillment",
-				"dev.ucp.shopping.discount",
-				"dev.ucp.shopping.cart",
-				"dev.ucp.shopping.catalog",
-			]),
-		);
+		expect(Object.keys(profile.ucp.capabilities).sort()).toEqual([
+			"dev.ucp.shopping.cart",
+			"dev.ucp.shopping.checkout",
+			"dev.ucp.shopping.discount",
+			"dev.ucp.shopping.fulfillment",
+		]);
 
 		const fulfillment = profile.ucp.capabilities["dev.ucp.shopping.fulfillment"]?.[0];
 		expect(fulfillment?.extends).toBe("dev.ucp.shopping.checkout");
@@ -70,9 +64,10 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 		expect(cart?.schema).toBe("https://ucp.dev/2026-04-08/schemas/shopping/cart.json");
 		expect(cart?.extends).toBeUndefined();
 
-		const catalog = profile.ucp.capabilities["dev.ucp.shopping.catalog"]?.[0];
-		expect(catalog?.schema).toBe("https://ucp.dev/2026-04-08/schemas/shopping/catalog.json");
-		expect(catalog?.extends).toBeUndefined();
+		// Not UCP capabilities at 2026-04-08 (the routes still exist).
+		for (const id of ["dev.ucp.shopping.catalog", "dev.ucp.shopping.returns", "dev.ucp.shopping.loyalty"]) {
+			expect(profile.ucp.capabilities[id]).toBeUndefined();
+		}
 	});
 
 	it("respects an explicit UCP_VERSION override", async () => {
@@ -85,12 +80,16 @@ describe("buildUcpProfile (UCP 2026-04-08)", () => {
 		expect(checkout?.schema).toMatch(/^https:\/\/ucp\.dev\/2026-99-99\//);
 	});
 
-	it("publishes a non-empty signing_keys array (populated in A3)", async () => {
+	it("publishes signing_keys as an Ed25519 OKP JWK, keeping the pre-M1 members (A3 / M1)", async () => {
 		vi.resetModules();
 		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
 		expect(profile.signing_keys).toHaveLength(1);
 		const key = profile.signing_keys[0]!;
+		expect(key).toMatchObject({ kty: "OKP", crv: "Ed25519", use: "sig", alg: "EdDSA" });
+		// RFC 8037: x is the raw 32-byte key, base64url without padding (43 chars).
+		expect(key.x).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(Buffer.from(key.x, "base64url").equals(Buffer.from(key.public_key, "base64"))).toBe(true);
 		expect(key.algorithm).toBe("ed25519");
 		expect(key.kid).toBeTypeOf("string");
 		expect(key.kid.length).toBeGreaterThan(0);
@@ -166,22 +165,13 @@ describe("buildUcpProfile — payment handler instruments (A6)", () => {
 	});
 });
 
-describe("buildUcpProfile — accepted_platforms (B8)", () => {
+describe("buildUcpProfile — no agent allow-list (M1, was B8 accepted_platforms)", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
 		vi.resetModules();
 	});
 
-	it("omits accepted_platforms when no agents are registered", async () => {
-		vi.resetModules();
-		vi.stubEnv("AGENT_REGISTRY_JSON", "");
-		vi.stubEnv("PAYLOAD_API_URL", "");
-		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
-		const profile = await buildUcpProfile();
-		expect(profile.accepted_platforms).toBeUndefined();
-	});
-
-	it("groups agents by platform, drops 'custom', surfaces public_keys", async () => {
+	it("never publishes accepted_platforms, even with registered agents", async () => {
 		vi.resetModules();
 		vi.stubEnv("PAYLOAD_API_URL", "");
 		vi.stubEnv(
@@ -199,120 +189,11 @@ describe("buildUcpProfile — accepted_platforms (B8)", () => {
 					created_at: "2026-05-01T00:00:00Z",
 					updated_at: "2026-05-01T00:00:00Z",
 				},
-				{
-					id: "openai-staging",
-					display_name: "ChatGPT staging",
-					platform: "openai",
-					status: "active",
-					public_key: "BBB=",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
-				{
-					id: "internal-tool",
-					display_name: "Internal scheduler",
-					platform: "custom",
-					status: "active",
-					public_key: "CCC=",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
 			]),
 		);
-
 		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
 		const profile = await buildUcpProfile();
-		expect(profile.accepted_platforms).toBeDefined();
-		const openai = profile.accepted_platforms!.find((p) => p.platform === "openai");
-		expect(openai).toBeDefined();
-		expect(openai!.display_name).toContain("OpenAI");
-		expect(openai!.trust_level).toBe("verified");
-		expect(openai!.public_keys.sort()).toEqual(["AAA=", "BBB="]);
-		// 'custom' platform must not surface in the public profile
-		expect(profile.accepted_platforms!.some((p) => (p.platform as string) === "custom")).toBe(false);
-	});
-
-	it("excludes suspended/revoked agents from accepted_platforms", async () => {
-		vi.resetModules();
-		vi.stubEnv("PAYLOAD_API_URL", "");
-		vi.stubEnv(
-			"AGENT_REGISTRY_JSON",
-			JSON.stringify([
-				{
-					id: "g1",
-					display_name: "Gemini active",
-					platform: "google",
-					status: "active",
-					public_key: "GA=",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
-				{
-					id: "g2",
-					display_name: "Gemini suspended",
-					platform: "google",
-					status: "suspended",
-					public_key: "GS=",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
-			]),
-		);
-
-		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
-		const profile = await buildUcpProfile();
-		const google = profile.accepted_platforms!.find((p) => p.platform === "google");
-		expect(google!.public_keys).toEqual(["GA="]);
-	});
-
-	it("excludes agents with empty public_key (synthetic legacy bearer)", async () => {
-		vi.resetModules();
-		vi.stubEnv("PAYLOAD_API_URL", "");
-		vi.stubEnv(
-			"AGENT_REGISTRY_JSON",
-			JSON.stringify([
-				{
-					id: "real",
-					display_name: "Anthropic real",
-					platform: "anthropic",
-					status: "active",
-					public_key: "AN=",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
-				{
-					id: "unkeyed",
-					display_name: "Anthropic legacy",
-					platform: "anthropic",
-					status: "active",
-					public_key: "",
-					scope: ["catalog.read"],
-					spending_limit: { per_session_cents: null, per_day_cents: null, per_month_cents: null },
-					rate_limit: { requests_per_minute: 60, sessions_per_day: 500 },
-					created_at: "2026-05-01T00:00:00Z",
-					updated_at: "2026-05-01T00:00:00Z",
-				},
-			]),
-		);
-
-		const { buildUcpProfile } = await import("@/lib/channels/ucp/profile-builder");
-		const profile = await buildUcpProfile();
-		const anthropic = profile.accepted_platforms!.find((p) => p.platform === "anthropic");
-		expect(anthropic!.public_keys).toEqual(["AN="]);
+		expect(profile).not.toHaveProperty("accepted_platforms");
+		expect(JSON.stringify(profile)).not.toContain("AAA=");
 	});
 });

@@ -11,16 +11,18 @@ Note: upstream amends dated releases in place (backports), so the tag can move.
 Re-vendor by checking out the tag, copying the files below and updating the SHA.
 
 Files (paths relative to upstream `source/`, copied byte for byte; the set is the
-$ref closure of discovery/profile_schema.json). SHA-256 of the upstream bytes (LF):
+$ref closure of discovery/profile_schema.json). SHA-256 of the git blob content
+(LF line endings, as stored in both repositories; a Windows checkout with
+core.autocrlf=true shows CRLF and hashes differently):
 
-31e8466b58d1a489b9719f757a134e8867aec0ecc25b937db0c319033c4182df  discovery/profile_schema.json
-d218ffd6fc92e6dca2c3a0ca926583390bec5676bbae1322836d234dfc6ad70f  schemas/capability.json
-481e1cb753d9d3f5ceaf772f4790e53a4a4210a085f9f55603cb57f8af472e9b  schemas/payment_handler.json
-df64457b3963ebfb6ba61c1c26333cd1ef2c3b20735f5d26ed8d41430aaf6e97  schemas/service.json
-6a9d1161a19f35248bccf6768131a9ec08d4995ff79d3056c5439f0c62beb0ed  schemas/shopping/types/available_payment_instrument.json
-9dd6334fe258c587bcbecc5c8f4b0dd75b594034e7ea066e3e790f94242b2957  schemas/shopping/types/reverse_domain_name.json
-d7c6121e17fbd682738a336b54113a2a0c90cc2656fe40a42f029acfe5340c81  schemas/transports/embedded_config.json
-24b53b22acc53f102057604858b3f5ab70c0ac761485b65c74e726e4c1a9a086  schemas/ucp.json
+da66f2bcf887098e560f733f20c57db82423d52d9710feede24a91da3997835e  discovery/profile_schema.json
+bf568de2c051f2971066ae3dd743257e749533feb0988d23486b4e723ac36b61  schemas/capability.json
+9398ee8e88d8e9f1125fd415eef9a83a4f60f4eb32af1a4057ce9e2991025c26  schemas/payment_handler.json
+c5918a464dff8b83d0a1b7d743951af9f3d97528f15113572e3fa1b34646aee8  schemas/service.json
+bc2d57ce3291056bd4b69a4ddba5559d7923eb9ea451423564be6d35c32b262d  schemas/shopping/types/available_payment_instrument.json
+ebf57c2350a9d5a8b3f88971148e7d3820ba66b27da67daeef72380f81730f05  schemas/shopping/types/reverse_domain_name.json
+00381600d1d5b6ce832499c00712f6192b12674b3c2c833420c0e9d3f8f196a2  schemas/transports/embedded_config.json
+bd2e9aaf442b4727ea864b62c953ecefcad29ed364b72014ea475e86be909396  schemas/ucp.json
 
 Validation quirk: profile_schema.json declares $id https://ucp.dev/schemas/discovery/profile.json
 but references ../schemas/ucp.json (a path relative to its location in source/). Resolved

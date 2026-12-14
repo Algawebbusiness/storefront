@@ -53,8 +53,8 @@ export async function getAgentById(id: string): Promise<AgentIdentity | null> {
 
 /**
  * List every active agent visible to this deployment.
- * Used by B8 (`accepted_platforms` in /.well-known/ucp) and the merchant
- * admin overview.
+ * Used by the merchant admin overview. (It no longer feeds the public UCP
+ * profile: UCP M1 removed `accepted_platforms`, the allow-list is not published.)
  */
 export async function listActiveAgents(): Promise<AgentIdentity[]> {
 	const all = await listAllAgents();

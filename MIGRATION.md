@@ -192,3 +192,14 @@ Plan: [`docs/specs/README.md`](./docs/specs/README.md). Changes that integrators
 **Returns: per-order lock released correctly for ID aliases (core step 6)**
 
 - `POST /api/ucp/rest/orders/:id/return` sent with an alias of the order ID (Saleor decodes IDs leniently, e.g. a trailing `=`) used to leave the per-order lock held after the request finished, so the next return for that order got `409 conflict` until the lock expired. The lock is now released under the canonical ID it was taken under. No other change to the returns API; the durable refund marker (`order-refund:<orderId>`) and its semantics are unchanged.
+
+**UCP discovery profile (M1) — `GET /.well-known/ucp`**
+
+The profile now claims only what the store serves today and validates against the official UCP `2026-04-08` profile schema (vendored under `src/lib/channels/ucp/v2026-04-08/schemas`). Integrators that read these members must adapt:
+
+- **`accepted_platforms` is removed.** The agent allow-list (with public keys) is no longer published; the registry still enforces it. Ask the operator to register your agent instead of looking yourself up in the profile.
+- **The `transport: "mcp"` service entry is removed.** `/mcp` serves this store's own MCP tools, not UCP's MCP binding (planned for M7). Only the `rest` service at `/api/ucp/rest` is advertised. Its `schema` URL is now the spec's `…/services/shopping/rest.openapi.json` (was `…/openapi.json`, which does not exist).
+- **Capabilities:** only spec-defined IDs are advertised: `dev.ucp.shopping.checkout`, `.fulfillment`, `.discount`, `.cart`. `dev.ucp.shopping.catalog`, `.returns` and `.loyalty` are gone from the profile **and from the `ucp.capabilities` block of every UCP REST response** (negotiation reads the same list). The catalog, returns and loyalty routes themselves are unchanged.
+- **`signing_keys[]` entries are Ed25519 JWKs** (`kid`, `kty: "OKP"`, `crv: "Ed25519"`, `x` = raw key base64url, `use: "sig"`, `alg: "EdDSA"`). The pre-M1 members `algorithm: "ed25519"` and `public_key` (standard base64) are still included as extra JWK members, so existing response verifiers keep working; they will be removed with M5 (RFC 9421 signatures). Switch to `x`.
+- `request_signing` is unchanged and stays until M5.
+- **Caching:** the response carries a strong `ETag` (SHA-256 of the body) next to `Cache-Control: public, max-age=3600`; send `If-None-Match` to get `304 Not Modified`. The `ETag` changes whenever the profile changes (e.g. a signing-key rotation).

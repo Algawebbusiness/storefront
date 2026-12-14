@@ -43,8 +43,8 @@ export type AgentScope =
 
 /**
  * Platform an agent belongs to. `custom` covers internal Algaweb tooling and
- * unknown third parties; `accepted_platforms` in the public profile (B8) is
- * built from this enum minus `custom`.
+ * unknown third parties. (The B8 `accepted_platforms` profile member built
+ * from this enum was removed in UCP M1.)
  */
 export type AgentPlatform = "openai" | "google" | "anthropic" | "microsoft" | "custom";
 

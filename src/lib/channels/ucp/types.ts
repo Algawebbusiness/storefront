@@ -5,7 +5,10 @@
  * Spec version: 2026-04-08 (bumped from 2026-01-23 in Phase A2)
  */
 
-/** UCP business profile — served at /.well-known/ucp */
+/**
+ * UCP business profile — served at /.well-known/ucp. Validated against the
+ * vendored 2026-04-08 `discovery/profile_schema.json` (`business_profile`).
+ */
 export interface UcpProfile {
 	ucp: {
 		version: string;
@@ -13,27 +16,14 @@ export interface UcpProfile {
 		capabilities: Record<string, UcpCapability[]>;
 		payment_handlers: Record<string, UcpPaymentHandler[]>;
 	};
+	/** Response-signing public keys as JWKs (2026-04-08 `signing_keys[]`). */
 	signing_keys: UcpSigningKey[];
-	/** How agents must sign requests (B3 signed-request scheme). */
+	/**
+	 * How agents must sign requests (B3 signed-request scheme). Not a spec
+	 * member (the profile allows additional top-level members); kept until
+	 * M5 replaces the scheme with RFC 9421, because the scheme is enforced.
+	 */
 	request_signing: UcpRequestSigning;
-	/** Phase B8: agent platforms this storefront accepts and trusts. */
-	accepted_platforms?: AcceptedPlatform[];
-}
-
-/**
- * Public declaration of an agent platform the storefront treats as trusted.
- *
- * Built from the active agent registry (B2): every active `AgentIdentity` is
- * grouped by `platform`, and `public_keys[]` contains the keys of agents on
- * that platform. Agents can use this to discover whether their platform is
- * pre-approved and which key they should sign requests with.
- */
-export interface AcceptedPlatform {
-	platform: "openai" | "google" | "anthropic" | "microsoft";
-	display_name: string;
-	trust_level: "verified" | "experimental";
-	public_keys: string[];
-	contact_url?: string;
 }
 
 export interface UcpService {
@@ -122,9 +112,23 @@ export interface UcpPaymentHandler {
 	config: UcpPaymentHandlerConfig;
 }
 
+/**
+ * Public signing key as an RFC 8037 OKP JWK (Ed25519), per the 2026-04-08
+ * `signing_key` schema. `algorithm` / `public_key` are the pre-M1 members,
+ * kept as permitted extra JWK members so existing verifiers keep working;
+ * removed with M5.
+ */
 export interface UcpSigningKey {
 	kid: string;
-	algorithm: string;
+	kty: "OKP";
+	crv: "Ed25519";
+	/** Raw 32-byte public key, base64url (no padding). */
+	x: string;
+	use: "sig";
+	alg: "EdDSA";
+	/** @deprecated pre-M1 member; read `kty`/`crv`/`alg` instead. */
+	algorithm: "ed25519";
+	/** @deprecated pre-M1 member (standard base64 of the raw key); read `x` instead. */
 	public_key: string;
 }
 

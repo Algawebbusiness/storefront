@@ -1,10 +1,10 @@
 /**
  * UCP capability definitions and capability negotiation.
  *
- * Capability definitions are enumerated objects (not bare strings) so that A4/A5
- * can extend the set with `dev.ucp.shopping.cart` / `.catalog` by adding entries
- * to ALL_BUSINESS_CAPABILITIES. Both `profile-builder.ts` and the negotiation
- * helpers below read from the same source of truth.
+ * Capability definitions are enumerated objects (not bare strings). Both
+ * `profile-builder.ts` and the negotiation helpers below read from
+ * ALL_BUSINESS_CAPABILITIES, so the profile and the per-response
+ * `ucp.capabilities` always agree.
  *
  * When a UCP agent connects, it provides its profile URL. We fetch the agent's
  * profile, extract its capabilities, and compute the intersection with our own
@@ -68,41 +68,16 @@ export const SHOPPING_CART: CapabilityDef = {
 	schema: "schemas/shopping/cart.json",
 };
 
-/**
- * Catalog capability — agent-facing product search, detail and category listing.
- * Coexists with the MCP `search_products` tool (REST + MCP transports advertised
- * side by side in the profile). Added in Phase A5.
+/*
+ * UCP M1 (docs/specs/ucp-2026-08-25.md): only capability IDs that exist in the
+ * 2026-04-08 specification are advertised. The former entries
+ * `dev.ucp.shopping.catalog` (the spec splits it into `catalog.search` /
+ * `catalog.lookup` with different operations), `dev.ucp.shopping.returns`
+ * (no spec capability) and `dev.ucp.shopping.loyalty` (promo codes are the
+ * `discount` extension; `dev.ucp.common.loyalty` is a different feature) were
+ * removed. The routes behind them still work; they are just not claimed as UCP
+ * capabilities until M3/M4 make them speak the spec shapes.
  */
-export const SHOPPING_CATALOG: CapabilityDef = {
-	id: "dev.ucp.shopping.catalog",
-	spec: "catalog",
-	schema: "schemas/shopping/catalog.json",
-};
-
-/**
- * Returns capability — OAuth-scoped agent can initiate an order return / refund
- * on behalf of a customer. Added in Phase C1. The accompanying REST endpoint
- * lives at `POST /api/ucp/rest/orders/:id/return` and requires the `order.return`
- * agent scope plus a customer-bound OAuth token.
- */
-export const SHOPPING_RETURNS: CapabilityDef = {
-	id: "dev.ucp.shopping.returns",
-	spec: "returns",
-	schema: "schemas/shopping/returns.json",
-	extends: SHOPPING_CHECKOUT.id,
-};
-
-/**
- * Loyalty capability — agent applies gift cards, vouchers, or membership
- * points to a cart. Added in Phase C10. Backed by Saleor's checkoutAddPromoCode
- * mutation (gift cards and vouchers share the endpoint).
- */
-export const SHOPPING_LOYALTY: CapabilityDef = {
-	id: "dev.ucp.shopping.loyalty",
-	spec: "loyalty",
-	schema: "schemas/shopping/loyalty.json",
-	extends: SHOPPING_DISCOUNT.id,
-};
 
 /** All capabilities advertised in /.well-known/ucp. */
 export const ALL_BUSINESS_CAPABILITIES: readonly CapabilityDef[] = [
@@ -110,9 +85,6 @@ export const ALL_BUSINESS_CAPABILITIES: readonly CapabilityDef[] = [
 	SHOPPING_FULFILLMENT,
 	SHOPPING_DISCOUNT,
 	SHOPPING_CART,
-	SHOPPING_CATALOG,
-	SHOPPING_RETURNS,
-	SHOPPING_LOYALTY,
 ];
 
 /** Map of capability ID → versions, derived from ALL_BUSINESS_CAPABILITIES. */

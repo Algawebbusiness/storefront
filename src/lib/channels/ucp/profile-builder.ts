@@ -5,12 +5,17 @@
  * This profile is the first thing any UCP-compatible agent reads to discover
  * what the business supports.
  *
- * Capability definitions live in `./capabilities.ts` so A4/A5 can extend the
- * advertised set without touching this builder.
+ * Capability definitions live in `./capabilities.ts`.
+ *
+ * UCP M1 "honest discovery" (docs/specs/ucp-2026-08-25.md): the profile claims
+ * only what the routes serve today — version 2026-04-08, the REST service, the
+ * spec-defined capability IDs, signing keys as JWKs — and validates against the
+ * vendored upstream schema (`./v2026-04-08/schemas`). Removed: the `mcp`
+ * service entry (`/mcp` does not speak UCP's MCP binding; M7) and
+ * `accepted_platforms` (publishing the agent allow-list with keys is a
+ * security non-goal; the registry still enforces it).
  */
 
-import { listActiveAgents } from "@/lib/commerce/identity/registry";
-import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 // Side-effect import: each payment handler self-registers with the registry.
 import "../handlers";
 import { buildPaymentHandlersForProfile } from "../shared/payment-handlers";
@@ -22,7 +27,7 @@ import {
 	UCP_VERSION,
 	type CapabilityDef,
 } from "./capabilities";
-import type { AcceptedPlatform, UcpCapability, UcpProfile, UcpRequestSigning, UcpSigningKey } from "./types";
+import type { UcpCapability, UcpProfile, UcpRequestSigning, UcpSigningKey } from "./types";
 
 /**
  * Published request-signing contract (B3). MUST match `verifySignedRequest`
@@ -50,10 +55,7 @@ const REQUEST_SIGNING: UcpRequestSigning = {
 /** Build the UCP business profile from environment configuration. */
 export async function buildUcpProfile(): Promise<UcpProfile> {
 	const baseUrl = process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000";
-	const [signingKeys, acceptedPlatforms] = await Promise.all([
-		collectSigningKeys(),
-		collectAcceptedPlatforms(),
-	]);
+	const signingKeys = await collectSigningKeys();
 
 	return {
 		ucp: {
@@ -66,14 +68,7 @@ export async function buildUcpProfile(): Promise<UcpProfile> {
 						spec: `${UCP_SPEC_BASE}/overview`,
 						transport: "rest",
 						endpoint: `${baseUrl}/api/ucp/rest`,
-						schema: `${UCP_SCHEMA_BASE}/services/shopping/openapi.json`,
-					},
-					{
-						version: UCP_VERSION,
-						spec: `${UCP_SPEC_BASE}/overview`,
-						transport: "mcp",
-						endpoint: `${baseUrl}/mcp`,
-						schema: `${UCP_SCHEMA_BASE}/services/shopping/openrpc.json`,
+						schema: `${UCP_SCHEMA_BASE}/services/shopping/rest.openapi.json`,
 					},
 				],
 			},
@@ -87,7 +82,6 @@ export async function buildUcpProfile(): Promise<UcpProfile> {
 
 		signing_keys: signingKeys,
 		request_signing: REQUEST_SIGNING,
-		...(acceptedPlatforms.length > 0 ? { accepted_platforms: acceptedPlatforms } : {}),
 	};
 }
 
@@ -100,60 +94,24 @@ function toUcpCapability(def: CapabilityDef): UcpCapability {
 	};
 }
 
+/** Standard base64 → base64url without padding (RFC 7515 §2), edge-safe. */
+function base64ToBase64url(b64: string): string {
+	return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The response-signing key as an Ed25519 OKP JWK (RFC 8037), plus the pre-M1 members. */
 async function collectSigningKeys(): Promise<UcpSigningKey[]> {
 	const [{ keyId }, publicKey] = await Promise.all([getSigningKey(), getPublicKeyBase64()]);
 	return [
 		{
 			kid: keyId,
+			kty: "OKP",
+			crv: "Ed25519",
+			x: base64ToBase64url(publicKey),
+			use: "sig",
+			alg: "EdDSA",
 			algorithm: "ed25519",
 			public_key: publicKey,
 		},
 	];
 }
-
-/**
- * Phase B8: derive `accepted_platforms[]` from the active agent registry.
- *
- * Group agents by platform, drop `custom` (used internally only — agents
- * outside the four named platforms aren't a "trusted public discovery"
- * signal), surface every agent's public_key for that platform.
- *
- * Returns an empty array when no agents are registered — the profile then
- * omits the `accepted_platforms` field entirely.
- */
-async function collectAcceptedPlatforms(): Promise<AcceptedPlatform[]> {
-	let agents: AgentIdentity[];
-	try {
-		agents = await listActiveAgents();
-	} catch {
-		return [];
-	}
-	if (agents.length === 0) return [];
-
-	const grouped = new Map<AcceptedPlatform["platform"], string[]>();
-	for (const agent of agents) {
-		if (agent.platform === "custom") continue;
-		if (!agent.public_key) continue; // legacy synthetic / unkeyed agents excluded
-		const existing = grouped.get(agent.platform) ?? [];
-		if (!existing.includes(agent.public_key)) existing.push(agent.public_key);
-		grouped.set(agent.platform, existing);
-	}
-
-	const out: AcceptedPlatform[] = [];
-	for (const [platform, public_keys] of grouped.entries()) {
-		out.push({
-			platform,
-			display_name: PLATFORM_DISPLAY[platform],
-			trust_level: "verified",
-			public_keys,
-		});
-	}
-	return out;
-}
-
-const PLATFORM_DISPLAY: Record<AcceptedPlatform["platform"], string> = {
-	openai: "OpenAI (ChatGPT)",
-	google: "Google (Gemini)",
-	anthropic: "Anthropic (Claude)",
-	microsoft: "Microsoft (Copilot)",
-};
