@@ -55,7 +55,7 @@ export interface ProtocolLineItem {
 }
 
 /**
- * Legacy nested totals shape used by ACP (`2026-01-30` spec) and a few internal
+ * Legacy nested totals shape used by the experimental ACP adapter and a few internal
  * call sites. New code should prefer `UcpTotals` (Phase A8).
  */
 export interface ProtocolTotals {

@@ -1,8 +1,16 @@
 /**
  * ACP (Agentic Commerce Protocol) types.
  *
- * Based on: https://agenticcommerce.dev/docs
- * Spec version: 2026-01-30
+ * EXPERIMENTAL — NOT ACP-CONFORMANT. This is an ACP-inspired custom API, not
+ * wire-compatible with ACP 2026-01-30 or 2026-04-17 (paths, envelopes,
+ * statuses, totals, errors, idempotency and payment handlers all differ; see
+ * docs/specs/acp-2026-04-17.md §1.2). ACP is frozen (decision R4): the
+ * routes stay off unless ACP_ENABLED=true and no real agent platform is
+ * expected to call them. Do not extend this surface; the conformant rewrite
+ * waits for one of the un-freeze triggers in the spec (§8).
+ *
+ * Inspired by: https://agenticcommerce.dev/docs
+ * Spec version: 2026-01-30 (inspiration only — experimental, non-conformant)
  */
 
 import type { ProtocolMoney, ProtocolTotals, CheckoutStatus } from "../shared/types";

@@ -63,7 +63,7 @@
 
 Plus: `GET /api/ucp/rest/approvals/[id]` (B6, čerstvě přidaný) zůstává s `validateAgentApiKey` — je to read-only polling endpoint, agent identity tady stačí v základním tvaru.
 
-ACP routes (`/api/acp/*`) **nejsou v scope** této migrace — ACP má vlastní version cadence (2026-01-30), agent identity layer pro ACP je samostatný projekt (Phase E).
+ACP routes (`/api/acp/*`) **nejsou v scope** této migrace — ACP je od prosince 2026 **experimentální a zmrazené** (viz banner v sekci „Agentic Commerce Protocols“), agent identity layer pro ACP je samostatný projekt (Phase E).
 
 Catalog routes (`/api/ucp/rest/catalog/*`) jsou GET-only, scope `catalog.read`, žádné amount, žádné limity nad rate. Migrace je cosmetická (změna `validateAgentApiKey` → `verifyAgentRequest`) ale stále hodnotná pro audit log.
 
@@ -960,6 +960,8 @@ Po nastavení `NEXT_PUBLIC_SALEOR_API_URL` spustit `pnpm run generate`.
 ---
 
 ## Agentic Commerce Protocols (ACP + UCP)
+
+> ⚠️ **ACP je experimentální a ve výchozím stavu vypnuté** (rozhodnutí R4, `docs/specs/README.md`). Dnešní `/api/acp/*` je vlastní API jen inspirované ACP — není kompatibilní s žádnou verzí specifikace (2026-01-30 ani 2026-04-17). Zapíná se jen `ACP_ENABLED=true`; nerozšiřovat. Plán a spouštěče rozmrazení: `docs/specs/acp-2026-04-17.md`. Cesta do ChatGPT je dnes produktový feed (feedový kanál), ne ACP.
 
 Dva protokoly umožňující AI agentům (ChatGPT, Google Gemini) nakupovat programaticky.
 PRD: `saleor-agent-first-prd.md`
