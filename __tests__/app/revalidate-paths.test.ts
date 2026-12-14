@@ -14,6 +14,10 @@ vi.mock("@/lib/graphql", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/graphql")>()),
 	executeAuthenticatedGraphQL: gql.authed,
 }));
+// The cart actions act on the cookie cart through the visitor-cart session
+// helpers (WebMCP step 1); their Saleor calls are not under test here.
+const session = vi.hoisted(() => ({ setCurrentCartLineQuantity: vi.fn() }));
+vi.mock("@/lib/channels/storefront/session", () => session);
 vi.mock("next/headers", () => ({
 	cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {}, getAll: () => [] }),
 }));
@@ -38,15 +42,21 @@ describe("revalidatePath targets real routes", () => {
 	});
 
 	it("cart line update / delete (cart drawer)", async () => {
-		gql.authed.mockResolvedValue({
-			ok: true,
-			data: { checkoutLinesDelete: { checkout: { lines: [{}], channel: { slug: "default-channel" } } } },
-		});
+		session.setCurrentCartLineQuantity.mockResolvedValue({ ok: true, value: { id: "chk", cart: {} } });
 		const { deleteCartLine, updateCartLineQuantity } = await import("@/ui/components/cart/actions");
-		await deleteCartLine("chk", "line");
-		await updateCartLineQuantity("chk", "line", 2);
+		await deleteCartLine("default-channel", "line");
+		await updateCartLineQuantity("default-channel", "line", 2);
 		assertOnlyRealRoutes();
 		expect(revalidatePath).toHaveBeenCalledWith("/[channel]/(main)/cart", "page");
+		// The cart comes from the cookie, never from the client.
+		expect(session.setCurrentCartLineQuantity).toHaveBeenCalledWith("default-channel", {
+			lineId: "line",
+			quantity: 0,
+		});
+		expect(session.setCurrentCartLineQuantity).toHaveBeenCalledWith("default-channel", {
+			lineId: "line",
+			quantity: 2,
+		});
 	});
 
 	it("account address book", async () => {

@@ -12,6 +12,18 @@ export function getDefaultChannel(): string {
 	return DEFAULT_CHANNEL;
 }
 
+/**
+ * How a call reaches Saleor. By default `saleorQuery` uses the global `fetch`
+ * at app/anonymous trust level. A channel adapter acting for a storefront
+ * visitor passes the visitor's own session-aware fetch instead (the Saleor
+ * auth SDK's `fetchWithAuth`), so Saleor applies its own rules to checkouts
+ * attached to a signed-in customer. The core never builds one itself: that
+ * needs the framework's cookies.
+ */
+export interface SaleorTransport {
+	fetch: (input: string, init: RequestInit) => Promise<Response>;
+}
+
 export async function saleorQuery<T = unknown>(
 	query: string,
 	variables: Record<string, unknown> = {},
@@ -22,6 +34,8 @@ export async function saleorQuery<T = unknown>(
 		 * Omit for anonymous/public reads. Used by ownership-scoped routes.
 		 */
 		authToken?: string;
+		/** Session-aware fetch used instead of the global one ({@link SaleorTransport}). */
+		transport?: SaleorTransport;
 	} = {},
 ): Promise<
 	| { ok: true; data: T }
@@ -43,7 +57,8 @@ export async function saleorQuery<T = unknown>(
 	}
 
 	try {
-		const res = await fetch(SALEOR_API_URL, {
+		const doFetch = opts.transport?.fetch ?? fetch;
+		const res = await doFetch(SALEOR_API_URL, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",

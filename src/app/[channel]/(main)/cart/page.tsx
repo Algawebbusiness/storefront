@@ -92,7 +92,7 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 								<div className="text-sm font-bold">
 									{t("quantity")}: {item.quantity}
 								</div>
-								<DeleteLineButton checkoutId={checkoutId} lineId={item.id} />
+								<DeleteLineButton channel={params.channel} lineId={item.id} />
 							</div>
 						</div>
 					</li>

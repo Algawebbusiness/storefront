@@ -20,7 +20,7 @@
  * in the successful result as `errors` (messages), next to whatever checkout
  * Saleor returned.
  */
-import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { saleorQuery, type SaleorTransport } from "@/lib/commerce/saleor/client";
 import {
 	CHECKOUT_ADD_PROMO_CODE_MUTATION,
 	CHECKOUT_BILLING_ADDRESS_UPDATE_MUTATION,
@@ -146,9 +146,23 @@ export function joinErrors(errors: string[]): string {
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
-/** Fetch a checkout by ID without an ownership check (re-reads after an owned mutation). */
-export async function fetchCheckout(id: string): Promise<UpstreamResult<CheckoutSnapshot | null>> {
-	const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
+/**
+ * `saleorQuery` through `transport` when one is given. Without one the call
+ * keeps its two-argument form, which the existing route tests assert on.
+ */
+export function queryVia<T>(query: string, variables: Record<string, unknown>, transport?: SaleorTransport) {
+	return transport ? saleorQuery<T>(query, variables, { transport }) : saleorQuery<T>(query, variables);
+}
+
+/**
+ * Fetch a checkout by ID without an ownership check (re-reads after an owned
+ * mutation; the visitor-cart service applies its own ownership rule).
+ */
+export async function fetchCheckout(
+	id: string,
+	transport?: SaleorTransport,
+): Promise<UpstreamResult<CheckoutSnapshot | null>> {
+	const result = await queryVia<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id }, transport);
 	if (!result.ok) return upstream(result.error);
 	return { ok: true, value: result.data.checkout ? snapshotOf(result.data.checkout) : null };
 }
@@ -231,10 +245,15 @@ export interface CreateCheckoutInput {
 }
 
 /** One `checkoutCreate`. Bind the result with `updateCheckoutMetadata` next. */
-export async function createCheckout(input: CreateCheckoutInput): Promise<CheckoutMutationResult> {
-	const result = await saleorQuery<CheckoutCreateData>(CHECKOUT_CREATE_MUTATION, {
-		input: { channel: input.channel, lines: input.lines, ...(input.email && { email: input.email }) },
-	});
+export async function createCheckout(
+	input: CreateCheckoutInput,
+	transport?: SaleorTransport,
+): Promise<CheckoutMutationResult> {
+	const result = await queryVia<CheckoutCreateData>(
+		CHECKOUT_CREATE_MUTATION,
+		{ input: { channel: input.channel, lines: input.lines, ...(input.email && { email: input.email }) } },
+		transport,
+	);
 	if (!result.ok) return upstream(result.error);
 	return mutation(result.data.checkoutCreate.checkout, result.data.checkoutCreate.errors);
 }
