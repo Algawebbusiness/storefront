@@ -42,9 +42,33 @@ export const ACCESS_TOKEN_TTL = parseInt(process.env.OAUTH_ACCESS_TOKEN_TTL || "
 export const REFRESH_TOKEN_TTL = parseInt(process.env.OAUTH_REFRESH_TOKEN_TTL || "2592000", 10);
 export const AUTH_CODE_TTL = 5 * 60 * 1000; // 5 minutes in ms
 
-/** Allowed scopes of a client id (static or metadata-document), from `OAUTH_CLIENT_SCOPES`. */
-export function allowedScopesFor(clientId: string): OAuthScope[] {
-	return parseClientScopes()(clientId);
+/**
+ * Scopes a metadata-document client may be granted unless
+ * `OAUTH_CIMD_DEFAULT_SCOPES` says otherwise: everything an MCP host needs to
+ * shop and show orders, but no write access to the customer's address book.
+ */
+export const CIMD_DEFAULT_SCOPES: readonly OAuthScope[] = ["profile", "checkout", "orders"];
+
+/**
+ * Allowed scopes of a metadata-document client: its own `OAUTH_CLIENT_SCOPES`
+ * entry when the operator listed it, else `OAUTH_CIMD_DEFAULT_SCOPES`
+ * (space- or comma-separated; set but naming no valid scope → none, fail
+ * closed), else {@link CIMD_DEFAULT_SCOPES}. Anyone can publish a document, so
+ * unlisted clients do not get every scope the way unlisted registered ones do.
+ */
+export function cimdAllowedScopes(clientId: string): OAuthScope[] {
+	const listed = parseClientScopes()(clientId);
+	if (listed) return listed;
+	const raw = process.env.OAUTH_CIMD_DEFAULT_SCOPES?.trim();
+	if (!raw) return [...CIMD_DEFAULT_SCOPES];
+	const names = raw.split(/[\s,]+/);
+	const scopes = VALID_SCOPES.filter((s) => names.includes(s));
+	if (scopes.length === 0) {
+		console.error(
+			"[OAuth] OAUTH_CIMD_DEFAULT_SCOPES names no valid scope — metadata-document clients get none",
+		);
+	}
+	return scopes;
 }
 
 /**
@@ -54,16 +78,17 @@ export function allowedScopesFor(clientId: string): OAuthScope[] {
  * because that format already re-joins everything after the 2nd colon into
  * the redirect URIs (`https:` contains one).
  *
- * - variable unset/empty → every client keeps all scopes (previous behaviour);
- * - client not listed → all scopes;
+ * The returned lookup gives `null` for a client the variable does not list
+ * (callers apply their default: all scopes for registered clients,
+ * {@link cimdAllowedScopes} for metadata-document ones):
+ * - variable unset/empty → no client listed;
  * - unknown scope names are ignored;
  * - malformed JSON → fail closed: every client gets NO scopes (consent then
  *   refuses), so a typo cannot silently widen access.
  */
-function parseClientScopes(): (clientId: string) => OAuthScope[] {
-	const all = (): OAuthScope[] => [...VALID_SCOPES];
+function parseClientScopes(): (clientId: string) => OAuthScope[] | null {
 	const raw = process.env.OAUTH_CLIENT_SCOPES?.trim();
-	if (!raw) return all;
+	if (!raw) return () => null;
 
 	let parsed: unknown;
 	try {
@@ -78,7 +103,7 @@ function parseClientScopes(): (clientId: string) => OAuthScope[] {
 
 	const table = parsed as Record<string, unknown>;
 	return (clientId) => {
-		if (!Object.prototype.hasOwnProperty.call(table, clientId)) return all();
+		if (!Object.prototype.hasOwnProperty.call(table, clientId)) return null;
 		const value = table[clientId];
 		const names = Array.isArray(value)
 			? value.filter((v): v is string => typeof v === "string")
@@ -122,7 +147,7 @@ function parseClients(): Map<string, OAuthClient> {
 			client_secret_hash: secretHash,
 			redirect_uris: redirectUris,
 			name: clientId, // Display name defaults to client_id
-			allowed_scopes: scopesFor(clientId),
+			allowed_scopes: scopesFor(clientId) ?? [...VALID_SCOPES],
 			token_endpoint_auth_method: "client_secret_post",
 			grant_types: ["authorization_code", "refresh_token"],
 		});

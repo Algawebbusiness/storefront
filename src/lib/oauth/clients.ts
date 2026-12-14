@@ -4,7 +4,7 @@
  * 2026-07-28: pre-registered, then CIMD; dynamic registration is not offered).
  */
 
-import { allowedScopesFor, getClient, type OAuthClient } from "./config";
+import { cimdAllowedScopes, getClient, type OAuthClient } from "./config";
 import { isCimdClientId, resolveCimdClient } from "./cimd";
 
 export type ClientResolution =
@@ -27,7 +27,7 @@ export async function resolveClient(clientId: string, ctx: { ip: string }): Prom
 			client_secret_hash: "",
 			redirect_uris: client.redirect_uris,
 			name: client.name,
-			allowed_scopes: allowedScopesFor(client.client_id),
+			allowed_scopes: cimdAllowedScopes(client.client_id),
 			token_endpoint_auth_method: "none",
 			grant_types: client.grant_types,
 			metadata_document: { host: client.host, logo: client.logo },

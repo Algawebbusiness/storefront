@@ -84,12 +84,18 @@ function pkce() {
 	return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
 }
 
-async function consentFor(routes: Routes, clientId: string, redirectUri: string, challenge: string) {
+async function consentFor(
+	routes: Routes,
+	clientId: string,
+	redirectUri: string,
+	challenge: string,
+	scope = "profile checkout",
+) {
 	return routes.consent.POST(
 		form("/oauth/consent", {
 			client_id: clientId,
 			redirect_uri: redirectUri,
-			scope: "profile checkout",
+			scope,
 			state: "st-1",
 			code_challenge: challenge,
 			code_challenge_method: "S256",
@@ -117,10 +123,14 @@ describe("OAuth with a Client ID Metadata Document client", () => {
 		vi.stubEnv("OAUTH_CLIENT_AGENT_MAPPING", "");
 		vi.stubEnv("OAUTH_CIMD_ENABLED", "");
 		vi.stubEnv("OAUTH_CIMD_ALLOWED_HOSTS", "");
+		vi.stubEnv("OAUTH_CIMD_DEFAULT_SCOPES", "");
 		vi.stubEnv("AGENT_REGISTRY_JSON", "");
 		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", ORIGIN);
 	});
-	afterEach(() => vi.unstubAllEnvs());
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.useRealTimers();
+	});
 
 	it("consent → code → tokens → refresh → revoke, without a client secret", async () => {
 		const routes = await load();
@@ -254,6 +264,72 @@ describe("OAuth with a Client ID Metadata Document client", () => {
 		);
 		expect(off.status).toBe(401);
 		expect(docMock.fetches).toBe(1);
+	});
+
+	it("grants metadata-document clients the CIMD default scopes unless the operator says otherwise", async () => {
+		const grant = async (requested: string) => {
+			const routes = await load();
+			const { verifier, challenge } = pkce();
+			const consent = await consentFor(routes, CIMD_ID, CIMD_REDIRECT, challenge, requested);
+			if (consent.status !== 307) return `consent ${consent.status}`;
+			const code = new URL(consent.headers.get("location") ?? "").searchParams.get("code") ?? "";
+			const res = await routes.token.POST(
+				form("/oauth/token", {
+					grant_type: "authorization_code",
+					client_id: CIMD_ID,
+					code,
+					redirect_uri: CIMD_REDIRECT,
+					code_verifier: verifier,
+				}),
+			);
+			return ((await res.json()) as { scope: string }).scope;
+		};
+
+		// Default: no write access to the customer's address book.
+		expect(await grant("profile checkout orders addresses")).toBe("profile checkout orders");
+		expect(await grant("addresses")).toBe("consent 400");
+
+		vi.stubEnv("OAUTH_CIMD_DEFAULT_SCOPES", "profile");
+		expect(await grant("profile checkout")).toBe("profile");
+
+		vi.stubEnv("OAUTH_CIMD_DEFAULT_SCOPES", "nonsense");
+		expect(await grant("profile")).toBe("consent 400");
+
+		vi.stubEnv("OAUTH_CLIENT_SCOPES", JSON.stringify({ [CIMD_ID]: ["profile", "addresses"] }));
+		expect(await grant("profile checkout addresses")).toBe("profile addresses");
+	});
+
+	it("does not throttle a metadata-document client as one client across all of its users", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-14T10:00:00Z"));
+		const routes = await load();
+		const attempt = (clientId: string, ip: number, extra: Record<string, string> = {}) =>
+			routes.token.POST(
+				form(
+					"/oauth/token",
+					{
+						grant_type: "authorization_code",
+						client_id: clientId,
+						code: "c",
+						redirect_uri: CIMD_REDIRECT,
+						code_verifier: "v",
+						...extra,
+					},
+					{ "cf-connecting-ip": `198.51.${Math.floor(ip / 250)}.${ip % 250}` },
+				),
+			);
+
+		const publicStatuses = new Set<number>();
+		for (let i = 0; i < 130; i++) publicStatuses.add((await attempt(CIMD_ID, i)).status);
+		expect([...publicStatuses]).toEqual([400]);
+
+		// A registered client keeps its per-client budget against secret guessing.
+		const staticStatuses: number[] = [];
+		for (let i = 0; i < 121; i++) {
+			staticStatuses.push((await attempt(STATIC_ID, 1000 + i, { client_secret: "wrong" })).status);
+		}
+		expect(staticStatuses.slice(0, 120).every((s) => s === 401)).toBe(true);
+		expect(staticStatuses[120]).toBe(429);
 	});
 
 	it("registered clients still authenticate with their secret", async () => {

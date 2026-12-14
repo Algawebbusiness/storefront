@@ -398,10 +398,11 @@
 		"unverifiedApp": "Unverified app",
 		"statedName": "It calls itself “{name}”. The store has not verified this name or logo.",
 		"publishedBy": "Its description is published on {host}. Only that domain is confirmed.",
+		"clientIdUrl": "Identifier (the address its description was read from):",
 		"redirectsTo": "After you approve, the access goes to",
 		"deviceApp": "an app on this computer ({target})",
 		"deviceWarning": "The domain above cannot confirm which app on this computer receives the access. Continue only if you started this sign-in yourself just now.",
-		"otherDomainWarning": "The access goes to {target}, a different domain than {host}. Continue only if you expect that."
+		"otherDomainWarning": "The access goes to {target}, not to {host} itself. Continue only if you expect that."
 	},
 	"pagination": {
 		"previous": "Previous",

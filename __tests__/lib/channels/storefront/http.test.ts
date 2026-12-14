@@ -90,6 +90,50 @@ describe("readJsonBody", () => {
 		const bad = await readJsonBody(req("POST", { "content-type": "application/json" }, "{nope"));
 		expect(!bad.ok && bad.response.status).toBe(400);
 	});
+
+	it("stops reading a body without Content-Length once it passes the limit", async () => {
+		let pulled = 0;
+		let cancelled = false;
+		const endless = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				controller.enqueue(new Uint8Array(1024).fill(0x20));
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const request = new Request(URL_, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: endless,
+			duplex: "half",
+		} as RequestInit & { duplex: "half" });
+		const r = await readJsonBody(request);
+		expect(!r.ok && r.response.status).toBe(413);
+		expect(pulled).toBeLessThan(8);
+		expect(cancelled).toBe(true);
+	});
+
+	it("reads a streamed body within the limit", async () => {
+		const chunks = ['{"variantId":', '"UHJvZHVjdFZhcmlhbnQ6MQ==",', '"quantity":2}'];
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				for (const c of chunks) controller.enqueue(new TextEncoder().encode(c));
+				controller.close();
+			},
+		});
+		const request = new Request(URL_, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: stream,
+			duplex: "half",
+		} as RequestInit & { duplex: "half" });
+		expect(await readJsonBody(request)).toEqual({
+			ok: true,
+			value: { variantId: "UHJvZHVjdFZhcmlhbnQ6MQ==", quantity: 2 },
+		});
+	});
 });
 
 describe("helpers", () => {

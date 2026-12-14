@@ -82,17 +82,8 @@ export async function POST(request: Request) {
 
 	// ── Brute-force protection on client_secret / code / refresh guessing (CWE-307) ──
 	const ip = clientIp(request);
-	const [ipLimit, clientLimit] = await Promise.all([
-		rateLimit(`token:ip:${ip}`, 60, 60), // 60 / min per IP
-		rateLimit(`token:client:${client_id}`, 120, 60), // 120 / min per client
-	]);
-	if (!ipLimit.allowed || !clientLimit.allowed) {
-		const retry = Math.max(ipLimit.retryAfterSeconds, clientLimit.retryAfterSeconds);
-		return Response.json(
-			{ error: "slow_down", error_description: "Too many token requests" },
-			{ status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(retry) } },
-		);
-	}
+	const ipLimit = await rateLimit(`token:ip:${ip}`, 60, 60); // 60 / min per IP
+	if (!ipLimit.allowed) return slowDown(ipLimit.retryAfterSeconds);
 
 	// ── Validate client credentials ──
 
@@ -109,7 +100,15 @@ export async function POST(request: Request) {
 		if (client_secret !== undefined || request.headers.has("authorization")) {
 			return errorResponse("invalid_client", "This client is public and must not authenticate", 401);
 		}
+		// No per-client budget here: a public client (one client_id shared by
+		// every user of, say, VS Code) has no secret to guess, codes are
+		// single-use and PKCE-bound, and anyone could spend that budget for all.
 	} else {
+		// Registered clients keep a per-client budget against secret guessing
+		// spread over many IPs. Counted only for known clients, so unknown ids
+		// cannot grow the counter space.
+		const clientLimit = await rateLimit(`token:client:${client_id}`, 120, 60); // 120 / min per client
+		if (!clientLimit.allowed) return slowDown(clientLimit.retryAfterSeconds);
 		if (!client_secret || typeof client_secret !== "string") {
 			return errorResponse("invalid_client", "client_id and client_secret are required", 401);
 		}
@@ -335,4 +334,11 @@ async function handleRefreshTokenGrant(body: TokenRequest, client: OAuthClient, 
 
 function errorResponse(error: string, description: string, status: number): Response {
 	return Response.json({ error, error_description: description }, { status, headers: NO_STORE_HEADERS });
+}
+
+function slowDown(retryAfterSeconds: number): Response {
+	return Response.json(
+		{ error: "slow_down", error_description: "Too many token requests" },
+		{ status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(retryAfterSeconds) } },
+	);
 }

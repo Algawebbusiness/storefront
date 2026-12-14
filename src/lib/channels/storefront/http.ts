@@ -123,6 +123,35 @@ export function commerceErrorResponse(error: CommerceError): Response {
 
 export type BodyResult = { ok: true; value: unknown } | { ok: false; response: Response };
 
+/**
+ * The body as text, or null once it passes `maxBytes`. Reads the stream and
+ * stops at the limit, so a chunked body without Content-Length is never
+ * buffered whole.
+ */
+async function readCappedText(request: Request, maxBytes: number): Promise<string | null> {
+	if (!request.body) return "";
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel().catch(() => undefined);
+			return null;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(bytes);
+}
+
 /** Read a small `application/json` body. */
 export async function readJsonBody(request: Request): Promise<BodyResult> {
 	const type = (request.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
@@ -132,14 +161,14 @@ export async function readJsonBody(request: Request): Promise<BodyResult> {
 			response: errorResponse(415, "unsupported_media_type", "Send the body as application/json"),
 		};
 	}
+	const tooLarge = (): BodyResult => ({
+		ok: false,
+		response: errorResponse(413, "payload_too_large", "Request body too large"),
+	});
 	const declared = Number(request.headers.get("content-length"));
-	if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-		return { ok: false, response: errorResponse(413, "payload_too_large", "Request body too large") };
-	}
-	const text = await request.text();
-	if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-		return { ok: false, response: errorResponse(413, "payload_too_large", "Request body too large") };
-	}
+	if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooLarge();
+	const text = await readCappedText(request, MAX_BODY_BYTES);
+	if (text === null) return tooLarge();
 	try {
 		return { ok: true, value: JSON.parse(text) as unknown };
 	} catch {

@@ -2,9 +2,9 @@ import { headers } from "next/headers";
 import { getTranslations, getLocale } from "next-intl/server";
 import { validateRedirectUri } from "@/lib/oauth/config";
 import { resolveClient } from "@/lib/oauth/clients";
-import { describeRedirect } from "@/lib/oauth/consent-display";
+import { consentScopes, describeRedirect } from "@/lib/oauth/consent-display";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
-import { validateScopes, parseScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
+import { validateScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { publicOriginFor, validateResource } from "@/lib/oauth/discovery";
 import { brandConfig } from "@/config/brand";
@@ -127,6 +127,12 @@ export default async function AuthorizePage({
 		errors.push("redirect_uri is not registered for this client");
 	}
 
+	// List only what consent will grant: the requested scopes this client may have.
+	const scopes = client && scope && validateScopes(scope) ? consentScopes(scope, client.allowed_scopes) : [];
+	if (client && scope && validateScopes(scope) && scopes.length === 0) {
+		errors.push("None of the requested scopes is allowed for this client");
+	}
+
 	// ── Show error page if validation failed ──
 	// NEVER redirect to an unvalidated redirect_uri with error info
 
@@ -151,7 +157,6 @@ export default async function AuthorizePage({
 
 	// ── Render login + consent form ──
 
-	const scopes = parseScopes(scope!);
 	const metadataDocument = client!.metadata_document;
 	// For a metadata-document client the confirmed identity is its host; its name is only a claim.
 	const clientName = metadataDocument ? metadataDocument.host : client!.name;
@@ -194,6 +199,9 @@ export default async function AuthorizePage({
 							</div>
 							<p>{t("statedName", { name: client!.name })}</p>
 							<p>{t("publishedBy", { host: metadataDocument.host })}</p>
+							<p className="break-all">
+								{t("clientIdUrl")} <span className="font-mono text-xs">{client!.client_id}</span>
+							</p>
 							{redirect ? (
 								<div>
 									<p className="text-xs tracking-wide uppercase opacity-80">{t("redirectsTo")}</p>

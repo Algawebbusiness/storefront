@@ -5,25 +5,32 @@
  */
 
 import { isLoopbackRedirect } from "./cimd";
+import { parseScopes, type OAuthScope } from "./scopes";
 
 export interface RedirectDisplay {
 	/** "web": an https site; "device": a loopback or private-use-scheme app on this computer. */
 	kind: "web" | "device";
-	/** Host (punycode for IDNs, so look-alike names stay visible) or the app scheme. */
+	/** Host with a non-default port (punycode for IDNs, so look-alike names stay visible) or the app scheme. */
 	target: string;
-	/** For "web": whether the target is the client_id host or shares it as a parent/sub-domain. */
+	/**
+	 * For "web": whether the target is exactly the client_id host. No
+	 * parent/sub-domain match: without a public-suffix list, a shared parent
+	 * (github.io, co.uk) would pass for "the same site".
+	 */
 	sameSiteAsClient: boolean;
 }
 
 export function describeRedirect(redirectUri: string, clientHost: string): RedirectDisplay {
 	const url = new URL(redirectUri);
 	if (url.protocol === "https:") {
-		const host = url.hostname;
-		const sameSiteAsClient =
-			host === clientHost || host.endsWith(`.${clientHost}`) || clientHost.endsWith(`.${host}`);
-		return { kind: "web", target: host, sameSiteAsClient };
+		return { kind: "web", target: url.host, sameSiteAsClient: url.host === clientHost };
 	}
 	if (isLoopbackRedirect(redirectUri))
 		return { kind: "device", target: url.hostname, sameSiteAsClient: false };
 	return { kind: "device", target: url.protocol.replace(/:$/, ""), sameSiteAsClient: false };
+}
+
+/** The scopes the consent screen lists: those requested that this client may be granted. */
+export function consentScopes(requested: string, allowed: readonly OAuthScope[]): OAuthScope[] {
+	return parseScopes(requested).filter((s) => allowed.includes(s));
 }
