@@ -56,10 +56,17 @@ wait_for "http://127.0.0.1:$FAKE_PORT/healthz" 30
 
 export NEXT_PUBLIC_SALEOR_API_URL="http://127.0.0.1:$FAKE_PORT/graphql/"
 export NEXT_PUBLIC_STOREFRONT_URL="$ORIGIN"
+# The build prerenders /[channel]/** and needs at least one channel; the
+# public demo API behind SALEOR_UPSTREAM_URL serves "default-channel".
+export NEXT_PUBLIC_DEFAULT_CHANNEL="${UCP_CONFORMANCE_CHANNEL:-default-channel}"
 export UCP_ENABLED=true
 export UCP_CONFORMANCE_MODE=true
 if [ -z "${SKIP_BUILD:-}" ]; then
-	(cd "$ROOT" && pnpm run build) >"$OUT/next-build.log" 2>&1
+	if ! (cd "$ROOT" && pnpm run build) >"$OUT/next-build.log" 2>&1; then
+		echo "next build failed; last lines of $OUT/next-build.log:" >&2
+		tail -40 "$OUT/next-build.log" >&2
+		exit 1
+	fi
 fi
 
 UCP_SIGNING_KEY_ES256="$(node "$ROOT/scripts/generate-signing-keys.mjs" --es256-only |
@@ -67,7 +74,7 @@ UCP_SIGNING_KEY_ES256="$(node "$ROOT/scripts/generate-signing-keys.mjs" --es256-
 export UCP_SIGNING_KEY_ES256
 (cd "$ROOT" && pnpm exec next start -p "$PORT") >"$OUT/next-start.log" 2>&1 &
 pids+=($!)
-wait_for "$ORIGIN/.well-known/ucp" 60
+wait_for "$ORIGIN/.well-known/ucp" 60 || { tail -40 "$OUT/next-start.log" >&2; exit 1; }
 
 status=0
 run_suite() { # version, label, extra runner args...

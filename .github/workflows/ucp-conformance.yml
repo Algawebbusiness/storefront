@@ -31,7 +31,9 @@ env:
   CONFORMANCE_REPO: Universal-Commerce-Protocol/conformance
   CONFORMANCE_REF: a159819034821d7e6d393f3e86820eb7fa550c01
   PYTHON_SDK_REPO: Universal-Commerce-Protocol/python-sdk
-  PYTHON_SDK_REF: ff672a3682b59158244d1085dfdf5505198e9cc2
+  # Same SDK the suite's own CI uses (tag v2026-04-08-6); newer SDK commits
+  # moved to a single _generated module the suite cannot import.
+  PYTHON_SDK_REF: 51bf73cec92cfe321a9282b8f49fc8f647068c2e
   # Read-only forwarding target for prerendered pages (public demo API).
   SALEOR_UPSTREAM_URL: https://storefront1.saleor.cloud/graphql/
 
