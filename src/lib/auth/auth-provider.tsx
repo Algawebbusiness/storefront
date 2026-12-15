@@ -66,6 +66,9 @@ const makeUrqlClient = () => {
 
 	return createClient({
 		url: saleorApiUrl,
+		// urql 5 sends short queries as GET by default; Saleor answers GET with
+		// its Playground HTML instead of data (checkout then has no countries).
+		preferGetMethod: false,
 		suspense: true,
 		requestPolicy: "cache-first",
 		fetch: withRetry(authFetch) as typeof fetch,

@@ -31,6 +31,10 @@ beforeEach(() => {
 	vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "https://shop.example");
 	vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
 	vi.stubEnv("UCP_CONFORMANCE_MODE", "");
+	// Isolate from signing keys exported in the developer's shell.
+	vi.stubEnv("UCP_SIGNING_PRIVATE_KEY", "");
+	vi.stubEnv("UCP_SIGNING_PUBLIC_KEY", "");
+	vi.stubEnv("UCP_SIGNING_KEY_ID", "");
 });
 
 afterEach(() => {
