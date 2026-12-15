@@ -1,29 +1,12 @@
 /**
  * UCP REST — Cancel Cart (`POST /carts/{id}/cancel`), both releases.
- * Returns the cart as it was; afterwards the cart is `not_found`.
- * `Idempotency-Key` is required, as for cancel checkout.
+ * `Idempotency-Key` is required.
+ *
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { cancelUcpCart } from "@/lib/channels/ucp/cart/operations";
-import { CART } from "@/lib/channels/ucp/registry";
+import { CANCEL_CART } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-interface CartParams {
-	id: string;
-}
-
-export const POST = withUcpOperation<CartParams>(
-	{
-		operation: "cancel_cart",
-		action: "cart.cancel",
-		scope: "cart.update",
-		root: CART,
-		mutating: true,
-		idempotencyRequired: true,
-		resourceId: (p) => p.id,
-	},
-	(ctx) =>
-		cancelUcpCart(
-			{ version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller },
-			ctx.params.id,
-		),
-);
+export const POST = withUcpOperation(CANCEL_CART);

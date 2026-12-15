@@ -1,32 +1,13 @@
 /**
- * UCP REST — Get Order (`GET /orders/{id}`), both releases.
+ * UCP REST — Get Order (`GET /orders/{id}`), both releases. Gated by identity
+ * linking: the buyer's `dev.ucp.shopping.order:read`, or the platform that
+ * completed the checkout.
  *
- * The current-state snapshot of an order, readable by the platform that
- * completed its checkout or by the buyer through identity linking
- * (`dev.ucp.shopping.order:read`). Without a buyer token, any other order is
- * 401 `identity_required`; with one, it is `not_found` (`getUcpOrder`).
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { ORDER_READ_SCOPE } from "@/lib/channels/ucp/identity";
-import { getUcpOrder } from "@/lib/channels/ucp/order/operations";
-import { ORDER } from "@/lib/channels/ucp/registry";
+import { GET_ORDER } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-interface OrderParams {
-	id: string;
-}
-
-export const GET = withUcpOperation<OrderParams>(
-	{
-		operation: "get_order",
-		action: "order.read",
-		scope: "order.read",
-		identityScopes: [ORDER_READ_SCOPE],
-		root: ORDER,
-		resourceId: (p) => p.id,
-	},
-	(ctx) =>
-		getUcpOrder(
-			{ request: ctx.request, version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller },
-			ctx.params.id,
-		),
-);
+export const GET = withUcpOperation(GET_ORDER);

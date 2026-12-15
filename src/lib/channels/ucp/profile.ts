@@ -22,6 +22,7 @@
 import "../handlers";
 import { buildChargeablePaymentHandlers } from "../shared/payment-handlers";
 import { publishedSigningKeys } from "../shared/signing";
+import { UCP_MCP_PATH } from "@/lib/oauth/discovery";
 import { identityLinkingConfig } from "./identity";
 import { type CapabilityMap, IDENTITY_LINKING, profileCapabilities } from "./registry";
 import type { UcpPaymentHandler, UcpSigningKey } from "./types";
@@ -32,7 +33,7 @@ export const SHOPPING_SERVICE = "dev.ucp.shopping";
 export interface UcpServiceEntry {
 	version: UcpVersion;
 	spec: string;
-	transport: "rest";
+	transport: "rest" | "mcp";
 	endpoint: string;
 	schema: string;
 }
@@ -89,6 +90,14 @@ export async function buildBusinessProfile(
 						transport: "rest",
 						endpoint: `${storefrontBase()}/api/ucp/rest`,
 						schema: `${release}/services/shopping/rest.openapi.json`,
+					},
+					// The 13 spec tools (mcp.openrpc.json) at /api/ucp/mcp.
+					{
+						version,
+						spec: `${release}/specification/overview/`,
+						transport: "mcp",
+						endpoint: `${storefrontBase()}${UCP_MCP_PATH}`,
+						schema: `${release}/services/shopping/mcp.openrpc.json`,
 					},
 				],
 			},

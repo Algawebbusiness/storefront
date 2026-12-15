@@ -84,6 +84,13 @@ describe.each([["2026-08-25"], ["2026-04-08"]] as const)("the %s profile", (vers
 				endpoint: "https://shop.example/api/ucp/rest",
 				schema: `https://ucp.dev/${version}/services/shopping/rest.openapi.json`,
 			},
+			{
+				version,
+				spec: `https://ucp.dev/${version}/specification/overview/`,
+				transport: "mcp",
+				endpoint: "https://shop.example/api/ucp/mcp",
+				schema: `https://ucp.dev/${version}/services/shopping/mcp.openrpc.json`,
+			},
 		]);
 		expect(Object.keys(profile.ucp.capabilities).sort()).toEqual([
 			"dev.ucp.common.identity_linking",

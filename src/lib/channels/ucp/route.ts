@@ -242,25 +242,30 @@ export async function replyToResponse(reply: UcpReply, requestId?: string, sign 
 	return new Response(body || null, { status: reply.status, headers });
 }
 
+/** An operation and its handler: one entry of the operation table (`operations.ts`). */
+export interface UcpOperationDef<P> {
+	op: UcpOperation<P>;
+	handler: UcpOperationHandler<P>;
+}
+
 /** Wrap a UCP REST operation. Use as the export of a route file. */
 export function withUcpOperation<P = Record<string, never>>(
-	op: UcpOperation<P>,
-	handler: UcpOperationHandler<P>,
+	def: UcpOperationDef<P>,
 ): (request: Request, ctx?: RouteContext<P>) => Promise<Response> {
 	return async (request, routeCtx) => {
 		const rawRequestId = request.headers.get("request-id");
 		const requestId = rawRequestId && REQUEST_ID_PATTERN.test(rawRequestId) ? rawRequestId : undefined;
-		const reply = await handle(op, handler, request, routeCtx);
-		return replyToResponse(reply, requestId, process.env.UCP_ENABLED === "true" && signsResponses(op));
+		const reply = await handleRest(def, request, routeCtx);
+		return replyToResponse(reply, requestId, process.env.UCP_ENABLED === "true" && signsResponses(def.op));
 	};
 }
 
-async function handle<P>(
-	op: UcpOperation<P>,
-	handler: UcpOperationHandler<P>,
+async function handleRest<P>(
+	def: UcpOperationDef<P>,
 	request: Request,
 	routeCtx: RouteContext<P> | undefined,
 ): Promise<UcpReply> {
+	const { op } = def;
 	if (process.env.UCP_ENABLED !== "true") {
 		return { status: 404, body: { code: "not_found", content: "UCP is not enabled on this store." } };
 	}
@@ -270,20 +275,9 @@ async function handle<P>(
 	// 2. Body.
 	let bodyText = "";
 	if (request.method !== "GET" && request.method !== "HEAD") {
-		try {
-			bodyText = await readBodyCapped(request, op.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES);
-		} catch (err) {
-			if (err instanceof BodyTooLargeError)
-				return transportError("request_too_large", "The request body is too large.");
-			return transportError("invalid_request", "The request body could not be read.");
-		}
-		if (bodyText.length > 0 && !isJsonContentType(request.headers.get("content-type"))) {
-			return transportError("unsupported_media_type", "Request bodies must be application/json.");
-		}
-	}
-	const digest = request.headers.get("content-digest");
-	if (digest !== null && !(await contentDigestMatches(digest, bodyText))) {
-		return transportError("digest_mismatch", "The Content-Digest header does not match the request body.");
+		const read = await readUcpBody(request, op.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES);
+		if (!read.ok) return read.reply;
+		bodyText = read.bodyText;
 	}
 
 	// 3. UCP-Agent.
@@ -291,23 +285,112 @@ async function handle<P>(
 	if (!agentHeader.ok) return transportError("invalid_profile_url", agentHeader.content, { continueUrl });
 
 	// 4. Authentication.
+	const authenticated = await authenticateUcpRequest(request, bodyText, agentHeader.profileUrl, continueUrl);
+	if (!authenticated.ok) return authenticated.reply;
+
+	const url = new URL(request.url);
+	return dispatchUcpOperation(def, {
+		request,
+		params,
+		bodyText,
+		profileUrl: agentHeader.profileUrl,
+		auth: authenticated.auth,
+		continueUrl,
+		idempotencyKey: request.headers.get("idempotency-key"),
+		fingerprint: `${request.method} ${url.pathname}${url.search}\n${bodyText}`,
+	});
+}
+
+/**
+ * Step 2 for a transport that reads the HTTP body itself (REST, the MCP
+ * binding): size cap (413), JSON content type (415), and a `Content-Digest`
+ * that must match when present (400 `digest_mismatch`), signed or not.
+ */
+export async function readUcpBody(
+	request: Request,
+	maxBytes: number = DEFAULT_MAX_BODY_BYTES,
+): Promise<{ ok: true; bodyText: string } | { ok: false; reply: UcpReply }> {
+	let bodyText: string;
+	try {
+		bodyText = await readBodyCapped(request, maxBytes);
+	} catch (err) {
+		if (err instanceof BodyTooLargeError)
+			return { ok: false, reply: transportError("request_too_large", "The request body is too large.") };
+		return { ok: false, reply: transportError("invalid_request", "The request body could not be read.") };
+	}
+	if (bodyText.length > 0 && !isJsonContentType(request.headers.get("content-type"))) {
+		return {
+			ok: false,
+			reply: transportError("unsupported_media_type", "Request bodies must be application/json."),
+		};
+	}
+	const digest = request.headers.get("content-digest");
+	if (digest !== null && !(await contentDigestMatches(digest, bodyText))) {
+		return {
+			ok: false,
+			reply: transportError("digest_mismatch", "The Content-Digest header does not match the request body."),
+		};
+	}
+	return { ok: true, bodyText };
+}
+
+/**
+ * Step 4: `verifyAgentRequest` with the UCP context for `profileUrl` (RFC 9421
+ * signature with keys from that profile and the profile-origin identity
+ * binding / OAuth with the UCP resource as audience / API key). An
+ * unauthenticated call becomes the conformance identity only in
+ * `UCP_CONFORMANCE_MODE` with a loopback profile. `bodyText` is the HTTP body
+ * the signature's `Content-Digest` covers.
+ */
+export async function authenticateUcpRequest(
+	request: Request,
+	bodyText: string,
+	profileUrl: string,
+	continueUrl: string,
+): Promise<{ ok: true; auth: AgentAuthSuccess } | { ok: false; reply: UcpReply }> {
 	const verified = await verifyAgentRequest(withBody(request, bodyText), {
 		expectedResource: ucpRestResource(publicOrigin(request)),
-		ucp: { profileUrl: agentHeader.profileUrl, resolveKeys: resolveSignerKeys },
+		ucp: { profileUrl, resolveKeys: resolveSignerKeys },
 	});
-	let auth: AgentAuthSuccess;
-	if (verified.ok) {
-		auth = { ...verified, profileUrl: agentHeader.profileUrl };
-	} else {
-		const unauthenticated =
-			verified.status === 401 && (verified.code === undefined || verified.code === "signature_missing");
-		const anonymous = unauthenticated ? conformanceIdentity(request, bodyText, agentHeader.profileUrl) : null;
-		if (!anonymous) return authFailureReply(verified, continueUrl, request);
-		auth = anonymous;
-	}
+	if (verified.ok) return { ok: true, auth: { ...verified, profileUrl } };
+	const unauthenticated =
+		verified.status === 401 && (verified.code === undefined || verified.code === "signature_missing");
+	const anonymous = unauthenticated ? conformanceIdentity(request, bodyText, profileUrl) : null;
+	if (!anonymous) return { ok: false, reply: authFailureReply(verified, continueUrl, request) };
+	return { ok: true, auth: anonymous };
+}
+
+/** One authenticated call of an operation, from whichever transport. */
+export interface UcpInvocation<P> {
+	/** The HTTP request (origin, identity challenges). */
+	request: Request;
+	params: P;
+	/** The operation's payload as text: the REST body, or the MCP tool's payload re-serialized. */
+	bodyText: string;
+	/** The payload already parsed (MCP); REST leaves it to be parsed after negotiation. */
+	body?: unknown;
+	profileUrl: string;
+	auth: AgentAuthSuccess;
+	continueUrl: string;
+	idempotencyKey: string | null;
+	/** What a replay must repeat exactly to be served the stored reply. */
+	fingerprint: string;
+}
+
+/**
+ * Steps 5–9 for an authenticated call: platform profile + negotiation, the
+ * root capability, idempotency, the guard chain and the handler. Shared by
+ * the REST routes and the MCP binding so both enforce the same rules.
+ */
+export async function dispatchUcpOperation<P>(
+	def: UcpOperationDef<P>,
+	inv: UcpInvocation<P>,
+): Promise<UcpReply> {
+	const { op, handler } = def;
+	const { request, params, bodyText, auth, continueUrl } = inv;
 
 	// 5. Platform profile + version.
-	const profile = await resolvePlatformProfile(agentHeader.profileUrl);
+	const profile = await resolvePlatformProfile(inv.profileUrl);
 	if (!profile.ok) {
 		if (profile.code === "busy") {
 			return transportError("service_unavailable", "Platform profile discovery is busy; retry shortly.", {
@@ -335,8 +418,8 @@ async function handle<P>(
 	}
 
 	// Parse the body only after negotiation, so the error encodes the right version.
-	let body: unknown = undefined;
-	if (bodyText.length > 0) {
+	let body: unknown = inv.body;
+	if (body === undefined && bodyText.length > 0) {
 		try {
 			body = JSON.parse(bodyText);
 		} catch {
@@ -394,21 +477,20 @@ async function handle<P>(
 	};
 
 	// 7. Idempotency.
-	const key = request.headers.get("idempotency-key");
+	const key = inv.idempotencyKey;
 	if (!op.mutating || (key === null && !op.idempotencyRequired)) return (await guarded()).reply;
 	if (key === null)
-		return transportError("idempotency_key_required", `${op.operation} requires an Idempotency-Key header.`);
+		return transportError("idempotency_key_required", `${op.operation} requires an Idempotency-Key.`);
 	if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
 		return transportError("invalid_request", "Idempotency-Key must be 1–255 visible ASCII characters.");
 	}
 
-	const url = new URL(request.url);
 	let ran: { reply: UcpReply; fromHandler: boolean } | null = null;
 	const attempt = await withIdempotencyKey<UcpReply>(
 		{
 			namespace: `ucp.${op.operation}:${auth.agent.id}:${auth.userContext?.userId ?? "-"}`,
 			key,
-			fingerprint: `${request.method} ${url.pathname}${url.search}\n${bodyText}`,
+			fingerprint: inv.fingerprint,
 			resultTtlS: IDEMPOTENCY_TTL_S,
 			shouldStore: (reply) =>
 				ran !== null && ran.fromHandler && reply.status < 500 && reply.status !== 429 && reply.status !== 409,
@@ -491,6 +573,7 @@ function profileFailureContent(
 	}
 }
 
-function storefrontUrl(): string {
+/** The storefront home page, the fallback `continue_url`. */
+export function storefrontUrl(): string {
 	return (process.env.NEXT_PUBLIC_STOREFRONT_URL || "http://localhost:3000").replace(/\/+$/, "") + "/";
 }

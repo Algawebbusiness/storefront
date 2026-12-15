@@ -1,12 +1,11 @@
 /**
- * UCP REST — Lookup Catalog (`POST /catalog/lookup`, batch), both releases.
- * Capability `dev.ucp.shopping.catalog.lookup`; read-only.
+ * UCP REST — Lookup Catalog (`POST /catalog/lookup`), both releases.
+ *
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { lookupUcpCatalog } from "@/lib/channels/ucp/catalog/operations";
-import { CATALOG_LOOKUP } from "@/lib/channels/ucp/registry";
+import { LOOKUP_CATALOG } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-export const POST = withUcpOperation(
-	{ operation: "lookup_catalog", action: "catalog.lookup", scope: "catalog.read", root: CATALOG_LOOKUP },
-	(ctx) => lookupUcpCatalog({ version: ctx.version, capabilities: ctx.capabilities }, ctx.body),
-);
+export const POST = withUcpOperation(LOOKUP_CATALOG);

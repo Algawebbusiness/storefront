@@ -58,6 +58,8 @@ export function sameResource(a: string, b: string): boolean {
 
 /** Path of the UCP REST endpoint (the `dev.ucp.shopping` service `endpoint`). */
 export const UCP_REST_PATH = "/api/ucp/rest";
+/** Path of the UCP MCP binding (the profile's `transport: "mcp"` endpoint); same OAuth resource as REST. */
+export const UCP_MCP_PATH = "/api/ucp/mcp";
 
 /** RFC 8707 resource identifier of the UCP REST endpoint — byte-for-byte the profile's service endpoint. */
 export function ucpRestResource(origin: string): string {

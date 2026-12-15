@@ -1,12 +1,11 @@
 /**
  * UCP REST — Search Catalog (`POST /catalog/search`), both releases.
- * Capability `dev.ucp.shopping.catalog.search`; read-only.
+ *
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { searchUcpCatalog } from "@/lib/channels/ucp/catalog/operations";
-import { CATALOG_SEARCH } from "@/lib/channels/ucp/registry";
+import { SEARCH_CATALOG } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-export const POST = withUcpOperation(
-	{ operation: "search_catalog", action: "catalog.search", scope: "catalog.read", root: CATALOG_SEARCH },
-	(ctx) => searchUcpCatalog({ version: ctx.version, capabilities: ctx.capabilities }, ctx.body),
-);
+export const POST = withUcpOperation(SEARCH_CATALOG);

@@ -14,7 +14,7 @@ import { recordMcpRequest, type McpEra } from "./apps/telemetry";
 import type { McpShopContext } from "./caller";
 import { mcpShopResource, publicOrigin } from "@/lib/oauth/discovery";
 
-export type McpEndpoint = "/mcp" | "/mcp/shop";
+export type McpEndpoint = "/mcp" | "/mcp/shop" | "/api/ucp/mcp";
 
 /** Key under `AuthInfo.extra` that carries the verified agent identity. */
 const AGENT_AUTH_KEY = "agentAuth";

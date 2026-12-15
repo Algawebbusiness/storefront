@@ -8,9 +8,19 @@ vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => {
 import { safeFetch } from "@/lib/commerce/identity/outbound-fetch";
 import { _resetPlatformProfileCache } from "@/lib/channels/ucp/platform-profile";
 import { CART, CHECKOUT, DISCOUNT, FULFILLMENT } from "@/lib/channels/ucp/registry";
-import { readBodyCapped, withUcpOperation, type UcpOperation } from "@/lib/channels/ucp/route";
+import {
+	readBodyCapped,
+	withUcpOperation,
+	type UcpOperation,
+	type UcpOperationHandler,
+} from "@/lib/channels/ucp/route";
 import { currentUcpVersion } from "@/lib/channels/ucp/versions";
 import { _resetStore, getStore } from "@/lib/store";
+
+/** The route wrapper over an ad-hoc operation definition. */
+function wrap<P = Record<string, never>>(op: UcpOperation<P>, handler: UcpOperationHandler<P>) {
+	return withUcpOperation<P>({ op, handler });
+}
 
 const safeFetchMock = vi.mocked(safeFetch);
 const V = currentUcpVersion();
@@ -96,21 +106,18 @@ afterEach(() => {
 describe("withUcpOperation — gates", () => {
 	it("404 when UCP is disabled", async () => {
 		vi.stubEnv("UCP_ENABLED", "false");
-		const res = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		expect(res.status).toBe(404);
 	});
 
 	it("400 invalid_profile_url without UCP-Agent", async () => {
-		const res = await withUcpOperation(
-			CREATE,
-			okHandler(),
-		)(req({ body: "{}", headers: { "UCP-Agent": "" } }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}", headers: { "UCP-Agent": "" } }));
 		expect(res.status).toBe(400);
 		expect(await res.json()).toMatchObject({ code: "invalid_profile_url" });
 	});
 
 	it("400 for a non-string profile member", async () => {
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			okHandler(),
 		)(req({ body: "{}", headers: { "UCP-Agent": "profile=https://x.example/p" } }));
@@ -119,7 +126,7 @@ describe("withUcpOperation — gates", () => {
 
 	it("401 with WWW-Authenticate when unauthenticated", async () => {
 		const handler = okHandler();
-		const res = await withUcpOperation(CREATE, handler)(req({ body: "{}", headers: { Authorization: "" } }));
+		const res = await wrap(CREATE, handler)(req({ body: "{}", headers: { Authorization: "" } }));
 		expect(res.status).toBe(401);
 		// Realm = the issuer of the RFC 8414 metadata; no token sent → no `error`.
 		expect(res.headers.get("WWW-Authenticate")).toMatch(
@@ -130,7 +137,7 @@ describe("withUcpOperation — gates", () => {
 	});
 
 	it("401 for an unknown API key", async () => {
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			okHandler(),
 		)(req({ body: "{}", headers: { Authorization: "Bearer nope" } }));
@@ -139,21 +146,21 @@ describe("withUcpOperation — gates", () => {
 
 	it("424 when the platform profile is unreachable", async () => {
 		serveProfile("gone", 404);
-		const res = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		expect(res.status).toBe(424);
 		expect(await res.json()).toMatchObject({ code: "profile_unreachable", continue_url: expect.any(String) });
 	});
 
 	it("422 profile_malformed", async () => {
 		serveProfile("{nope");
-		const res = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		expect(res.status).toBe(422);
 		expect(await res.json()).toMatchObject({ code: "profile_malformed" });
 	});
 
 	it("422 version_unsupported", async () => {
 		serveProfile(platformProfile("2099-01-01"));
-		const res = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		expect(res.status).toBe(422);
 		expect(await res.json()).toMatchObject({ code: "version_unsupported" });
 	});
@@ -165,7 +172,7 @@ describe("withUcpOperation — gates", () => {
 		safeFetchMock.mockImplementation(real.safeFetch);
 		const fetchSpy = vi.fn();
 		vi.stubGlobal("fetch", fetchSpy);
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			okHandler(),
 		)(req({ body: "{}", headers: { "UCP-Agent": 'profile="https://169.254.169.254/latest"' } }));
@@ -177,7 +184,7 @@ describe("withUcpOperation — gates", () => {
 	it("200 capabilities_incompatible when the root is not in the intersection", async () => {
 		serveProfile(platformProfile(V, { [CART]: [{ version: V }] }));
 		const handler = okHandler();
-		const res = await withUcpOperation(CREATE, handler)(req({ body: "{}" }));
+		const res = await wrap(CREATE, handler)(req({ body: "{}" }));
 		expect(res.status).toBe(200);
 		expect(await res.json()).toMatchObject({
 			ucp: { version: V, status: "error" },
@@ -187,7 +194,7 @@ describe("withUcpOperation — gates", () => {
 	});
 
 	it("413 for an oversized body", async () => {
-		const res = await withUcpOperation(
+		const res = await wrap(
 			{ ...CREATE, maxBodyBytes: 10 },
 			okHandler(),
 		)(req({ body: JSON.stringify({ a: "x".repeat(100) }) }));
@@ -195,7 +202,7 @@ describe("withUcpOperation — gates", () => {
 	});
 
 	it("415 for a non-JSON body", async () => {
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			okHandler(),
 		)(req({ body: "a=b", headers: { "Content-Type": "application/x-www-form-urlencoded" } }));
@@ -203,14 +210,14 @@ describe("withUcpOperation — gates", () => {
 	});
 
 	it("400 for invalid JSON", async () => {
-		const res = await withUcpOperation(CREATE, okHandler())(req({ body: "{oops" }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{oops" }));
 		expect(res.status).toBe(400);
 		expect(await res.json()).toMatchObject({ code: "invalid_request" });
 	});
 
 	it("403 insufficient_scope when the agent lacks the scope", async () => {
 		const handler = okHandler();
-		const res = await withUcpOperation({ ...CREATE, scope: "order.return" }, handler)(req({ body: "{}" }));
+		const res = await wrap({ ...CREATE, scope: "order.return" }, handler)(req({ body: "{}" }));
 		expect(res.status).toBe(403);
 		expect(await res.json()).toMatchObject({ code: "insufficient_scope" });
 		expect(handler).not.toHaveBeenCalled();
@@ -220,7 +227,7 @@ describe("withUcpOperation — gates", () => {
 describe("withUcpOperation — success", () => {
 	it("passes version, response capabilities and parsed body; no-store; echoes Request-Id", async () => {
 		const handler = okHandler();
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			handler,
 		)(req({ body: '{"line_items":[]}', headers: { "Request-Id": "req-123" } }));
@@ -236,10 +243,7 @@ describe("withUcpOperation — success", () => {
 	it("GET operations ignore the body and Idempotency-Key", async () => {
 		const handler = okHandler();
 		const op = { ...CREATE, operation: "get_checkout", mutating: false };
-		const res = await withUcpOperation(
-			op,
-			handler,
-		)(req({ method: "GET", headers: { "Idempotency-Key": "k-1" } }));
+		const res = await wrap(op, handler)(req({ method: "GET", headers: { "Idempotency-Key": "k-1" } }));
 		expect(res.status).toBe(201);
 		expect(handler).toHaveBeenCalledTimes(1);
 	});
@@ -257,14 +261,14 @@ describe("withUcpOperation — idempotency", () => {
 
 	it("required key missing → 400", async () => {
 		const handler = okHandler();
-		const res = await withUcpOperation(COMPLETE, handler)(req({ body: "{}" }));
+		const res = await wrap(COMPLETE, handler)(req({ body: "{}" }));
 		expect(res.status).toBe(400);
 		expect(await res.json()).toMatchObject({ code: "idempotency_key_required" });
 		expect(handler).not.toHaveBeenCalled();
 	});
 
 	it("malformed key → 400", async () => {
-		const res = await withUcpOperation(
+		const res = await wrap(
 			COMPLETE,
 			okHandler(),
 		)(req({ body: "{}", headers: { "Idempotency-Key": "bad key with spaces" } }));
@@ -273,7 +277,7 @@ describe("withUcpOperation — idempotency", () => {
 
 	it("same key + same body → stored response replayed, handler runs once", async () => {
 		const handler = okHandler();
-		const route = withUcpOperation(COMPLETE, handler);
+		const route = wrap(COMPLETE, handler);
 		const first = await route(req({ body: '{"a":1}', headers: { "Idempotency-Key": "key-1" } }));
 		const second = await route(req({ body: '{"a":1}', headers: { "Idempotency-Key": "key-1" } }));
 		expect(handler).toHaveBeenCalledTimes(1);
@@ -282,7 +286,7 @@ describe("withUcpOperation — idempotency", () => {
 	});
 
 	it("same key + different body → 409", async () => {
-		const route = withUcpOperation(COMPLETE, okHandler());
+		const route = wrap(COMPLETE, okHandler());
 		await route(req({ body: '{"a":1}', headers: { "Idempotency-Key": "key-2" } }));
 		const res = await route(req({ body: '{"a":2}', headers: { "Idempotency-Key": "key-2" } }));
 		expect(res.status).toBe(409);
@@ -290,7 +294,7 @@ describe("withUcpOperation — idempotency", () => {
 	});
 
 	it("same key on another resource path → 409, not the other resource's response", async () => {
-		const route = withUcpOperation(COMPLETE, okHandler());
+		const route = wrap(COMPLETE, okHandler());
 		await route(
 			req({
 				body: "{}",
@@ -310,7 +314,7 @@ describe("withUcpOperation — idempotency", () => {
 
 	it("keys are scoped per agent", async () => {
 		const handler = okHandler();
-		const route = withUcpOperation(COMPLETE, handler);
+		const route = wrap(COMPLETE, handler);
 		await route(req({ body: '{"a":1}', headers: { "Idempotency-Key": "shared" } }));
 		const other = await route(
 			req({ body: '{"a":1}', headers: { "Idempotency-Key": "shared", Authorization: `Bearer ${KEY_B}` } }),
@@ -321,8 +325,8 @@ describe("withUcpOperation — idempotency", () => {
 
 	it("keys are scoped per operation", async () => {
 		const handler = okHandler();
-		await withUcpOperation(COMPLETE, handler)(req({ body: "{}", headers: { "Idempotency-Key": "op-key" } }));
-		await withUcpOperation(
+		await wrap(COMPLETE, handler)(req({ body: "{}", headers: { "Idempotency-Key": "op-key" } }));
+		await wrap(
 			{ ...COMPLETE, operation: "cancel_checkout" },
 			handler,
 		)(req({ body: "{}", headers: { "Idempotency-Key": "op-key" } }));
@@ -336,7 +340,7 @@ describe("withUcpOperation — idempotency", () => {
 			await gate;
 			return { status: 200, body: { ok: true } };
 		});
-		const route = withUcpOperation(COMPLETE, handler);
+		const route = wrap(COMPLETE, handler);
 		const first = route(req({ body: "{}", headers: { "Idempotency-Key": "slow" } }));
 		await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
 		const dup = await route(req({ body: "{}", headers: { "Idempotency-Key": "slow" } }));
@@ -351,7 +355,7 @@ describe("withUcpOperation — idempotency", () => {
 			.fn()
 			.mockResolvedValueOnce({ status: 503, body: { code: "service_unavailable", content: "x" } })
 			.mockResolvedValueOnce({ status: 200, body: { ok: true } });
-		const route = withUcpOperation(COMPLETE, handler);
+		const route = wrap(COMPLETE, handler);
 		const first = await route(req({ body: "{}", headers: { "Idempotency-Key": "retry" } }));
 		const second = await route(req({ body: "{}", headers: { "Idempotency-Key": "retry" } }));
 		expect(first.status).toBe(503);
@@ -361,15 +365,12 @@ describe("withUcpOperation — idempotency", () => {
 
 	it("a guard denial is not stored", async () => {
 		const handler = okHandler();
-		const denied = await withUcpOperation(
+		const denied = await wrap(
 			{ ...COMPLETE, scope: "order.return" },
 			handler,
 		)(req({ body: "{}", headers: { "Idempotency-Key": "deny" } }));
 		expect(denied.status).toBe(403);
-		const ok = await withUcpOperation(
-			COMPLETE,
-			handler,
-		)(req({ body: "{}", headers: { "Idempotency-Key": "deny" } }));
+		const ok = await wrap(COMPLETE, handler)(req({ body: "{}", headers: { "Idempotency-Key": "deny" } }));
 		expect(ok.status).toBe(201);
 	});
 
@@ -378,10 +379,7 @@ describe("withUcpOperation — idempotency", () => {
 		vi.spyOn(store, "setnx").mockRejectedValue(new Error("store down"));
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		const handler = okHandler();
-		const res = await withUcpOperation(
-			COMPLETE,
-			handler,
-		)(req({ body: "{}", headers: { "Idempotency-Key": "down" } }));
+		const res = await wrap(COMPLETE, handler)(req({ body: "{}", headers: { "Idempotency-Key": "down" } }));
 		expect(res.status).toBe(503);
 		expect(res.headers.get("Retry-After")).toBeTruthy();
 		expect(handler).not.toHaveBeenCalled();
@@ -399,7 +397,7 @@ describe("withUcpOperation — conformance mode", () => {
 			vi.fn(async () => new Response(JSON.stringify(platformProfile()), { status: 200 })),
 		);
 		const handler = okHandler();
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			handler,
 		)(req({ body: "{}", headers: { Authorization: "", "UCP-Agent": `profile="${LOOPBACK}"` } }));
@@ -411,17 +409,14 @@ describe("withUcpOperation — conformance mode", () => {
 
 	it("still requires credentials for an https profile", async () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
-		const res = await withUcpOperation(
-			CREATE,
-			okHandler(),
-		)(req({ body: "{}", headers: { Authorization: "" } }));
+		const res = await wrap(CREATE, okHandler())(req({ body: "{}", headers: { Authorization: "" } }));
 		expect(res.status).toBe(401);
 	});
 
 	it("without the flag a loopback profile is refused before any fetch", async () => {
 		const fetchSpy = vi.fn();
 		vi.stubGlobal("fetch", fetchSpy);
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			okHandler(),
 		)(req({ body: "{}", headers: { Authorization: "", "UCP-Agent": `profile="${LOOPBACK}"` } }));
@@ -533,7 +528,7 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 			status: 201,
 			body: { ucp: { version: ctx.version }, agent: ctx.caller.agent.id },
 		}));
-		const res = await withUcpOperation(CREATE, handler)(await signed(key, "{}"));
+		const res = await wrap(CREATE, handler)(await signed(key, "{}"));
 		expect(res.status).toBe(201);
 		expect(await res.json()).toMatchObject({ agent: "platform-agent" });
 		expect(safeFetchMock).toHaveBeenCalledTimes(1);
@@ -545,7 +540,7 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 		const forger = await platformKey();
 		serveProfile({ ...platformProfile(), keys: [key.publicJwk] });
 		const handler = okHandler();
-		const res = await withUcpOperation(CREATE, handler)(await signed(forger, "{}"));
+		const res = await wrap(CREATE, handler)(await signed(forger, "{}"));
 		expect(res.status).toBe(401);
 		expect(await res.json()).toMatchObject({ code: "signature_invalid" });
 		expect(handler).not.toHaveBeenCalled();
@@ -555,7 +550,7 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 		vi.stubEnv("AGENT_REGISTRY_JSON", "[]");
 		vi.stubEnv("PAYLOAD_API_URL", "");
 		const key = await platformKey();
-		const res = await withUcpOperation(CREATE, okHandler())(await signed(key, "{}"));
+		const res = await wrap(CREATE, okHandler())(await signed(key, "{}"));
 		expect(res.status).toBe(403);
 		expect(await res.json()).toMatchObject({ code: "profile_not_trusted" });
 		expect(safeFetchMock).not.toHaveBeenCalled();
@@ -563,7 +558,7 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 
 	it("refuses an unsigned body whose Content-Digest does not match (400 digest_mismatch)", async () => {
 		const handler = okHandler();
-		const res = await withUcpOperation(
+		const res = await wrap(
 			CREATE,
 			handler,
 		)(
@@ -580,7 +575,7 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 	it("signs mutating replies, not catalog reads, and always signs signResponse=always", async () => {
 		const { publishedSigningKeys } = await import("@/lib/channels/shared/signing");
 		const { verifyMessage } = await import("@/lib/http/http-signatures");
-		const mutating = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const mutating = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		const body = await mutating.clone().text();
 		expect(
 			(
@@ -600,20 +595,17 @@ describe("withUcpOperation — RFC 9421 signatures", () => {
 			operation: "search_catalog",
 			mutating: false,
 		};
-		const catalog = await withUcpOperation(read, okHandler())(req({ body: "{}" }));
+		const catalog = await wrap(read, okHandler())(req({ body: "{}" }));
 		expect(catalog.headers.get("Signature")).toBeNull();
 
 		vi.stubEnv("UCP_SIGN_RESPONSES", "required");
-		const quiet = await withUcpOperation(CREATE, okHandler())(req({ body: "{}" }));
+		const quiet = await wrap(CREATE, okHandler())(req({ body: "{}" }));
 		expect(quiet.headers.get("Signature")).toBeNull();
-		const always = await withUcpOperation(
-			{ ...CREATE, signResponse: "always" },
-			okHandler(),
-		)(req({ body: "{}" }));
+		const always = await wrap({ ...CREATE, signResponse: "always" }, okHandler())(req({ body: "{}" }));
 		expect(always.headers.get("Signature")).toMatch(/^sig1=:/);
 
 		vi.stubEnv("UCP_SIGN_RESPONSES", "all");
-		const all = await withUcpOperation(read, okHandler())(req({ body: "{}" }));
+		const all = await wrap(read, okHandler())(req({ body: "{}" }));
 		expect(all.headers.get("Signature")).toMatch(/^sig1=:/);
 	});
 });

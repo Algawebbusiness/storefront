@@ -1,21 +1,11 @@
 /**
- * UCP REST — Create Cart (`POST /carts`, both releases).
+ * UCP REST — Create Cart (`POST /carts`), both releases.
  *
- * Transport, negotiation, auth, scope and limits: `withUcpOperation`. The
- * cart itself: `createUcpCart` (commerce core underneath).
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { createUcpCart } from "@/lib/channels/ucp/cart/operations";
-import { CART } from "@/lib/channels/ucp/registry";
+import { CREATE_CART } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-export const POST = withUcpOperation(
-	{
-		operation: "create_cart",
-		action: "cart.create",
-		scope: "cart.create",
-		root: CART,
-		mutating: true,
-	},
-	(ctx) =>
-		createUcpCart({ version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller }, ctx.body),
-);
+export const POST = withUcpOperation(CREATE_CART);

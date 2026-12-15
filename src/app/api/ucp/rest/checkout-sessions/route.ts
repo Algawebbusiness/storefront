@@ -1,23 +1,11 @@
 /**
- * UCP REST — Create Checkout (`POST /checkout-sessions`, both releases).
+ * UCP REST — Create Checkout (`POST /checkout-sessions`), both releases.
  *
- * Transport, negotiation, auth, scope and limits: `withUcpOperation`. The
- * checkout itself: `createUcpCheckout` (commerce core underneath).
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { createUcpCheckout } from "@/lib/channels/ucp/checkout/operations";
-import { CHECKOUT } from "@/lib/channels/ucp/registry";
+import { CREATE_CHECKOUT } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-export const POST = withUcpOperation(
-	{
-		operation: "create_checkout",
-		action: "checkout.create",
-		scope: "checkout.create",
-		root: CHECKOUT,
-		mutating: true,
-		// Payment instruments may carry credentials.
-		logRequestBody: false,
-	},
-	(ctx) =>
-		createUcpCheckout({ version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller }, ctx.body),
-);
+export const POST = withUcpOperation(CREATE_CHECKOUT);

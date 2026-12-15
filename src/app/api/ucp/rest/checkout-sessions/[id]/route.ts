@@ -1,46 +1,13 @@
 /**
  * UCP REST — Get Checkout (`GET /checkout-sessions/{id}`) and Update Checkout
- * (`PUT /checkout-sessions/{id}`, full replacement), both releases.
+ * (`PUT /checkout-sessions/{id}`), both releases.
+ *
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
-import { getUcpCheckout, updateUcpCheckout } from "@/lib/channels/ucp/checkout/operations";
-import { CHECKOUT } from "@/lib/channels/ucp/registry";
+import { GET_CHECKOUT, UPDATE_CHECKOUT } from "@/lib/channels/ucp/operations";
 import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-interface CheckoutParams {
-	id: string;
-}
-
-export const GET = withUcpOperation<CheckoutParams>(
-	{
-		operation: "get_checkout",
-		action: "checkout.read",
-		scope: "checkout.create",
-		root: CHECKOUT,
-		resourceId: (p) => p.id,
-		sessionId: (p) => p.id,
-	},
-	(ctx) =>
-		getUcpCheckout(
-			{ version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller },
-			ctx.params.id,
-		),
-);
-
-export const PUT = withUcpOperation<CheckoutParams>(
-	{
-		operation: "update_checkout",
-		action: "checkout.update",
-		scope: "checkout.create",
-		root: CHECKOUT,
-		mutating: true,
-		resourceId: (p) => p.id,
-		sessionId: (p) => p.id,
-		logRequestBody: false,
-	},
-	(ctx) =>
-		updateUcpCheckout(
-			{ version: ctx.version, capabilities: ctx.capabilities, caller: ctx.caller },
-			ctx.params.id,
-			ctx.body,
-		),
-);
+export const GET = withUcpOperation(GET_CHECKOUT);
+export const PUT = withUcpOperation(UPDATE_CHECKOUT);
