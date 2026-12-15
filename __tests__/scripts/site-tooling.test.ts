@@ -22,6 +22,8 @@ const ENV = {
 	GIT_COMMITTER_EMAIL: "site-test@example.invalid",
 	GIT_CONFIG_NOSYSTEM: "1",
 	HUSKY: "0",
+	// Deterministic output when the suite itself runs in GitHub Actions.
+	GITHUB_ACTIONS: "",
 	// A no-op stand-in for pnpm (`node --version install …` exits 0).
 	SITE_PNPM: `"${process.execPath}" --version`,
 };
@@ -105,6 +107,16 @@ describe("site:drift", SLOW, () => {
 		const r = runNode(DRIFT, fork);
 		expect(r.status).toBe(1);
 		expect(r.out).toMatch(/CORE DRIFT[\s\S]*M src\/ui\/header\.tsx/);
+		expect(r.out).not.toContain("::error");
+
+		// In GitHub Actions the same findings are also emitted as file annotations.
+		const gha = spawnSync(process.execPath, [DRIFT], {
+			cwd: fork,
+			env: { ...ENV, GITHUB_ACTIONS: "true" },
+			encoding: "utf8",
+		});
+		expect(gha.status).toBe(1);
+		expect(gha.stdout).toContain("::error file=src/ui/header.tsx,title=site%3Adrift::core file changed");
 	});
 
 	it("checks uncommitted working-tree edits too", () => {
@@ -167,10 +179,14 @@ describe("site:update", SLOW, () => {
 		write(fork, "src/site/config.ts", "export default { id: 'shop' };\n");
 		commitAll(fork, "site customization");
 		write(tpl, "src/lib/core.ts", "export const core = 2;\n");
+		write(tpl, "docs/site-template/workflows/site-drift.yml", "name: drift v2\n");
 		commitAll(tpl, "template v2: core change");
 
 		const r = runNode(UPDATE, fork, "--no-verify");
 		expect(r.status, r.out).toBe(0);
+		expect(r.out).toMatch(
+			/Fork workflow templates changed[\s\S]*docs\/site-template\/workflows\/site-drift\.yml/,
+		);
 		expect(fs.readFileSync(path.join(fork, "src/lib/core.ts"), "utf8")).toContain("core = 2");
 		expect(fs.readFileSync(path.join(fork, "src/site/config.ts"), "utf8")).toContain("shop");
 		expect(git(fork, "log", "-1", "--format=%s")).toContain("merge template template/main");

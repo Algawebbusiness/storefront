@@ -197,6 +197,14 @@ function markdownSummary(s) {
 		for (const p of s.remaining) out.push(`- \`${p}\``);
 		out.push("", "Resolve them, `git add` + `git commit`, then run `pnpm site:update --verify-only`.", "");
 	}
+	if (s.workflowChanges?.length) {
+		out.push(
+			"**Fork workflow templates changed** — copy them again into `.github/workflows/` (docs/SITES.md):",
+			"",
+		);
+		for (const p of s.workflowChanges) out.push(`- \`${p}\``);
+		out.push("");
+	}
 	if (s.adoption) out.push(s.adoption, "");
 	if (s.steps?.length) {
 		out.push("| Step | Result | Time |", "| --- | --- | --- |");
@@ -397,6 +405,9 @@ function main() {
 		const c = git(["commit", "--no-edit", "-m", commitMsg], { cwd });
 		if (c.status !== 0) throw new Error(`git commit failed: ${c.stderr || c.stdout}`);
 		log(`→ committed merge: ${commitMsg}`);
+		summary.workflowChanges = changedBetween(preHead, "HEAD", cwd).filter((p) =>
+			p.startsWith("docs/site-template/workflows/"),
+		);
 
 		summary.steps = [];
 		const depsChanged = changedBetween(preHead, "HEAD", cwd).some(

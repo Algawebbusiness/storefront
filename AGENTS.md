@@ -4,6 +4,43 @@ This document provides essential context for AI agents. For detailed task-specif
 
 ---
 
+## Site layer — template vs. shop forks (read first)
+
+Every e-shop is a **git fork of this template** (remote `template`) updated with `git merge template/main`. Shop code lives ONLY in the site layer, so updates merge cleanly. Contract and procedures (Czech): [`docs/SITES.md`](docs/SITES.md).
+
+**Which repo am I in?** `git remote get-url template` succeeds → a **shop fork**. Otherwise → the **template**.
+
+**In a shop fork:**
+
+- Edit only: `src/site/**`, `public/site/**`, `src/app/**/(site)/**` (route groups `(site)` / `(site-*)`), `.github/workflows/site-*.yml`, brand-asset files (favicons, OG images), and `package.json` **additions** (`pnpm add <new-dep>`).
+- Never edit core files (`src/lib/**`, `src/ui/**`, `src/app/**` outside `(site)`, `src/messages/*`, `src/styles/brand.css`, `globals.css`, `next.config.js`, `Dockerfile`, template workflows, versions of existing deps). `pnpm site:drift` fails on them in CI.
+- Extension points (all via `src/lib/site/*`):
+  - `src/site/config.ts`: brand, logo, header nav, footer links, homepage title, default locale, feature switches (OFF-only);
+  - `src/site/slots.tsx`: `HomePage`, `HeaderActions`, `RootProviders`, `Header`, `Footer`;
+  - `src/site/theme.css` (CSS variables only) and `src/site/site.css` (Tailwind-aware);
+  - `src/site/fonts.ts`;
+  - `src/site/messages/{cs,en}.json` (deep-merged over core);
+  - `src/site/graphql/*.graphql` (prefix `Site`);
+  - `src/site/next.config.mjs` (allow-listed keys);
+  - `src/site/**/*.test.ts`.
+- Need a core change? Promote it to the template as an option with a neutral default (`src/lib/site/types.ts` + `defaults.ts`). A temporary exception goes in `src/site/core-drift-allow.txt` (`<glob>  # reason`).
+- Shop-specific notes: `src/site/README.md`.
+
+**In the template:**
+
+- Never modify existing files under `src/site/**` (they belong to the shops). New options get a default in `src/lib/site/defaults.ts` that keeps current behaviour.
+- Core code must not import `@/site/*` directly: read it through `src/lib/site/*` (ESLint enforces this).
+- Slot/PPR rules: `RootProviders` renders outside Suspense; other slots inside it.
+
+```bash
+pnpm site:drift                # fork: list/fail core files changed vs template/main
+pnpm site:update               # fork: merge template/main, auto-resolve routine conflicts, run full verification
+pnpm site:update --verify-only # fork: verification chain only (after resolving conflicts by hand)
+pnpm site:update --adopt       # copied shop without shared history: one-time adoption
+```
+
+---
+
 ## Quick Reference
 
 ### Critical Commands
@@ -15,6 +52,8 @@ pnpm exec tsc --noEmit      # Type check
 pnpm run build              # Full build
 pnpm run dev                # Development server
 pnpm test                   # Run tests (watch mode)
+pnpm site:drift             # Shop forks: fail on core files changed vs template/main
+pnpm site:update            # Shop forks: merge template/main + verify
 ```
 
 ### Skills Architecture

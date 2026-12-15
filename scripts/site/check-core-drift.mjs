@@ -60,6 +60,16 @@ function main() {
 		return e.code === "NO_REF" || e.code === "NO_MERGE_BASE" ? 2 : 1;
 	}
 	const failed = !result.ok || (opts.strict && result.warnings.length > 0);
+	if (process.env.GITHUB_ACTIONS === "true" && !opts.json) {
+		// Inline PR annotations; the plain report below stays the source of truth.
+		const esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+		const prop = (s) => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+		for (const e of result.errors)
+			console.log(`::error file=${prop(e.path)},title=site%3Adrift::${esc(e.why)}`);
+		const level = opts.strict ? "error" : "warning";
+		for (const w of result.warnings)
+			console.log(`::${level} file=${prop(w.path)},title=site%3Adrift::${esc(w.why)}`);
+	}
 	if (opts.json) {
 		console.log(JSON.stringify({ ...result, failed, base: opts.base }, null, 2));
 	} else {

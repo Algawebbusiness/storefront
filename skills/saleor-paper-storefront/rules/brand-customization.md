@@ -1,91 +1,98 @@
-# Brand Customization
+# Brand Customization (site layer)
 
-How to customize the storefront for a new client. Change a few config values and CSS variables to get a completely different look.
+Every shop is a git fork of this template. A shop's look and customizations live in the **site layer** only, so template updates merge without conflicts. Full contract (Czech): [`docs/SITES.md`](../../../docs/SITES.md).
+
+> Do NOT edit `src/config/brand.ts`, `src/styles/brand.css`, `src/app/globals.css`, `src/app/layout.tsx`, header/footer components or `src/messages/*` in a shop. Those are core files; `pnpm site:drift` fails on them.
 
 ---
 
-## Quick Start for New Client
+## Quick Start for a New Shop
 
-### Step 1: Brand Config (`src/config/brand.ts`)
+### Step 1: Brand + navigation (`src/site/config.ts`)
 
 ```typescript
-export const brandConfig = {
-  siteName: "Květiny Jana",              // Site name in titles
-  copyrightHolder: "Jana Nováková",      // Footer copyright
-  organizationName: "Květiny Jana",      // JSON-LD
-  defaultBrand: "Květiny Jana",          // Product fallback brand
-  tagline: "Čerstvé květiny s doručením po celé ČR.",
-  description: "Online květinářství s čerstvými kyticemi a dekoracemi.",
-  logoAriaLabel: "Květiny Jana",
-  titleTemplate: "%s | Květiny Jana",
-  social: {
-    twitter: null,
-    instagram: "kvetiny.jana",
-    facebook: "https://facebook.com/kvetinyjana",
-  },
-} as const;
+import { defineSiteConfig } from "@/lib/site/define";
+
+export default defineSiteConfig({
+	id: "kvetiny-jana",
+	brand: {
+		siteName: "Květiny Jana",
+		copyrightHolder: "Jana Nováková",
+		organizationName: "Květiny Jana",
+		defaultBrand: "Květiny Jana",
+		tagline: "Čerstvé květiny s doručením po celé ČR.",
+		description: "Online květinářství s čerstvými kyticemi a dekoracemi.",
+		logoAriaLabel: "Květiny Jana",
+		titleTemplate: "%s | Květiny Jana",
+		contactEmail: "info@kvetiny-jana.cz",
+		social: { instagram: "kvetiny.jana", facebook: "https://facebook.com/kvetinyjana" },
+		logo: { type: "image", src: "/site/logo.svg", darkSrc: "/site/logo-white.svg", width: 140, height: 40 },
+	},
+	header: { nav: { allProductsLabel: "Vše" } },
+	features: { acp: false },
+});
 ```
 
-### Step 2: Colors (`src/app/globals.css`)
+Only set what differs from `src/lib/site/defaults.ts`. Objects merge; arrays and `brand.logo` replace. Data only — no secrets (bundled to the client).
 
-The color system uses CSS custom properties. Look for the `:root` and `.dark` blocks:
+### Step 2: Colors + radius (`src/site/theme.css`)
+
+Plain CSS custom properties only (also inlined into MCP Apps iframes):
 
 ```css
 :root {
-  --background: 0 0% 100%;           /* White background */
-  --foreground: 20 14.3% 4.1%;       /* Near-black text */
-  --primary: 142 76% 36%;            /* Green primary (for a flower shop) */
-  --primary-foreground: 0 0% 100%;   /* White text on primary */
-  /* ... other tokens */
+	--primary: oklch(0.45 0.12 145);
+	--primary-foreground: oklch(0.98 0 0);
+	--radius: 0.75rem;
+}
+.dark {
+	--primary: oklch(0.7 0.12 145);
 }
 ```
 
-**Key tokens to change per client:**
-- `--primary` / `--primary-foreground` — brand color
-- `--accent` / `--accent-foreground` — secondary accent
-- `--background` / `--foreground` — page background and text
+Token names: see `src/styles/brand.css` (core defaults). Tailwind-aware CSS (`@utility`, `@layer components`, `@keyframes`) goes to `src/site/site.css`.
 
-### Step 3: Logo
+### Step 3: Logo, images, favicons
 
-Replace files in `public/`:
-- `public/logo.svg` or `public/logo.png`
-- `public/favicon.ico`
-- `public/apple-touch-icon.png`
+- Logo and images → `public/site/` (served at `/site/...`), referenced from `brand.logo`.
+- Favicons / OG images: overwrite the brand-asset files in place (`src/app/favicon.ico`, `icon.png`, `apple-icon.png`, `opengraph-image.png`, `twitter-image.png`, `public/favicon-*.png`, `public/apple-touch-icon*.png`, `public/site.webmanifest`).
 
-### Step 4: Fonts (Optional)
+### Step 4: Fonts (`src/site/fonts.ts`)
 
-Fonts are configured in `src/app/layout.tsx`:
-```tsx
-import { GeistSans } from "geist/font/sans";
+```ts
+import { Readex_Pro } from "next/font/google";
+const readex = Readex_Pro({ subsets: ["latin", "latin-ext"], variable: "--font-readex", display: "swap" });
+export const fontClassName = readex.variable;
 ```
 
-To use a different font, install it via `pnpm add @next/font` or use Google Fonts.
+Then in `src/site/theme.css`: `:root { --brand-font-sans: var(--font-readex); }`.
 
-### Step 5: Locale Default
+### Step 5: Texts and locale
 
-In `src/i18n/config.ts`, the default locale is `"cs"`. Change if needed.
+- Overrides / new strings → `src/site/messages/cs.json` + `en.json` (deep-merged over core; new keys under `site.*`; keep both files' keys in sync).
+- Default locale → `i18n: { defaultLocale: "en" }` in `src/site/config.ts`.
 
-## Customization Zones in globals.css
+### Step 6: Homepage, header actions, providers (`src/site/slots.tsx`)
 
-The CSS file has these sections:
-1. **Color tokens** (`:root` block) — brand colors, backgrounds, borders
-2. **Dark mode** (`.dark` block) — dark theme overrides
-3. **Typography** — font sizes, line heights
-4. **Spacing** — custom spacing scale (if any)
-5. **Border radius** — card/button roundness
+```tsx
+export const slots: SiteSlots = { HomePage, HeaderActions: ThemeToggle, RootProviders: Providers };
+```
 
-## What NOT to Change
+Components live in `src/site/components/`. PPR rules: `RootProviders` must be a client component (no cookies/headers); dynamic data only inside `<Suspense>`; Saleor reads via `"use cache"` + `cacheTag` (pattern: `src/ui/components/home/featured-products.tsx`).
 
-- Component structure in `src/ui/components/` — these are shared primitives
-- Checkout flow in `src/checkout/` — business logic, not visual
-- GraphQL queries — these are API contracts
-- `tailwind.config.ts` — use CSS variables instead
+## Extra pages and APIs
 
-## Per-Client Deployment
+- Page with the shop shell: `src/app/[channel]/(main)/(site)/<route>/page.tsx`
+- Root page / API: `src/app/(site)/api/<route>/route.ts`
+- GraphQL documents: `src/site/graphql/*.graphql`, operation names prefixed `Site`
 
-Each client gets their own fork/branch with:
-1. Modified `brand.ts`
-2. Modified `globals.css` colors
-3. Logo files in `public/`
-4. `.env` with their Saleor channel URL
-5. Deploy to Cloudflare Pages / Vercel with `NEXT_PUBLIC_SALEOR_API_URL`
+## Verify
+
+```bash
+pnpm site:drift      # must print "OK: no unexplained core drift"
+pnpm run build
+```
+
+## Need a core change?
+
+Promote it to the template as an option with a neutral default (`src/lib/site/types.ts` + `defaults.ts`), then `pnpm site:update` in the shop. Temporary exceptions: `src/site/core-drift-allow.txt` (`<glob>  # reason`).
