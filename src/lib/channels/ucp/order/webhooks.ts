@@ -23,6 +23,7 @@ import { fetchOrder, orderSnapshotOf } from "@/lib/commerce/services/orders";
 import { getStore } from "@/lib/store";
 import { deliverSignedWebhook, type DeliveryOptions, type NotifyResult } from "../../shared/agent-webhooks";
 import type { Negotiated } from "../negotiate";
+import { CONFORMANCE_AGENT_ID, isConformanceLoopbackUrl } from "../platform-profile";
 import { ORDER } from "../registry";
 import { isPublishedUcpVersion, type UcpVersion } from "../versions";
 import { serializeOrder } from "./serialize";
@@ -40,17 +41,25 @@ function key(orderId: string): string {
 	return `ucp:order-webhook:${orderId}`;
 }
 
+/** UCP_CONFORMANCE_MODE: the suite's loopback receiver, for orders the conformance identity placed. */
+function conformanceLoopback(url: string, agentId: string): boolean {
+	return agentId === CONFORMANCE_AGENT_ID && isConformanceLoopbackUrl(url);
+}
+
 /**
  * The platform's order webhook URL for this negotiation, or null: the order
  * capability must be active and the platform's entry for that version must
- * carry a `config.webhook_url` that passes the outbound URL guard.
+ * carry a `config.webhook_url` that passes the outbound URL guard (or, in
+ * conformance mode and for the conformance identity only, is plain-http
+ * loopback).
  */
-export function negotiatedOrderWebhookUrl(negotiated: Negotiated): string | null {
+export function negotiatedOrderWebhookUrl(negotiated: Negotiated, agentId: string): string | null {
 	const version = negotiated.active.get(ORDER);
 	if (!version) return null;
 	const entry = negotiated.platform.capabilities[ORDER]?.find((e) => e.version === version);
 	const url = entry?.config?.webhook_url;
 	if (typeof url !== "string" || url.length > 2048) return null;
+	if (conformanceLoopback(url, agentId)) return url;
 	const guard = validateOutboundWebhookUrl(url);
 	if (!guard.ok) {
 		console.warn(`[ucp] ignoring order webhook_url of ${negotiated.platform.url}: ${guard.reason}`);
@@ -65,7 +74,7 @@ export async function subscribeOrderWebhook(
 	negotiated: Negotiated,
 	caller: Pick<CommerceCaller, "agent">,
 ): Promise<OrderWebhookSubscription | null> {
-	const webhook_url = negotiatedOrderWebhookUrl(negotiated);
+	const webhook_url = negotiatedOrderWebhookUrl(negotiated, caller.agent.id);
 	if (!webhook_url) return null;
 	const subscription: OrderWebhookSubscription = {
 		version: negotiated.version,
@@ -131,7 +140,10 @@ export async function sendOrderEvent(
 			},
 			log: { type: "order.event", agent_id: subscription.agent_id, resource_id: order.id },
 		},
-		options,
+		{
+			...options,
+			conformanceLoopback: conformanceLoopback(subscription.webhook_url, subscription.agent_id),
+		},
 	);
 }
 

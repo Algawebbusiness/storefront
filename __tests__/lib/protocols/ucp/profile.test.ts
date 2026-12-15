@@ -233,8 +233,20 @@ describe("payment handlers in the profile", () => {
 });
 
 describe("GET /.well-known/ucp and /.well-known/ucp/{version}", () => {
+	// connection() needs a Next request scope, which a unit test has none of.
+	const connection = vi.fn(async () => {});
+
 	beforeEach(() => {
 		vi.stubEnv("UCP_ENABLED", "true");
+		connection.mockClear();
+		vi.doMock("next/server", async (importOriginal) => ({
+			...(await importOriginal<typeof import("next/server")>()),
+			connection,
+		}));
+	});
+
+	afterEach(() => {
+		vi.doUnmock("next/server");
 	});
 
 	async function routes() {
@@ -303,6 +315,20 @@ describe("GET /.well-known/ucp and /.well-known/ucp/{version}", () => {
 		for (const res of [await root(), await leaf("2026-04-08")]) {
 			expect(res.status).toBe(404);
 			expect(res.headers.get("etag")).toBeNull();
+		}
+	});
+
+	// With cacheComponents a route handler that touches no request API is
+	// prerendered at build: the profile (and the UCP_ENABLED check) would be
+	// frozen with the build's env and keys. connection() keeps it per request.
+	it("is rendered per request, never prerendered at build", async () => {
+		for (const enabled of ["true", "false"]) {
+			vi.stubEnv("UCP_ENABLED", enabled);
+			connection.mockClear();
+			const { root, leaf } = await routes();
+			await root();
+			await leaf("2026-04-08");
+			expect(connection, `UCP_ENABLED=${enabled}`).toHaveBeenCalledTimes(2);
 		}
 	});
 });

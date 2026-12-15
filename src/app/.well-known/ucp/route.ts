@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { profileResponse } from "@/lib/channels/ucp/profile";
 import { currentUcpVersion } from "@/lib/channels/ucp/versions";
 import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
@@ -8,8 +10,13 @@ import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
  * `/.well-known/ucp/<version>`).
  *
  * GET /.well-known/ucp
+ *
+ * Rendered per request (`connection()`): with cacheComponents a handler that
+ * reads no request API is prerendered at build, which would freeze the
+ * UCP_ENABLED check and the profile with the build's env and keys.
  */
 export async function GET(request: Request) {
+	await connection();
 	if (process.env.UCP_ENABLED !== "true") {
 		return protocolDisabledResponse("UCP");
 	}

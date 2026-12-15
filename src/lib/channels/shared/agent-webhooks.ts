@@ -31,6 +31,7 @@ import { logAgentAction } from "@/lib/commerce/identity/activity-log";
 import { signRequestHeaders } from "./signing";
 import { OutboundUrlBlockedError, safeFetch } from "@/lib/commerce/identity/outbound-fetch";
 import { validateOutboundWebhookUrl, webhookHostAllowlist } from "@/lib/commerce/identity/url-guard";
+import { isConformanceLoopbackUrl } from "../ucp/platform-profile";
 
 /** A single status-change event delivered to the agent. */
 export interface AgentEvent {
@@ -86,6 +87,12 @@ export interface DeliveryOptions {
 	max_attempts?: number;
 	/** Pluggable for tests — they pass a no-op to avoid waiting. */
 	sleepMs?: (ms: number) => Promise<void>;
+	/**
+	 * UCP_CONFORMANCE_MODE only: the receiver is the conformance suite on a
+	 * plain-http loopback URL (the caller has checked the order belongs to the
+	 * conformance identity). Re-checked here; ignored for any other URL.
+	 */
+	conformanceLoopback?: boolean;
 }
 
 /** One outbound webhook: JSON body plus extra headers; signing and `UCP-Agent` are added here. */
@@ -108,10 +115,11 @@ export async function deliverSignedWebhook(
 	opts: DeliveryOptions = {},
 ): Promise<NotifyResult> {
 	const webhook_url = webhook.url;
+	const loopback = opts.conformanceLoopback === true && isConformanceLoopbackUrl(webhook_url);
 	// SECURITY (SSRF): defense-in-depth. The URL is validated when it is
 	// registered, but re-check here before every server-side fetch in case a
 	// stored value predates the guard or arrives via another path (CWE-918).
-	const guard = validateOutboundWebhookUrl(webhook_url);
+	const guard = loopback ? ({ ok: true } as const) : validateOutboundWebhookUrl(webhook_url);
 	if (!guard.ok) {
 		const result: NotifyResult = { delivered: false, attempts: 0, last_error: `blocked: ${guard.reason}` };
 		logDelivery(webhook.log, webhook_url, result);
@@ -143,14 +151,22 @@ export async function deliverSignedWebhook(
 			// resolved address at connect time (DNS rebinding) and never follows a
 			// redirect — a 3xx is a failed attempt, so the signed request can't be
 			// bounced to an internal target.
-			const res = await safeFetch(webhook_url, {
-				method: "POST",
-				headers: Object.fromEntries(headers),
-				body,
-				allowlist: webhookHostAllowlist(),
-				timeoutMs: 10_000,
-				maxResponseBytes: 64 * 1024,
-			});
+			const res = loopback
+				? await fetch(webhook_url, {
+						method: "POST",
+						headers: Object.fromEntries(headers),
+						body,
+						redirect: "manual",
+						signal: AbortSignal.timeout(10_000),
+					})
+				: await safeFetch(webhook_url, {
+						method: "POST",
+						headers: Object.fromEntries(headers),
+						body,
+						allowlist: webhookHostAllowlist(),
+						timeoutMs: 10_000,
+						maxResponseBytes: 64 * 1024,
+					});
 			lastStatus = res.status;
 			if (res.ok) {
 				logDelivery(webhook.log, webhook_url, {

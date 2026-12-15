@@ -1,0 +1,20 @@
+{
+	"test_fixtures": {
+		"valid_item": { "sku": "UHJvZHVjdFZhcmlhbnQ6NDI=", "expected_price": 450.0, "quantity": 1 },
+		"valid_discount_code": "JARO10",
+		"expected_discount_percentage": 10.0,
+		"valid_discount_code_2": "LETO20",
+		"expected_discount_percentage_2": 20.0,
+		"valid_fixed_discount_code": "SLEVA100",
+		"expected_fixed_discount_reduction": 100.0
+	},
+	"shipping_locations": {
+		"domestic_destination": {
+			"street": "Náměstí Svobody 1",
+			"city": "Brno",
+			"state": "Jihomoravský kraj",
+			"postal_code": "60200",
+			"country": "CZ"
+		}
+	}
+}

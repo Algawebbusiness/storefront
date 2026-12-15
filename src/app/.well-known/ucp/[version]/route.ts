@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { isLeafVersion, profileResponse } from "@/lib/channels/ucp/profile";
 import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
 
@@ -9,6 +11,7 @@ import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
  * GET /.well-known/ucp/<version>
  */
 export async function GET(request: Request, { params }: { params: Promise<{ version: string }> }) {
+	await connection(); // per request, like the root profile
 	if (process.env.UCP_ENABLED !== "true") {
 		return protocolDisabledResponse("UCP");
 	}

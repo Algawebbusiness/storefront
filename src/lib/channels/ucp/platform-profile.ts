@@ -114,6 +114,21 @@ function isLoopbackHttp(url: URL): boolean {
 	return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
 }
 
+/**
+ * Conformance mode only: a plain-http loopback URL without credentials, where
+ * the upstream suite receives order webhooks. Callers must also check that the
+ * order belongs to {@link CONFORMANCE_AGENT_ID}.
+ */
+export function isConformanceLoopbackUrl(raw: string): boolean {
+	if (!conformanceModeEnabled()) return false;
+	try {
+		const url = new URL(raw);
+		return isLoopbackHttp(url) && !url.username && !url.password;
+	} catch {
+		return false;
+	}
+}
+
 function takeBudget(): boolean {
 	const limit = Number(process.env.UCP_PROFILE_FETCHES_PER_MINUTE) || DEFAULT_FETCHES_PER_MINUTE;
 	const window = Math.floor(Date.now() / 60_000);
