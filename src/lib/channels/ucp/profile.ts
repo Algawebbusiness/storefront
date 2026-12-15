@@ -28,9 +28,9 @@ import { type CapabilityMap, IDENTITY_LINKING, profileCapabilities } from "./reg
 import type { UcpPaymentHandler, UcpSigningKey } from "./types";
 import { currentUcpVersion, ucpReleaseBase, UCP_PUBLISHED_VERSIONS, type UcpVersion } from "./versions";
 
-export const SHOPPING_SERVICE = "dev.ucp.shopping";
+const SHOPPING_SERVICE = "dev.ucp.shopping";
 
-export interface UcpServiceEntry {
+interface UcpServiceEntry {
 	version: UcpVersion;
 	spec: string;
 	transport: "rest" | "mcp";
@@ -38,7 +38,7 @@ export interface UcpServiceEntry {
 	schema: string;
 }
 
-export interface UcpBusinessProfile {
+interface UcpBusinessProfile {
 	ucp: {
 		version: UcpVersion;
 		/** Root profile only: older versions → their leaf profile URLs. */
@@ -58,7 +58,7 @@ function storefrontBase(): string {
 }
 
 /** URL of the leaf profile for `version`. */
-export function leafProfileUrl(version: UcpVersion): string {
+function leafProfileUrl(version: UcpVersion): string {
 	return `${storefrontBase()}/.well-known/ucp/${version}`;
 }
 

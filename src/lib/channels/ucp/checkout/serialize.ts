@@ -33,7 +33,7 @@ export interface UcpDiscounts {
 	applied: Array<{ code?: string; title: string; amount: number }>;
 }
 
-export interface UcpCheckout {
+interface UcpCheckout {
 	ucp: {
 		version: UcpVersion;
 		status: "success";

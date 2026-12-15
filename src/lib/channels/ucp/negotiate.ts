@@ -28,7 +28,7 @@ export const NEGOTIATION_ERROR_STATUS: Readonly<Record<NegotiationErrorCode, num
 	version_unsupported: 422,
 };
 
-export type UcpAgentResult = { ok: true; profileUrl: string } | { ok: false; content: string };
+type UcpAgentResult = { ok: true; profileUrl: string } | { ok: false; content: string };
 
 /** Longest `UCP-Agent` header accepted before parsing. */
 const MAX_UCP_AGENT_LENGTH = 4096;
@@ -61,7 +61,7 @@ export interface Negotiated {
 	platform: PlatformProfile;
 }
 
-export type NegotiationResult =
+type NegotiationResult =
 	{ ok: true; negotiated: Negotiated } | { ok: false; code: "version_unsupported"; content: string };
 
 function versionList(): string {

@@ -73,6 +73,17 @@ Built for front-end developers _and_ AI agents. The codebase includes:
 
 Whether you're pair-programming with Cursor, Claude, or Copilot—the codebase is designed to help them help you.
 
+### 🛍️ Agentic Commerce Channels
+
+One Saleor catalog, one commerce core (`src/lib/commerce`), thin channel adapters (`src/lib/channels/*`):
+
+- **UCP** (Universal Commerce Protocol, Google AI Mode) — spec-conformant `2026-08-25`, with `2026-04-08` served side by side. Profile at `/.well-known/ucp` (2026-04-08 leaf at `/.well-known/ucp/2026-04-08`), the 13 spec operations over REST (`/api/ucp/rest`) and MCP (`/api/ucp/mcp`): checkout, cart, catalog search/lookup/product, order (with signed order webhooks); discount and fulfillment extensions; identity linking (OAuth 2.0); RFC 9421 request and response signatures. Behind `UCP_ENABLED=true`. Checked against the upstream conformance suite (`scripts/ucp-conformance/`). Plan and decisions: [`docs/specs/ucp-2026-08-25.md`](docs/specs/ucp-2026-08-25.md).
+- **MCP** — the store's own MCP server at `/mcp` (catalog) and `/mcp/shop` (cart and checkout, OAuth), MCP revisions 2026-07-28 and 2025-11-25, with MCP Apps views.
+- **WebMCP** — page tools in the browser, behind `NEXT_PUBLIC_WEBMCP_ENABLED`.
+- **ACP** — experimental and frozen, off unless `ACP_ENABLED=true`.
+
+Maintenance checklist (versions, smoke tests, deployment steps): [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md).
+
 ### ⚡ Bleeding Edge Stack
 
 - **Next.js 16** with App Router and Server Components
@@ -253,7 +264,10 @@ NEXT_PUBLIC_STOREFRONT_URL=   # For canonical URLs and OG images
 REVALIDATE_SECRET=            # Manual cache invalidation
 SALEOR_WEBHOOK_SECRET=        # Webhook HMAC verification
 SALEOR_APP_TOKEN=             # For channels query
+UCP_ENABLED=                  # "true" serves UCP (needs UCP_SIGNING_KEY_ES256 in production)
 ```
+
+All agent-channel variables are documented in `.env.example`.
 
 ---
 

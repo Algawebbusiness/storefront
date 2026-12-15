@@ -20,9 +20,9 @@
  */
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 
-export const UCP_CART_KEY = "ucp.cart";
-export const UCP_CART_CHECKOUT_KEY = "ucp.cart.checkout";
-export const UCP_CART_CANCELED_KEY = "ucp.cart.canceled_at";
+const UCP_CART_KEY = "ucp.cart";
+const UCP_CART_CHECKOUT_KEY = "ucp.cart.checkout";
+const UCP_CART_CANCELED_KEY = "ucp.cart.canceled_at";
 
 function has(saleor: Pick<SaleorCheckout, "metadata">, key: string): boolean {
 	return saleor.metadata.some((m) => m.key === key && m.value !== "");

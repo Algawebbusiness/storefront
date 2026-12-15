@@ -107,7 +107,7 @@ export interface UcpOperation<P> {
 }
 
 /** What the wrapper knows before the guard chain runs. */
-export interface UcpPreGuardContext<P> {
+interface UcpPreGuardContext<P> {
 	request: Request;
 	params: P;
 	version: UcpVersion;
@@ -361,7 +361,7 @@ export async function authenticateUcpRequest(
 }
 
 /** One authenticated call of an operation, from whichever transport. */
-export interface UcpInvocation<P> {
+interface UcpInvocation<P> {
 	/** The HTTP request (origin, identity challenges). */
 	request: Request;
 	params: P;

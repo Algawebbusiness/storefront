@@ -31,7 +31,7 @@ import { serializeOrder } from "./serialize";
 /** Keep sending events for an order this long after it was placed. */
 const SUBSCRIPTION_TTL_S = 180 * 24 * 60 * 60;
 
-export interface OrderWebhookSubscription {
+interface OrderWebhookSubscription {
 	version: UcpVersion;
 	webhook_url: string;
 	agent_id: string;
@@ -69,7 +69,7 @@ export function negotiatedOrderWebhookUrl(negotiated: Negotiated, agentId: strin
 }
 
 /** Record where `orderId`'s events go; null when the platform did not ask for them. */
-export async function subscribeOrderWebhook(
+async function subscribeOrderWebhook(
 	orderId: string,
 	negotiated: Negotiated,
 	caller: Pick<CommerceCaller, "agent">,
@@ -103,7 +103,7 @@ export async function getOrderWebhookSubscription(orderId: string): Promise<Orde
 	}
 }
 
-export interface SendOrderEventOptions extends DeliveryOptions {
+interface SendOrderEventOptions extends DeliveryOptions {
 	/** When the event happened (unix seconds); defaults to now. */
 	occurredAt?: number;
 }

@@ -36,7 +36,7 @@ export function identityLinkingConfig(): Record<string, unknown> {
 	};
 }
 
-export interface BearerChallenge {
+interface BearerChallenge {
 	/** RFC 6750 §3.1: `invalid_token` when a token was sent; omitted when none was. */
 	error?: "invalid_token" | "insufficient_scope";
 	errorDescription?: string;
@@ -50,7 +50,7 @@ function descriptionText(text: string): string {
 }
 
 /** URL of the RFC 9728 metadata for the UCP REST endpoint. */
-export function ucpResourceMetadataUrl(request: Request): string {
+function ucpResourceMetadataUrl(request: Request): string {
 	return `${publicOrigin(request)}/.well-known/oauth-protected-resource${UCP_REST_PATH}`;
 }
 

@@ -24,7 +24,7 @@ import {
 	type UcpTotal,
 } from "../wire";
 
-export interface UcpCart {
+interface UcpCart {
 	ucp: { version: UcpVersion; status: "success"; capabilities: CapabilityMap };
 	id: string;
 	currency: string;
@@ -37,7 +37,7 @@ export interface UcpCart {
 	discounts?: UcpDiscounts;
 }
 
-export interface SerializeCartOptions {
+interface SerializeCartOptions {
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, CART)`. */
 	capabilities: CapabilityMap;

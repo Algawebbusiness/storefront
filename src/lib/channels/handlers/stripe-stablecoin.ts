@@ -16,8 +16,7 @@
  * differentiator, so we don't opt anyone in by default.
  */
 
-import { registerPaymentHandler } from "../shared/payment-handlers";
-import { UCP_VERSION } from "../ucp/capabilities";
+import { registerPaymentHandler, STRIPE_HANDLER_VERSION } from "../shared/payment-handlers";
 import type { UcpPaymentHandlerConfig, UcpPaymentInstrument } from "../ucp/types";
 
 registerPaymentHandler({
@@ -40,7 +39,7 @@ registerPaymentHandler({
 		return [
 			{
 				id: "stripe_stablecoin",
-				version: UCP_VERSION,
+				version: STRIPE_HANDLER_VERSION,
 				config,
 			},
 		];

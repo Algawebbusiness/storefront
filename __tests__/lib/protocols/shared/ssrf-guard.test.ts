@@ -59,8 +59,8 @@ vi.mock("node:https", () => {
 
 const { validateOutboundWebhookUrl, isBlockedIpAddress } = await import("@/lib/commerce/identity/url-guard");
 const { safeFetch } = await import("@/lib/commerce/identity/outbound-fetch");
-const { negotiateCapabilities, _agentProfileCacheSize, _resetAgentProfileCache } =
-	await import("@/lib/channels/ucp/capabilities");
+const { resolvePlatformProfile, _platformProfileCacheSize, _resetPlatformProfileCache } =
+	await import("@/lib/channels/ucp/platform-profile");
 
 function resolvesTo(...addresses: string[]) {
 	mockLookup.mockImplementation((...args: unknown[]) => {
@@ -189,22 +189,22 @@ describe("UCP-Agent profile fetch (SEC-02)", () => {
 	beforeEach(() => {
 		mockLookup.mockReset();
 		fetchSpy.mockReset();
-		_resetAgentProfileCache();
+		_resetPlatformProfileCache();
 	});
 	afterEach(() => {
-		_resetAgentProfileCache();
+		_resetPlatformProfileCache();
 	});
 
-	// An unusable profile makes negotiation fall back to the business
-	// capabilities (pre-existing contract) — what matters is that NO request
-	// reaches the internal target.
+	// UCP negotiation (platform-profile.ts): an unusable profile URL is an
+	// invalid_profile_url / profile_unreachable negotiation error — what
+	// matters here is that NO request reaches the internal target.
 	it.each([
 		["cloud metadata over http", "http://169.254.169.254/latest/meta-data/"],
 		["loopback admin port", "https://127.0.0.1:8080/admin"],
 		["IPv4-mapped loopback", "https://[::ffff:127.0.0.1]/.well-known/ucp"],
 		["trailing-dot localhost", "https://localhost./.well-known/ucp"],
 	])("never requests an internal profile URL (%s)", async (_label, url) => {
-		await negotiateCapabilities(url);
+		expect((await resolvePlatformProfile(url)).ok).toBe(false);
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(mockLookup).not.toHaveBeenCalled();
 	});
@@ -212,17 +212,18 @@ describe("UCP-Agent profile fetch (SEC-02)", () => {
 	it("never connects when the profile host resolves to an internal address", async () => {
 		connects.length = 0;
 		resolvesTo("169.254.169.254");
-		await negotiateCapabilities("https://profile.attacker.example/.well-known/ucp");
+		expect((await resolvePlatformProfile("https://profile.attacker.example/.well-known/ucp")).ok).toBe(false);
 		expect(mockLookup).toHaveBeenCalled();
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(connects).toEqual([]);
 	});
 
 	it("bounds the profile cache (unique URLs cannot grow it without limit)", async () => {
+		resolvesTo("169.254.169.254");
 		for (let i = 0; i < 700; i++) {
-			await negotiateCapabilities(`http://169.254.169.254/?n=${i}`);
+			await resolvePlatformProfile(`https://profile-${i}.attacker.example/.well-known/ucp`);
 		}
-		expect(_agentProfileCacheSize()).toBeLessThanOrEqual(500);
+		expect(_platformProfileCacheSize()).toBeLessThanOrEqual(500);
 	});
 });
 

@@ -25,7 +25,7 @@ import { NEGOTIATION_ERROR_STATUS, type NegotiationErrorCode } from "./negotiate
 export type UcpErrorSeverity =
 	"recoverable" | "requires_buyer_input" | "requires_buyer_review" | "unrecoverable";
 
-export interface UcpErrorMessage {
+interface UcpErrorMessage {
 	type: "error";
 	code: string;
 	content: string;
@@ -33,7 +33,7 @@ export interface UcpErrorMessage {
 	path?: string;
 }
 
-export interface UcpWarningMessage {
+interface UcpWarningMessage {
 	type: "warning";
 	code: string;
 	content: string;
@@ -43,7 +43,7 @@ export interface UcpWarningMessage {
 	url?: string;
 }
 
-export interface UcpInfoMessage {
+interface UcpInfoMessage {
 	type: "info";
 	content: string;
 	code?: string;
@@ -53,7 +53,7 @@ export interface UcpInfoMessage {
 export type UcpMessage = UcpErrorMessage | UcpWarningMessage | UcpInfoMessage;
 
 /** Resourceless business outcome (`common/types/error_response.json`). */
-export interface UcpErrorResponse {
+interface UcpErrorResponse {
 	ucp: { version: string; status: "error" };
 	messages: UcpMessage[];
 	continue_url?: string;
@@ -121,7 +121,7 @@ export function businessErrorReply(version: string, messages: UcpMessage[], cont
 
 // ── Transport errors ────────────────────────────────────────────────────────
 
-export type SignatureErrorCode =
+type SignatureErrorCode =
 	| "signature_missing"
 	| "signature_invalid"
 	| "key_not_found"
@@ -129,7 +129,7 @@ export type SignatureErrorCode =
 	| "algorithm_unsupported"
 	| "profile_not_trusted";
 
-export type ProtocolErrorCode =
+type ProtocolErrorCode =
 	| "invalid_request"
 	| "request_too_large"
 	| "unsupported_media_type"
@@ -177,7 +177,7 @@ export function mcpErrorCode(code: TransportErrorCode): number {
 	return -32000;
 }
 
-export interface TransportErrorOptions {
+interface TransportErrorOptions {
 	continueUrl?: string;
 	/** Seconds; sent as `Retry-After` (429, 503, in-flight 409). */
 	retryAfterS?: number;
@@ -216,7 +216,7 @@ const NOT_FOUND_CONTENT: Record<Extract<CommerceError, { kind: "not_found" }>["r
 	return: "Return not found.",
 };
 
-export type CommerceErrorMapping =
+type CommerceErrorMapping =
 	| { kind: "message"; message: UcpErrorMessage; continueUrl?: string }
 	| { kind: "transport"; reply: UcpReply };
 

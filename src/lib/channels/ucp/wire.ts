@@ -240,7 +240,7 @@ export function parseBuyer(value: unknown, path = "$.buyer"): FieldResult<UcpBuy
 // ── Fulfillment intent (request side, shared by both releases) ──────────────
 
 /** A platform-authored shipping destination, validated. */
-export interface DestinationIntent {
+interface DestinationIntent {
 	id: string;
 	address: SaleorAddressInput;
 }

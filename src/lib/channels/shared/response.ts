@@ -1,7 +1,7 @@
 /**
- * Signed JSON responses for the agent endpoints that still use the
- * pre-2026-08-25 route wrapper (`withUcpRoute`: orders, returns, payment
- * mandates, approvals).
+ * Signed JSON responses for agent endpoints outside the UCP operation
+ * pipeline (today: approval status polling, `/api/ucp/rest/approvals/{id}`).
+ * UCP operations sign through `channels/ucp/route.ts`.
  *
  * Signed per RFC 9421 with the store's ES256 key (`./signing`): a
  * `Content-Digest` over the body and a signature over `@status`,

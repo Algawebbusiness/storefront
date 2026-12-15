@@ -40,7 +40,7 @@ import type { UcpVersion } from "../versions";
 import { serializeCart } from "./serialize";
 import { canceledMarker, cartMarker, isCart, isCartCanceled, isConvertedCart } from "./state";
 
-export interface UcpCartContext {
+interface UcpCartContext {
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, CART)`. */
 	capabilities: CapabilityMap;

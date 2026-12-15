@@ -20,14 +20,14 @@ export interface CatalogFilters {
 	price?: PriceFilter;
 }
 
-export interface SearchRequest {
+interface SearchRequest {
 	query?: string;
 	filters: CatalogFilters;
 	cursor?: string;
 	limit: number;
 }
 
-export interface LookupRequest {
+interface LookupRequest {
 	/** Deduplicated, in request order. */
 	ids: string[];
 	filters: CatalogFilters;
@@ -38,21 +38,21 @@ export interface SelectedOption {
 	label: string;
 }
 
-export interface GetProductRequest {
+interface GetProductRequest {
 	id: string;
 	selected: SelectedOption[];
 	preferences: string[];
 	filters: CatalogFilters;
 }
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
+type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 /** Search page size when the request names none (search.md recommends 10). */
-export const DEFAULT_SEARCH_LIMIT = 10;
+const DEFAULT_SEARCH_LIMIT = 10;
 /** The largest page served; a larger `limit` gets this many (search.md allows fewer). */
-export const MAX_SEARCH_LIMIT = 50;
+const MAX_SEARCH_LIMIT = 50;
 /** Lookup batch limit when `UCP_MAX_LOOKUP_IDS` is unset. */
-export const DEFAULT_MAX_LOOKUP_IDS = 50;
+const DEFAULT_MAX_LOOKUP_IDS = 50;
 
 const MAX_IDENTIFIER = 256;
 const MAX_QUERY = 500;
@@ -60,7 +60,7 @@ const MAX_CATEGORIES = 20;
 const MAX_OPTIONS = 20;
 
 /** `UCP_MAX_LOOKUP_IDS`, the lookup batch limit (conformance `catalog.max_lookup_ids`). */
-export function maxLookupIds(): number {
+function maxLookupIds(): number {
 	const raw = Number(process.env.UCP_MAX_LOOKUP_IDS);
 	return Number.isInteger(raw) && raw >= 1 ? Math.min(raw, 100) : DEFAULT_MAX_LOOKUP_IDS;
 }
@@ -136,7 +136,7 @@ export function parseSearchRequest(body: unknown): Parsed<SearchRequest> {
 	};
 }
 
-export type LookupParsed = Parsed<LookupRequest> | { ok: false; tooLarge: true; reason: string };
+type LookupParsed = Parsed<LookupRequest> | { ok: false; tooLarge: true; reason: string };
 
 export function parseLookupRequest(body: unknown): LookupParsed {
 	if (!isObject(body)) return fail("the request body must be a JSON object");

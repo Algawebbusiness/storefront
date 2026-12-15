@@ -4,16 +4,17 @@
  * MPP is Stripe + Tempo's recurring/streaming/micro-payment protocol — agents
  * obtain a *mandate* once and then debit it on a schedule (subscriptions,
  * usage-based billing, per-token AI charges). The full E7 pilot wires this
- * into Saleor's subscription engine; C9 only ships the declaration + a
- * mandate creation endpoint so agents can probe and reserve mandate IDs.
+ * into Saleor's subscription engine; C9 only ships the declaration. It has no
+ * `charge`, so UCP profiles and checkouts do not list it (the custom
+ * `/payment-mandates` route left the UCP surface with M7; the spec home for
+ * mandates is the `dev.ucp.common.payment.ap2_mandate` extension).
  *
  * Env:
  *   MPP_ENABLED=true            — opt-in flag.
  *   STRIPE_PUBLISHABLE_KEY      — already required by the other Stripe handlers.
  */
 
-import { registerPaymentHandler } from "../shared/payment-handlers";
-import { UCP_VERSION } from "../ucp/capabilities";
+import { registerPaymentHandler, STRIPE_HANDLER_VERSION } from "../shared/payment-handlers";
 
 registerPaymentHandler({
 	id: "com.stripe.machine_payments",
@@ -25,7 +26,7 @@ registerPaymentHandler({
 		return [
 			{
 				id: "stripe_mpp",
-				version: UCP_VERSION,
+				version: STRIPE_HANDLER_VERSION,
 				config: {
 					available_payment_instruments: ["mpp.mandate"],
 					...(publishableKey ? { publishable_key: publishableKey } : {}),

@@ -1,5 +1,5 @@
 /**
- * Declarative ACP route wrapper — the ACP sibling of `withUcpRoute`.
+ * Declarative ACP route wrapper.
  *
  * ACP routes previously called the deprecated `validateAgentApiKey` directly,
  * which performs NO scope, spending-limit, approval, or activity-log checks —
@@ -12,8 +12,7 @@
  *   3. `runGuarded` (`@/lib/commerce/guard`) — scope (403), spending cap and
  *      rate limits (429), activity log. Same chain as UCP and MCP.
  *
- * Difference from `withUcpRoute`: ACP responses are plain JSON (no
- * RFC 9421 signature / `ucp` meta).
+ * ACP responses are plain JSON (no RFC 9421 signature, no `ucp` envelope).
  */
 
 import { runGuarded } from "@/lib/commerce/guard";

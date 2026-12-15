@@ -20,9 +20,9 @@ import type { UcpVersion } from "../versions";
 import { parseFulfillment as parseFulfillment0408 } from "../v2026-04-08/fulfillment";
 import { parseFulfillment as parseFulfillment0825 } from "../v2026-08-25/fulfillment";
 
-export const MAX_LINE_ITEMS = 100;
-export const MAX_QUANTITY = 10_000;
-export const MAX_DISCOUNT_CODES = 10;
+const MAX_LINE_ITEMS = 100;
+const MAX_QUANTITY = 10_000;
+const MAX_DISCOUNT_CODES = 10;
 
 export interface LineIntent {
 	/** Existing line id (update only); absent for a new line. */
@@ -41,7 +41,7 @@ export interface CheckoutIntent {
 	billingAddress?: SaleorAddressInput;
 }
 
-export interface PaymentInstrumentIntent {
+interface PaymentInstrumentIntent {
 	id: string;
 	handlerId: string;
 	type: string;
@@ -91,7 +91,7 @@ function parseLines(value: unknown, mode: "create" | "update"): Result<LineInten
 }
 
 /** `discounts.codes`: replacement semantics, case-insensitive de-duplication. */
-export function parseDiscountCodes(value: unknown): Result<string[] | undefined> {
+function parseDiscountCodes(value: unknown): Result<string[] | undefined> {
 	if (value === undefined || value === null) return { ok: true, value: undefined };
 	if (!isRecord(value)) return fail("$.discounts", "must be an object");
 	if (value.codes === undefined || value.codes === null) return { ok: true, value: undefined };

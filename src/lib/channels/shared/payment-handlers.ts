@@ -52,6 +52,13 @@ export interface PaymentHandlerDefinition {
 	allows?: (caller: CommerceCaller) => boolean;
 }
 
+/**
+ * Version of the Stripe handler declarations (`ucp.payment_handlers[].version`):
+ * the handler spec they follow, independent of the UCP release a profile or
+ * response speaks.
+ */
+export const STRIPE_HANDLER_VERSION = "2026-04-08";
+
 const handlers = new Map<string, PaymentHandlerDefinition>();
 
 /**
@@ -63,21 +70,19 @@ export function registerPaymentHandler(definition: PaymentHandlerDefinition): vo
 }
 
 /**
- * Compose the `payment_handlers` block for the public profile. Skips any
- * handler whose `build()` returns `null` or an empty array.
+ * Every configured handler, chargeable or discovery-only (`build()` not
+ * null or empty), keyed by handler ID.
  */
 export function buildPaymentHandlersForProfile(): Record<string, UcpPaymentHandler[]> {
 	const out: Record<string, UcpPaymentHandler[]> = {};
 	for (const def of handlers.values()) {
 		const entries = def.build();
-		if (entries && entries.length > 0) {
-			out[def.id] = entries;
-		}
+		if (entries && entries.length > 0) out[def.id] = entries;
 	}
 	return out;
 }
 
-/** `payment_handlers` for checkout responses: only handlers that can charge. */
+/** `payment_handlers` for UCP profiles and checkout responses: only handlers that can charge. */
 export function buildChargeablePaymentHandlers(): Record<string, UcpPaymentHandler[]> {
 	const out: Record<string, UcpPaymentHandler[]> = {};
 	for (const def of handlers.values()) {

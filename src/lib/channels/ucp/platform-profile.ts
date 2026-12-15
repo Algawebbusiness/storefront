@@ -24,7 +24,7 @@ import { parseUcpAgentHeader } from "./negotiate";
 import { UCP_VERSION_PATTERN } from "./versions";
 
 /** A public key as published in a profile's `keys[]` / `signing_keys[]` (RFC 7517 JWK). */
-export interface ProfileJwk {
+interface ProfileJwk {
 	kid?: string;
 	kty?: string;
 	crv?: string;
@@ -52,9 +52,9 @@ export interface PlatformProfile {
 	keys: ProfileJwk[];
 }
 
-export type ProfileFailureCode = "invalid_profile_url" | "profile_unreachable" | "profile_malformed" | "busy";
+type ProfileFailureCode = "invalid_profile_url" | "profile_unreachable" | "profile_malformed" | "busy";
 
-export type ProfileResult =
+type ProfileResult =
 	{ ok: true; profile: PlatformProfile } | { ok: false; code: ProfileFailureCode; detail: string };
 
 /** Spec floor for cached profiles, whatever the origin's Cache-Control says. */
@@ -279,7 +279,7 @@ async function fetchProfile(url: URL): Promise<{ result: ProfileResult; ttlS: nu
 	return { result, ttlS: result.ok ? ttlFrom(res.headers.get("cache-control")) : NEGATIVE_TTL_S };
 }
 
-export interface ResolveOptions {
+interface ResolveOptions {
 	/**
 	 * Re-fetch even if cached (signature with an unknown `kid`). Honoured at
 	 * most once per TTL floor per origin (overview, Fetching rule 6).

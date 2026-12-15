@@ -74,7 +74,7 @@ import {
 	ucpStateMetadataItem,
 } from "./state";
 
-export interface UcpCheckoutContext {
+interface UcpCheckoutContext {
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, CHECKOUT)`. */
 	capabilities: CapabilityMap;
@@ -129,11 +129,7 @@ function renderCanonical(
 	return { status: options.status ?? 200, body } satisfies UcpReply;
 }
 
-export function render(
-	ctx: UcpCheckoutContext,
-	saleor: SaleorCheckout,
-	options: RenderOptions = {},
-): UcpReply {
+function render(ctx: UcpCheckoutContext, saleor: SaleorCheckout, options: RenderOptions = {}): UcpReply {
 	return renderCanonical(
 		ctx,
 		toCanonical(saleor, options.state),
@@ -142,7 +138,7 @@ export function render(
 	);
 }
 
-export function renderFinal(
+function renderFinal(
 	ctx: UcpCheckoutContext,
 	record: FinalCheckoutRecord,
 	messages?: UcpMessage[],
@@ -214,13 +210,13 @@ const IN_PROGRESS = () =>
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
-export type Loaded =
+type Loaded =
 	| { kind: "live"; saleor: SaleorCheckout; locked: boolean }
 	| { kind: "final"; record: FinalCheckoutRecord }
 	| { kind: "error"; error: CommerceError };
 
 /** The caller's checkout: live in Saleor, or the stored final record of a completed one. */
-export async function loadUcpCheckout(id: string, caller: CommerceCaller): Promise<Loaded> {
+async function loadUcpCheckout(id: string, caller: CommerceCaller): Promise<Loaded> {
 	const owned = await getOwnedCheckout(id, caller);
 	if (owned.ok) {
 		const saleor = owned.value.saleor;
@@ -629,7 +625,7 @@ export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Pr
 
 // ── Complete ─────────────────────────────────────────────────────────────────
 
-export interface CompleteOptions {
+interface CompleteOptions {
 	/** Activity log: the total actually charged (read under the completion lock). */
 	reportAmountCents?: (amountCents: number) => void;
 	/** Runs once when this call placed the order (order webhooks); must not throw. */

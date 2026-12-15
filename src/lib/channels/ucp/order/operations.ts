@@ -21,7 +21,7 @@ import type { CapabilityMap } from "../registry";
 import type { UcpVersion } from "../versions";
 import { serializeOrder } from "./serialize";
 
-export interface UcpOrderContext {
+interface UcpOrderContext {
 	request: Request;
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, ORDER)`. */

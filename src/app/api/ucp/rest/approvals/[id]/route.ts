@@ -1,19 +1,21 @@
 /**
- * UCP REST — Approval status polling (Phase B6).
+ * Approval status polling (Phase B6). Not a UCP operation.
  *
  * GET /api/ucp/rest/approvals/:id
  *
- * Agent polls this when a previous mutating call returned 202 with an
- * `approval_url`. Response is signed (RFC 9421) like every other
- * /api/ucp/rest/* route. Status auto-flips to `expired` when the merchant
- * hasn't acted by `expires_at`.
+ * The `approval_url` that the MCP store tools and ACP return with a pending
+ * approval (`buildApprovalUrl`); UCP checkouts signal the same gate with a
+ * `merchant_approval_required` message instead. The path predates the UCP
+ * rewrite and is kept so those URLs keep working (moving it to a
+ * channel-neutral path is an open decision, docs/specs/ucp-2026-08-25.md §9).
+ * The response is signed (RFC 9421). Status auto-flips to `expired` when the
+ * merchant hasn't acted by `expires_at`.
  */
 
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
 import { signedJsonResponse, signedProtocolDisabled } from "@/lib/channels/shared/response";
 import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
-import { buildUcpMeta } from "@/lib/channels/ucp/capabilities";
 import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
 import { publicOrigin, ucpRestResource } from "@/lib/oauth/discovery";
 
@@ -51,9 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 		);
 	}
 
-	const ucpMeta = await buildUcpMeta(verify.profileUrl);
 	return signedJsonResponse({
-		ucp: ucpMeta,
 		approval: {
 			id: approval.id,
 			status: approval.status,

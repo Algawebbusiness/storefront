@@ -9,7 +9,7 @@
  */
 import { ucpReleaseBase, type UcpVersion } from "./versions";
 
-export interface UcpCapabilityDef {
+interface UcpCapabilityDef {
 	name: string;
 	/** Spec page path below `https://ucp.dev/<version>/`, per version. */
 	spec: Record<UcpVersion, string>;
@@ -104,7 +104,7 @@ export const ADVERTISED_CAPABILITIES: readonly string[] = [
 ];
 
 /** One capability entry as it appears in a profile or response `ucp.capabilities`. */
-export interface CapabilityEntry {
+interface CapabilityEntry {
 	version: string;
 	spec?: string;
 	schema?: string;
@@ -115,7 +115,7 @@ export interface CapabilityEntry {
 export type CapabilityMap = Record<string, CapabilityEntry[]>;
 
 /** Optional per-capability `config` for profile entries (identity linking scopes, …). */
-export type CapabilityConfigs = Partial<Record<string, Record<string, unknown>>>;
+type CapabilityConfigs = Partial<Record<string, Record<string, unknown>>>;
 
 /** Profile `ucp.capabilities` for one version: full entries with spec/schema URLs. */
 export function profileCapabilities(version: UcpVersion, configs: CapabilityConfigs = {}): CapabilityMap {

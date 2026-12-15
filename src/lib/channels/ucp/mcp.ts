@@ -81,7 +81,7 @@ type UcpMcpTool =
 	| (ToolBase & { takesId: false; def: UcpOperationDef<NoParams> });
 
 /** The 13 tools of `mcp.openrpc.json`, in its order. */
-export const UCP_MCP_TOOLS: readonly UcpMcpTool[] = [
+const UCP_MCP_TOOLS: readonly UcpMcpTool[] = [
 	{
 		name: "create_checkout",
 		description: "Create a checkout session.",

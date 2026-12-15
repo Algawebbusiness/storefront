@@ -26,8 +26,7 @@
  */
 
 import { processStripePayment } from "../shared/payment";
-import { registerPaymentHandler } from "../shared/payment-handlers";
-import { UCP_VERSION } from "../ucp/capabilities";
+import { registerPaymentHandler, STRIPE_HANDLER_VERSION } from "../shared/payment-handlers";
 import type { UcpPaymentInstrument } from "../ucp/types";
 
 registerPaymentHandler({
@@ -43,7 +42,7 @@ registerPaymentHandler({
 		return [
 			{
 				id: "stripe_link",
-				version: UCP_VERSION,
+				version: STRIPE_HANDLER_VERSION,
 				config: {
 					publishable_key: publishableKey,
 					available_payment_instruments: [linkInstrument],

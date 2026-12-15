@@ -57,7 +57,7 @@ import {
 	variantOptions,
 } from "./serialize";
 
-export interface UcpCatalogContext {
+interface UcpCatalogContext {
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, <catalog capability>)`. */
 	capabilities: CapabilityMap;
@@ -70,7 +70,7 @@ function envelope(ctx: UcpCatalogContext) {
 // ── Filters ──────────────────────────────────────────────────────────────────
 
 /** Saleor-style slug: diacritics folded, lowercase, `-` between words. */
-export function slugify(value: string): string {
+function slugify(value: string): string {
 	return value
 		.normalize("NFD")
 		.replace(/\p{M}/gu, "")

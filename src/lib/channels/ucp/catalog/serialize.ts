@@ -16,7 +16,7 @@ import type { Product, ProductVariant } from "@/lib/commerce/model/product";
 import { parseEditorJSToText } from "@/lib/editorjs";
 import type { SelectedOption } from "./parse";
 
-export interface UcpPrice {
+interface UcpPrice {
 	amount: number;
 	currency: string;
 }
@@ -26,7 +26,7 @@ export interface UcpInputCorrelation {
 	match: "exact" | "featured";
 }
 
-export interface UcpVariant {
+interface UcpVariant {
 	id: string;
 	sku?: string;
 	title: string;
@@ -38,7 +38,7 @@ export interface UcpVariant {
 	inputs?: UcpInputCorrelation[];
 }
 
-export interface UcpOptionValue {
+interface UcpOptionValue {
 	label: string;
 	available?: boolean;
 	exists?: boolean;
@@ -103,7 +103,7 @@ function variantTitle(product: Product, variant: ProductVariant): string {
 	return labels.length > 0 ? labels.join(" / ") : product.title;
 }
 
-export function serializeVariant(
+function serializeVariant(
 	product: Product,
 	variant: PricedVariant,
 	inputs?: UcpInputCorrelation[],
@@ -149,7 +149,7 @@ function priceRange(product: Product, variants: PricedVariant[]): UcpProduct["pr
 	return { min: { ...low }, max: { ...high } };
 }
 
-export interface SerializeProductOptions {
+interface SerializeProductOptions {
 	/** The variants to return, in order (first = featured). Non-empty. */
 	variants: PricedVariant[];
 	/** Lookup correlation per variant id. */

@@ -17,11 +17,11 @@ import {
 	type UcpTotal,
 } from "../wire";
 
-export const DEFAULT_METHOD_ID = "shipping";
-export const DEFAULT_DESTINATION_ID = "dest_1";
-export const GROUP_ID = "group_1";
+const DEFAULT_METHOD_ID = "shipping";
+const DEFAULT_DESTINATION_ID = "dest_1";
+const GROUP_ID = "group_1";
 
-export interface UcpFulfillmentOption {
+interface UcpFulfillmentOption {
 	id: string;
 	title: string;
 	description?: string;

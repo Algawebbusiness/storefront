@@ -34,9 +34,9 @@ import {
 	type UcpTotal,
 } from "../wire";
 
-export type UcpOrderLineStatus = "processing" | "partial" | "fulfilled" | "removed";
+type UcpOrderLineStatus = "processing" | "partial" | "fulfilled" | "removed";
 
-export interface UcpOrderLineItem {
+interface UcpOrderLineItem {
 	id: string;
 	item: { id: string; title: string; price: number; image_url?: string };
 	quantity: { original: number; total: number; fulfilled: number };
@@ -49,7 +49,7 @@ interface LineQuantity {
 	quantity: number;
 }
 
-export interface UcpExpectation {
+interface UcpExpectation {
 	id: string;
 	line_items: LineQuantity[];
 	method_type: "shipping";
@@ -57,7 +57,7 @@ export interface UcpExpectation {
 	description?: string;
 }
 
-export interface UcpFulfillmentEvent {
+interface UcpFulfillmentEvent {
 	id: string;
 	occurred_at: string;
 	type: string;
@@ -65,7 +65,7 @@ export interface UcpFulfillmentEvent {
 	tracking_number?: string;
 }
 
-export interface UcpAdjustment {
+interface UcpAdjustment {
 	id: string;
 	type: string;
 	occurred_at: string;
@@ -75,7 +75,7 @@ export interface UcpAdjustment {
 	description?: string;
 }
 
-export interface UcpOrder {
+interface UcpOrder {
 	ucp: { version: string; status: "success"; capabilities: CapabilityMap };
 	id: string;
 	label: string;
@@ -88,7 +88,7 @@ export interface UcpOrder {
 	totals: UcpTotal[];
 }
 
-export interface SerializeOrderOptions {
+interface SerializeOrderOptions {
 	version: UcpVersion;
 	/** `responseCapabilities(negotiated, ORDER)`, or `{ [ORDER]: [{ version }] }` for webhooks. */
 	capabilities: CapabilityMap;
