@@ -33,6 +33,34 @@ export function checkoutCompletionLockKey(checkoutId: string): string {
 	return `checkout-complete:${checkoutId}`;
 }
 
+/** Lock key held while a checkout's contents are being changed (UCP update, cart conversion). */
+export function checkoutMutationLockKey(checkoutId: string): string {
+	return `checkout-mutate:${checkoutId}`;
+}
+
+const MUTATION_LOCK_TTL_S = 30;
+
+/**
+ * Run `fn` (a change to checkout `checkoutId`) under the checkout's mutation
+ * lock, refused while a completion holds the completion lock. Completion
+ * checks the mutation lock after taking its own lock, so a change and a
+ * completion never overlap: the amount charged is the amount ordered (SEC-06).
+ * `busy`: another change is running; `completing`: a completion is.
+ */
+export async function withCheckoutMutationLock<T>(
+	checkoutId: string,
+	fn: () => Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false; reason: "busy" | "completing" }> {
+	const key = checkoutMutationLockKey(checkoutId);
+	if (!(await acquireLock(key, MUTATION_LOCK_TTL_S))) return { ok: false, reason: "busy" };
+	try {
+		if (await isLocked(checkoutCompletionLockKey(checkoutId))) return { ok: false, reason: "completing" };
+		return { ok: true, value: await fn() };
+	} finally {
+		await releaseLock(key);
+	}
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Caller-supplied idempotency keys (MCP `complete_checkout`, mcp-2026-07-28 §4.3;
 // UCP `Idempotency-Key`, signatures.md "Replay Protection")

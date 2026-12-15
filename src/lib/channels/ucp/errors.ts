@@ -64,6 +64,13 @@ export interface UcpReply {
 	status: number;
 	body?: unknown;
 	headers?: Record<string, string>;
+	/**
+	 * `false`: the outcome depends on state that can still change (a
+	 * completion in progress, a pending approval, a failed placement), so the
+	 * idempotency store must not replay it; a retry with the same key runs
+	 * again. Never serialized.
+	 */
+	replayable?: boolean;
 }
 
 export function errorMessage(

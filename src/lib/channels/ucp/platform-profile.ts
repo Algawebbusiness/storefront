@@ -7,16 +7,22 @@
  *
  *  - fetched only through `safeFetch` (https, no credentials, every resolved
  *    address checked at connect time, no redirects, timeout, size cap);
+ *  - only a JSON media type is accepted as a profile;
  *  - bounded LRU cache with a 60 s TTL floor (spec), failures cached for 60 s
- *    so a dead or hostile endpoint cannot be used as an amplifier;
- *  - a per-instance budget on discovery fetches; past it the request is
- *    answered `503` + `Retry-After` (the spec's "asynchronous discovery").
+ *    so a dead or hostile endpoint cannot be used as an amplifier; failures
+ *    are evicted before working profiles, so junk URLs cannot push a
+ *    platform's profile out;
+ *  - per-instance budgets on discovery fetches of URLs not yet known to work,
+ *    one per origin and one overall; past them the request is answered
+ *    `503` + `Retry-After` (the spec's "asynchronous discovery"). Refreshing
+ *    a profile that worked is not budgeted: it is bounded by the TTL floor.
  *
  * `UCP_CONFORMANCE_MODE=true` additionally accepts plain-http loopback URLs
  * (`http://localhost:<port>/…`), which the upstream conformance suite serves
  * its test platform from. The spec allows a loopback target only when the
- * verifier runs on the same loopback interface (local development); never
- * set the flag on a deployment reachable from the internet.
+ * verifier runs on the same loopback interface (local development), so the
+ * flag only takes effect when `NEXT_PUBLIC_STOREFRONT_URL` is itself a
+ * loopback origin; never set it on a deployment.
  */
 import type { SignerKeyResolver, UcpAuthContext } from "@/lib/commerce/identity/authenticate";
 import { OutboundUrlBlockedError, safeFetch } from "@/lib/commerce/identity/outbound-fetch";
@@ -69,28 +75,56 @@ const MAX_URL_LENGTH = 2048;
 /** "verifiers SHOULD set it no lower than 128 KiB" (overview, Fetching rule 8). */
 const MAX_PROFILE_BYTES = 128 * 1024;
 const FETCH_TIMEOUT_MS = 5000;
-const DEFAULT_FETCHES_PER_MINUTE = 120;
+/** Discovery fetches per minute, all origins (`UCP_PROFILE_FETCHES_PER_MINUTE`). */
+const DEFAULT_FETCHES_PER_MINUTE = 300;
+/** Discovery fetches per minute, one origin (`UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE`). */
+const DEFAULT_FETCHES_PER_ORIGIN_PER_MINUTE = 30;
 
 interface CacheEntry {
 	result: ProfileResult;
 	expiresAt: number;
 	fetchedAt: number;
+	/** Last forced refresh of this URL (unknown `kid` → at most once per TTL floor). */
+	forcedAt?: number;
 }
 
 const cache = new Map<string, CacheEntry>();
-/** Last forced refresh per origin (unknown `kid` → at most once per TTL floor). */
-const lastForcedRefresh = new Map<string, number>();
 let budgetWindow = 0;
 let budgetUsed = 0;
+const originBudgetUsed = new Map<string, number>();
 
 /** Agent id of the conformance-mode identity (`withUcpOperation`, loopback profiles only). */
 export const CONFORMANCE_AGENT_ID = "ucp-conformance:anonymous";
 
-export function conformanceModeEnabled(): boolean {
-	return process.env.UCP_CONFORMANCE_MODE === "true";
-}
-
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+let conformanceIgnoredWarned = false;
+
+/**
+ * `UCP_CONFORMANCE_MODE=true`, honoured only while the store's own public
+ * origin (`NEXT_PUBLIC_STOREFRONT_URL`) is a loopback origin: the suite runs
+ * the store locally, and a deployed store with the flag set by mistake must
+ * not hand its unauthenticated identity to the internet.
+ */
+export function conformanceModeEnabled(): boolean {
+	if (process.env.UCP_CONFORMANCE_MODE !== "true") return false;
+	let storefront: URL | null = null;
+	try {
+		storefront = new URL(process.env.NEXT_PUBLIC_STOREFRONT_URL ?? "");
+	} catch {
+		storefront = null;
+	}
+	if (storefront && /^https?:$/.test(storefront.protocol) && LOOPBACK_HOSTS.has(storefront.hostname)) {
+		return true;
+	}
+	if (!conformanceIgnoredWarned) {
+		conformanceIgnoredWarned = true;
+		console.warn(
+			"[ucp] UCP_CONFORMANCE_MODE is ignored: NEXT_PUBLIC_STOREFRONT_URL is not a loopback origin.",
+		);
+	}
+	return false;
+}
 
 /** Static validation of a profile URL: absolute, https (or conformance-mode loopback http), no credentials. */
 export function validateProfileUrl(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
@@ -129,15 +163,25 @@ export function isConformanceLoopbackUrl(raw: string): boolean {
 	}
 }
 
-function takeBudget(): boolean {
+/**
+ * One discovery fetch of a URL not yet known to work, against the overall and
+ * the per-origin budget: junk URLs on one platform's origin cannot starve the
+ * others.
+ */
+function takeBudget(origin: string): boolean {
 	const limit = Number(process.env.UCP_PROFILE_FETCHES_PER_MINUTE) || DEFAULT_FETCHES_PER_MINUTE;
+	const perOrigin =
+		Number(process.env.UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE) || DEFAULT_FETCHES_PER_ORIGIN_PER_MINUTE;
 	const window = Math.floor(Date.now() / 60_000);
 	if (window !== budgetWindow) {
 		budgetWindow = window;
 		budgetUsed = 0;
+		originBudgetUsed.clear();
 	}
-	if (budgetUsed >= limit) return false;
+	const usedByOrigin = originBudgetUsed.get(origin) ?? 0;
+	if (budgetUsed >= limit || usedByOrigin >= perOrigin) return false;
 	budgetUsed++;
+	originBudgetUsed.set(origin, usedByOrigin + 1);
 	return true;
 }
 
@@ -148,16 +192,66 @@ function ttlFrom(cacheControl: string | null): number {
 	return Math.min(TTL_CEILING_S, Math.max(TTL_FLOOR_S, maxAge));
 }
 
-function remember(key: string, result: ProfileResult, ttlS: number): ProfileResult {
+function remember(key: string, result: ProfileResult, ttlS: number, forcedAt?: number): ProfileResult {
 	cache.delete(key);
 	const now = Date.now();
-	cache.set(key, { result, expiresAt: now + ttlS * 1000, fetchedAt: now });
+	cache.set(key, {
+		result,
+		expiresAt: now + ttlS * 1000,
+		fetchedAt: now,
+		...(forcedAt !== undefined && { forcedAt }),
+	});
 	while (cache.size > CACHE_MAX_ENTRIES) {
-		const oldest = cache.keys().next().value;
-		if (oldest === undefined) break;
-		cache.delete(oldest);
+		// Least recently used failure first; a working profile only when the
+		// cache holds nothing else.
+		let victim: string | undefined;
+		for (const [k, entry] of cache) {
+			if (!entry.result.ok) {
+				victim = k;
+				break;
+			}
+		}
+		victim ??= cache.keys().next().value;
+		if (victim === undefined) break;
+		cache.delete(victim);
 	}
 	return result;
+}
+
+/** Mark `key` most recently used. */
+function touch(key: string, entry: CacheEntry): void {
+	cache.delete(key);
+	cache.set(key, entry);
+}
+
+/** Bounded body read: stops at `max + 1` bytes, so a hostile endpoint cannot make us buffer more. */
+async function readCapped(res: Response, max: number): Promise<string | null> {
+	const reader = res.body?.getReader();
+	if (!reader) return "";
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > max) {
+			await reader.cancel().catch(() => undefined);
+			return null;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(bytes);
+}
+
+function isJsonMediaType(contentType: string | null): boolean {
+	const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+	return type === "application/json" || (type.startsWith("application/") && type.endsWith("+json"));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -251,16 +345,23 @@ async function fetchProfile(url: URL): Promise<{ result: ProfileResult; ttlS: nu
 			ttlS: NEGATIVE_TTL_S,
 		};
 	}
-	let text: string;
+	if (!isJsonMediaType(res.headers.get("content-type"))) {
+		await res.body?.cancel().catch(() => undefined);
+		return {
+			result: { ok: false, code: "profile_malformed", detail: "profile is not served as JSON" },
+			ttlS: NEGATIVE_TTL_S,
+		};
+	}
+	let text: string | null;
 	try {
-		text = await res.text();
+		text = await readCapped(res, MAX_PROFILE_BYTES);
 	} catch {
 		return {
 			result: { ok: false, code: "profile_unreachable", detail: "profile body unreadable" },
 			ttlS: NEGATIVE_TTL_S,
 		};
 	}
-	if (text.length > MAX_PROFILE_BYTES) {
+	if (text === null || text.length > MAX_PROFILE_BYTES) {
 		return {
 			result: { ok: false, code: "profile_malformed", detail: "profile too large" },
 			ttlS: NEGATIVE_TTL_S,
@@ -282,7 +383,7 @@ async function fetchProfile(url: URL): Promise<{ result: ProfileResult; ttlS: nu
 interface ResolveOptions {
 	/**
 	 * Re-fetch even if cached (signature with an unknown `kid`). Honoured at
-	 * most once per TTL floor per origin (overview, Fetching rule 6).
+	 * most once per TTL floor per URL (overview, Fetching rule 6).
 	 */
 	forceRefresh?: boolean;
 }
@@ -299,21 +400,24 @@ export async function resolvePlatformProfile(
 	const cached = cache.get(key);
 
 	let refresh = !cached || now >= cached.expiresAt;
-	if (!refresh && options.forceRefresh) {
-		const origin = checked.url.origin;
-		const last = lastForcedRefresh.get(origin) ?? 0;
-		if (now - last >= TTL_FLOOR_S * 1000) {
-			lastForcedRefresh.set(origin, now);
-			refresh = true;
-		}
+	let forcedAt = cached?.forcedAt;
+	if (!refresh && cached && options.forceRefresh && now - (cached.forcedAt ?? 0) >= TTL_FLOOR_S * 1000) {
+		forcedAt = now;
+		refresh = true;
 	}
-	if (!refresh && cached) return cached.result;
+	if (!refresh && cached) {
+		touch(key, cached);
+		return cached.result;
+	}
 
-	if (!takeBudget()) {
+	// Refreshing a profile that worked is bounded by the TTL floor; only URLs
+	// not yet known to work spend discovery budget.
+	const knownGood = cached?.result.ok === true;
+	if (!knownGood && !takeBudget(checked.url.origin)) {
 		return cached?.result ?? { ok: false, code: "busy", detail: "profile discovery budget exhausted" };
 	}
 	const { result, ttlS } = await fetchProfile(checked.url);
-	return remember(key, result, ttlS);
+	return remember(key, result, ttlS, forcedAt);
 }
 
 /**
@@ -339,9 +443,10 @@ export function ucpAuthContextFor(request: Request): UcpAuthContext | undefined 
 /** Test helper: forget cached profiles, refresh timestamps and the fetch budget. */
 export function _resetPlatformProfileCache(): void {
 	cache.clear();
-	lastForcedRefresh.clear();
+	originBudgetUsed.clear();
 	budgetWindow = 0;
 	budgetUsed = 0;
+	conformanceIgnoredWarned = false;
 }
 
 /** Test helper: number of cached profiles. */

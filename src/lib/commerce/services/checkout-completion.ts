@@ -59,7 +59,14 @@ import {
 	type CheckoutCompleteData,
 	type SaleorCheckout,
 } from "@/lib/commerce/saleor/checkout.queries";
-import { acquireLock, checkoutCompletionLockKey, releaseLock } from "@/lib/commerce/identity/idempotency";
+import {
+	acquireLock,
+	checkoutCompletionLockKey,
+	checkoutMutationLockKey,
+	isLocked,
+	releaseLock,
+} from "@/lib/commerce/identity/idempotency";
+import { paidMarkerKey, paymentUnknownKey, saleorReportsPaid } from "./checkout-payment-state";
 import {
 	exceedsSessionCap,
 	releaseSpend,
@@ -128,14 +135,6 @@ export type CompleteCheckoutOutcome =
 			transactionId?: string;
 	  };
 
-function paidMarkerKey(checkoutId: string): string {
-	return `checkout-paid:${checkoutId}`;
-}
-
-function paymentUnknownKey(checkoutId: string): string {
-	return `checkout-payment-unknown:${checkoutId}`;
-}
-
 /** Stable digest of what is being bought: variant × quantity, order-independent. */
 async function sha256Hex(data: string): Promise<string> {
 	const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
@@ -147,15 +146,6 @@ async function sha256Hex(data: string): Promise<string> {
 async function cartFingerprint(checkout: SaleorCheckout): Promise<string> {
 	const items = checkout.lines.map((l) => `${l.variant.id}*${l.quantity}`).sort();
 	return (await sha256Hex(items.join("|"))).slice(0, 32);
-}
-
-/** Saleor already holds the full amount (charged, or authorized for capture). */
-function saleorReportsPaid(checkout: SaleorCheckout): boolean {
-	return (
-		checkout.chargeStatus === "FULL" ||
-		checkout.chargeStatus === "OVERCHARGED" ||
-		checkout.authorizeStatus === "FULL"
-	);
 }
 
 export async function completeCheckout(input: CompleteCheckoutInput): Promise<CompleteCheckoutOutcome> {
@@ -178,6 +168,16 @@ export async function completeCheckout(input: CompleteCheckoutInput): Promise<Co
 
 	let keepLock = false;
 	try {
+		// A change to the checkout holds the mutation lock; it checked our lock
+		// after taking its own, so one of the two always backs off.
+		if (await isLocked(checkoutMutationLockKey(id))) {
+			return {
+				kind: "error",
+				status: 409,
+				code: "conflict",
+				message: "This checkout is being changed; retry the completion",
+			};
+		}
 		const owned = await loadOwnedCheckout(id, auth, "Checkout session not found");
 		if (!owned.ok) return { kind: "error", status: owned.status, code: owned.code, message: owned.message };
 		const checkout = owned.checkout;

@@ -68,7 +68,10 @@ registry (Payload `agents` collection or `AGENT_REGISTRY_JSON`):
 | `content-type`    | when there is a body                                                   |
 
 A signature that leaves out any applicable component is rejected
-(`signature_invalid`), even if it is otherwise valid.
+(`signature_invalid`), even if it is otherwise valid. Cover each component in
+its plain form: `"ucp-agent"`, not `"ucp-agent";key="profile"` (a dictionary
+member signs less than the field the store reads). The only parameterised
+component accepted for this rule is Web Bot Auth's `"signature-agent";key="<label>"`.
 
 - **Algorithms:** ES256 (P-256, required by UCP), ES384 and EdDSA (Ed25519). The
   algorithm comes from the JWK's `kty`/`crv`; an `alg` signature parameter, if
@@ -78,8 +81,11 @@ A signature that leaves out any applicable component is rejected
   (RFC 9530). On a signed request it is covered and always checked against the
   bytes the store received. The UCP operation routes also check it on unsigned
   requests that send it.
-- **`created` / `expires`:** optional. When sent, `created` may be at most 60 s in
-  the future and 300 s in the past; an `expires` in the past is rejected.
+- **`created` / `expires`:** optional for default UCP signatures (signatures.md),
+  required on `tag="web-bot-auth"` signatures. When sent, `created` may be at
+  most 60 s in the future and 300 s in the past; an `expires` in the past is
+  rejected. Sending `created` is recommended: it bounds how long a captured
+  request without an `Idempotency-Key` (reads) stays valid.
 - **Replay protection** is the signed `Idempotency-Key` (UCP: business layer).
   A replayed request with the same key returns the stored response; a changed
   body with the same key gets `409`.

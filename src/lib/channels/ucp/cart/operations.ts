@@ -14,7 +14,12 @@
  * cart).
  */
 import type { CommerceCaller } from "@/lib/commerce/identity/caller";
-import { checkoutCompletionLockKey, isLocked } from "@/lib/commerce/identity/idempotency";
+import {
+	checkoutCompletionLockKey,
+	isLocked,
+	withCheckoutMutationLock,
+} from "@/lib/commerce/identity/idempotency";
+import { isCheckoutPaymentHeld } from "@/lib/commerce/services/checkout-payment-state";
 import { ownershipBindingMetadata } from "@/lib/commerce/identity/ownership";
 import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
 import { getDefaultChannel } from "@/lib/commerce/saleor/client";
@@ -51,6 +56,16 @@ const COMPLETING = () =>
 	errorMessage("invalid_state", "The checkout of this cart is being completed; the cart cannot change now.", {
 		severity: "recoverable",
 	});
+const BUSY = () =>
+	errorMessage("invalid_state", "Another change to this cart is in progress; retry.", {
+		severity: "recoverable",
+	});
+const PAID = () =>
+	errorMessage(
+		"invalid_state",
+		"The checkout of this cart has been paid; the cart cannot change. Complete the checkout to place the order.",
+		{ severity: "recoverable" },
+	);
 
 function renderCart(
 	ctx: UcpCartContext,
@@ -156,12 +171,23 @@ export async function updateUcpCart(ctx: UcpCartContext, id: string, body: unkno
 	const { saleor } = loaded;
 	// A converted cart reflects its checkout; while that checkout is being
 	// completed nothing may change the amount being charged (SEC-06).
-	if (loaded.locked) return renderCart(ctx, saleor, { messages: [COMPLETING()] });
+	if (loaded.locked) return { ...renderCart(ctx, saleor, { messages: [COMPLETING()] }), replayable: false };
+	if (await isCheckoutPaymentHeld(saleor)) {
+		return { ...renderCart(ctx, saleor, { messages: [PAID()] }), replayable: false };
+	}
 
 	const parsed = parseCartBody(ctx, body, "update");
 	if (!parsed.ok) return renderCart(ctx, saleor, { messages: [invalid(parsed.path, parsed.reason)] });
+	const intent = parsed.value;
 
-	const applied = await applyIntent(saleor, parsed.value, "update");
+	// Under the mutation lock, so a completion of the converted checkout
+	// cannot interleave with this change (adversarial review, finding 5).
+	const run = await withCheckoutMutationLock(saleor.id, () => applyIntent(saleor, intent, "update"));
+	if (!run.ok) {
+		const message = run.reason === "completing" ? COMPLETING() : BUSY();
+		return { ...renderCart(ctx, saleor, { messages: [message] }), replayable: false };
+	}
+	const applied = run.value;
 	if (!applied.ok) return commerceErrorReply(ctx.version, applied.error);
 	return renderCart(ctx, applied.value.saleor, {
 		messages: applied.value.messages,

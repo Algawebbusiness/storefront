@@ -16,7 +16,11 @@
 import "../../handlers";
 import { merchantLinks } from "@/config/merchant-links";
 import type { CommerceCaller } from "@/lib/commerce/identity/caller";
-import { checkoutCompletionLockKey, isLocked } from "@/lib/commerce/identity/idempotency";
+import {
+	checkoutCompletionLockKey,
+	isLocked,
+	withCheckoutMutationLock,
+} from "@/lib/commerce/identity/idempotency";
 import { ownershipBindingMetadata, ownsCheckout } from "@/lib/commerce/identity/ownership";
 import type { Checkout, CheckoutState } from "@/lib/commerce/model/checkout";
 import type { CommerceError, CommerceResult } from "@/lib/commerce/model/error";
@@ -25,6 +29,7 @@ import { getDefaultChannel } from "@/lib/commerce/saleor/client";
 import { mapSaleorCheckout } from "@/lib/commerce/saleor/map-checkout";
 import { addCartLines, deleteCartLines, updateCartLines } from "@/lib/commerce/services/cart";
 import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
+import { isCheckoutPaymentHeld } from "@/lib/commerce/services/checkout-payment-state";
 import {
 	addPromoCode,
 	cancelCheckout,
@@ -32,6 +37,7 @@ import {
 	createCheckout,
 	getOwnedCheckout,
 	isCheckoutCanceled,
+	PAID_CHECKOUT_REASON,
 	removePromoCode,
 	type SaleorAddressInput,
 	type SaleorFieldError,
@@ -207,6 +213,21 @@ const IN_PROGRESS = () =>
 	errorMessage("invalid_state", "This checkout is being completed and can no longer be changed.", {
 		path: "$.status",
 	});
+const BUSY = () =>
+	errorMessage("invalid_state", "Another change to this checkout is in progress; retry.", {
+		path: "$.status",
+	});
+const PAID = () =>
+	errorMessage(
+		"invalid_state",
+		"This checkout has been paid and can no longer be changed or canceled; complete it to place the order.",
+		{ path: "$.status" },
+	);
+
+/** Mark a reply the idempotency store must not replay (its outcome can still change). */
+function transient(reply: UcpReply): UcpReply {
+	return { ...reply, replayable: false };
+}
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
@@ -558,7 +579,7 @@ async function convertCart(ctx: UcpCheckoutContext, cartId: string, body: unknow
 
 	const existing = !isPendingCart(saleor);
 	if (existing && (await isLocked(checkoutCompletionLockKey(saleor.id)))) {
-		return render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] });
+		return transient(render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] }));
 	}
 	if (!existing) {
 		const mark = await updateCheckoutMetadata(saleor.id, [convertedMarker()]);
@@ -572,7 +593,16 @@ async function convertCart(ctx: UcpCheckoutContext, cartId: string, body: unknow
 	let messages: UcpMessage[] = [];
 	let state: UcpCheckoutState | undefined;
 	if (parsed.value.fulfillment) {
-		const applied = await applyIntent(saleor, { lines: [], fulfillment: parsed.value.fulfillment }, "create");
+		if (existing && (await isCheckoutPaymentHeld(saleor))) {
+			return transient(render(ctx, saleor, { messages: [PAID()], status: 200 }));
+		}
+		const fulfillment = parsed.value.fulfillment;
+		const base = saleor;
+		const run = await withCheckoutMutationLock(base.id, () =>
+			applyIntent(base, { lines: [], fulfillment }, "create"),
+		);
+		if (!run.ok) return transient(lockedReply(ctx, base, run.reason));
+		const applied = run.value;
 		if (!applied.ok) return commerceErrorReply(ctx.version, applied.error);
 		({ saleor, messages, state } = applied.value);
 	}
@@ -596,14 +626,32 @@ export async function updateUcpCheckout(
 	if (loaded.kind === "error") return commerceErrorReply(ctx.version, loaded.error);
 	const { saleor } = loaded;
 	if (isCheckoutCanceled(saleor)) return render(ctx, saleor, { messages: [CANCELED()] });
-	if (loaded.locked) return render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] });
+	if (loaded.locked)
+		return transient(render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] }));
+	if (await isCheckoutPaymentHeld(saleor)) return transient(render(ctx, saleor, { messages: [PAID()] }));
 
 	const parsed = parseCheckoutBody(ctx.version, body, "update", active(ctx));
 	if (!parsed.ok) return render(ctx, saleor, { messages: [invalid(parsed.path, parsed.reason)] });
+	const intent = parsed.value;
 
-	const applied = await applyIntent(saleor, parsed.value, "update");
+	// Under the mutation lock: a completion cannot charge one total while
+	// this change produces another (adversarial review, finding 5).
+	const run = await withCheckoutMutationLock(saleor.id, () => applyIntent(saleor, intent, "update"));
+	if (!run.ok) return transient(lockedReply(ctx, saleor, run.reason));
+	const applied = run.value;
 	if (!applied.ok) return commerceErrorReply(ctx.version, applied.error);
 	return render(ctx, applied.value.saleor, { messages: applied.value.messages, ucp: applied.value.state });
+}
+
+/** Reply for a change refused by `withCheckoutMutationLock`. */
+function lockedReply(
+	ctx: UcpCheckoutContext,
+	saleor: SaleorCheckout,
+	reason: "busy" | "completing",
+): UcpReply {
+	return reason === "completing"
+		? render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] })
+		: render(ctx, saleor, { messages: [BUSY()] });
 }
 
 export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Promise<UcpReply> {
@@ -615,7 +663,11 @@ export async function cancelUcpCheckout(ctx: UcpCheckoutContext, id: string): Pr
 	const canceled = await cancelCheckout(id, ctx.caller);
 	if (canceled.ok) return render(ctx, canceled.value.saleor);
 	if (canceled.error.kind === "conflict") {
-		return render(ctx, loaded.saleor, { state: "completing", messages: [IN_PROGRESS()] });
+		// Paid but not completed: canceling would strand the payment.
+		if (canceled.error.reason === PAID_CHECKOUT_REASON) {
+			return transient(render(ctx, loaded.saleor, { messages: [PAID()] }));
+		}
+		return transient(render(ctx, loaded.saleor, { state: "completing", messages: [IN_PROGRESS()] }));
 	}
 	// Completed in between: the final record answers.
 	const after = await loadUcpCheckout(id, ctx.caller);
@@ -654,18 +706,41 @@ function completedCheckout(before: SaleorCheckout, order: { id: string; number: 
  * payment handler named by the instrument and keeps the completed checkout
  * readable after Saleor deletes it.
  */
+/**
+ * Complete a checkout. Only terminal outcomes (the completed checkout, a
+ * canceled one) are replayed for a repeated `Idempotency-Key`; anything else
+ * depends on state that can still change — an approval, a failed placement,
+ * data the agent supplies with an update — so a retry with the same key runs
+ * again (adversarial review, finding 4). The core's paid marker and lock keep
+ * a retry from charging twice.
+ */
 export async function completeUcpCheckout(
 	ctx: UcpCheckoutContext,
 	id: string,
 	body: unknown,
 	options: CompleteOptions = {},
 ): Promise<UcpReply> {
+	const reply = await completeOnce(ctx, id, body, options);
+	return reply.replayable === true ? reply : transient(reply);
+}
+
+/** Mark a reply as a terminal outcome the idempotency store may replay. */
+function terminal(reply: UcpReply): UcpReply {
+	return { ...reply, replayable: true };
+}
+
+async function completeOnce(
+	ctx: UcpCheckoutContext,
+	id: string,
+	body: unknown,
+	options: CompleteOptions,
+): Promise<UcpReply> {
 	const loaded = await loadUcpCheckout(id, ctx.caller);
 	// A completed session is immutable: the same checkout and order again, nothing charged.
-	if (loaded.kind === "final") return renderFinal(ctx, loaded.record);
+	if (loaded.kind === "final") return terminal(renderFinal(ctx, loaded.record));
 	if (loaded.kind === "error") return commerceErrorReply(ctx.version, loaded.error);
 	let saleor = loaded.saleor;
-	if (isCheckoutCanceled(saleor)) return render(ctx, saleor, { messages: [CANCELED()] });
+	if (isCheckoutCanceled(saleor)) return terminal(render(ctx, saleor, { messages: [CANCELED()] }));
 	if (loaded.locked) return render(ctx, saleor, { state: "completing", messages: [IN_PROGRESS()] });
 
 	const parsed = parseCompleteBody(body);
@@ -719,7 +794,7 @@ export async function completeUcpCheckout(
 				console.error("[ucp] could not store the completed checkout", before.id, error);
 			}
 			await options.onOrderPlaced?.(outcome.order.id);
-			return renderFinal(ctx, record);
+			return terminal(renderFinal(ctx, record));
 		}
 		case "pending_approval":
 			// Over the merchant's approval threshold for agent purchases. The

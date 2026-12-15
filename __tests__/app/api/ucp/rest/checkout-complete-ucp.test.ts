@@ -56,14 +56,15 @@ vi.mock("@/lib/commerce/identity/authenticate", async (importOriginal) => {
 const { safeFetch } = await import("@/lib/commerce/identity/outbound-fetch");
 const { processStripePayment } = await import("@/lib/channels/shared/payment");
 const { POST: create } = await import("@/app/api/ucp/rest/checkout-sessions/route");
-const { GET: get } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/route");
+const { GET: get, PUT: update } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/route");
 const { POST: complete } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/complete/route");
 const { POST: cancel } = await import("@/app/api/ucp/rest/checkout-sessions/[id]/cancel/route");
 const { _resetPlatformProfileCache } = await import("@/lib/channels/ucp/platform-profile");
 const { _resetStore } = await import("@/lib/store");
 const { _resetLimitBuckets } = await import("@/lib/commerce/identity/limits");
 const approvals = await import("@/lib/commerce/identity/approvals");
-const { acquireLock, checkoutCompletionLockKey } = await import("@/lib/commerce/identity/idempotency");
+const { acquireLock, checkoutCompletionLockKey, checkoutMutationLockKey, releaseLock } =
+	await import("@/lib/commerce/identity/idempotency");
 const { loadOwnedCheckout } = await import("@/lib/commerce/services/checkout");
 const { CART, CHECKOUT, DISCOUNT, FULFILLMENT } = await import("@/lib/channels/ucp/registry");
 
@@ -581,6 +582,77 @@ describe("H1 / M5 / SEC-06: money-path races on the UCP wire", () => {
 		expect(retry.body.status).toBe("completed");
 		expect(charge).toHaveBeenCalledOnce();
 	});
+
+	it("review #3: a paid but not completed checkout cannot be canceled or changed", async () => {
+		const ready = await createReady();
+		saleor.current.failNextComplete();
+		expect((await completeCall(ready.id)).body.messages[0]).toMatchObject({ code: "completion_failed" });
+
+		const canceled = await call(
+			cancel(request("POST", `/checkout-sessions/${ready.id}/cancel`), params(ready.id)),
+		);
+		expect(canceled.body.status).not.toBe("canceled");
+		expect(canceled.body.messages[0]).toMatchObject({ code: "invalid_state" });
+
+		const shrunk = await call(
+			update(
+				request("PUT", `/checkout-sessions/${ready.id}`, { ...readyBody(V1, 1), id: ready.id }),
+				params(ready.id),
+			),
+		);
+		expect(shrunk.body.messages[0]).toMatchObject({ code: "invalid_state" });
+		expect(shrunk.body.line_items[0].quantity).toBe(2);
+
+		// Completing is the way forward, without a second charge.
+		const retry = await completeCall(ready.id);
+		expect(retry.body.status).toBe("completed");
+		expect(charge).toHaveBeenCalledOnce();
+	});
+
+	it("review #4: a failed placement is not replayed for the same Idempotency-Key", async () => {
+		const ready = await createReady();
+		saleor.current.failNextComplete();
+		const key = crypto.randomUUID();
+		const first = await completeCall(ready.id, payment(), { idempotencyKey: key });
+		expect(first.body.messages[0]).toMatchObject({ code: "completion_failed" });
+
+		const retry = await completeCall(ready.id, payment(), { idempotencyKey: key });
+		expect(retry.body.status).toBe("completed");
+		expect(charge).toHaveBeenCalledOnce();
+
+		// The terminal outcome is replayed.
+		const again = await completeCall(ready.id, payment(), { idempotencyKey: key });
+		expect(again.body).toEqual(retry.body);
+		expect(charge).toHaveBeenCalledOnce();
+	});
+
+	it("review #5: a completion and a change never overlap", async () => {
+		const ready = await createReady();
+		const lock = checkoutMutationLockKey(ready.id);
+		// A change is in flight: the completion backs off without charging.
+		expect(await acquireLock(lock)).toBe(true);
+		const key = crypto.randomUUID();
+		const blocked = await completeCall(ready.id, payment(), { idempotencyKey: key });
+		expect(blocked.body.status).not.toBe("completed");
+		expect(blocked.body.messages[0]).toMatchObject({ code: "invalid_state" });
+		expect(charge).not.toHaveBeenCalled();
+		await releaseLock(lock);
+
+		// Not replayed: the same key completes once the change is done.
+		expect((await completeCall(ready.id, payment(), { idempotencyKey: key })).body.status).toBe("completed");
+
+		// A completion in flight: a change is refused.
+		const other = await createReady();
+		expect(await acquireLock(checkoutCompletionLockKey(other.id))).toBe(true);
+		const refused = await call(
+			update(
+				request("PUT", `/checkout-sessions/${other.id}`, { ...readyBody(V1, 1), id: other.id }),
+				params(other.id),
+			),
+		);
+		expect(refused.body.messages[0]).toMatchObject({ code: "invalid_state" });
+		expect(refused.body.line_items[0].quantity).toBe(2);
+	});
 });
 
 describe("conformance mock payment handler", () => {
@@ -593,6 +665,7 @@ describe("conformance mock payment handler", () => {
 
 	beforeEach(() => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		serve("2026-08-25");
 		serveLoopback("2026-08-25");
 	});

@@ -232,6 +232,7 @@ describe("payment handlers in the profile", () => {
 
 	it("lists the conformance mock handler only in conformance mode", async () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		const profile = await profileFor();
 		expect(profile.ucp.payment_handlers["com.example.conformance.mock_payment"]).toEqual([
 			expect.objectContaining({ id: "mock_payment_handler" }),

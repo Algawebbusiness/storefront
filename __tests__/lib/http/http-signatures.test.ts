@@ -271,6 +271,7 @@ async function signedUcpRequest(
 		body?: string;
 		url?: string;
 		created?: number;
+		expires?: number;
 		keyid?: string;
 		tag?: string;
 	} = {},
@@ -293,6 +294,7 @@ async function signedUcpRequest(
 		components: options.components ?? UCP_COMPONENTS,
 		keyid: options.keyid ?? String(jwk.kid),
 		...(options.created !== undefined && { created: options.created }),
+		...(options.expires !== undefined && { expires: options.expires }),
 		...(options.tag !== undefined && { tag: options.tag }),
 		sign: signerFor(jwk),
 	});
@@ -492,16 +494,47 @@ describe("verifyMessage (UCP request rules)", () => {
 		).toMatchObject({ ok: false, reason: "signature_invalid" });
 
 		const thumbprint = await jwkThumbprint(P256_PUBLIC);
-		const wba = await signedUcpRequest({ tag: "web-bot-auth", keyid: thumbprint });
+		const now = Math.floor(Date.now() / 1000);
+		const wbaKeys = [{ ...P256_PUBLIC, kid: thumbprint }];
+		const wba = await signedUcpRequest({
+			tag: "web-bot-auth",
+			keyid: thumbprint,
+			created: now,
+			expires: now + 3600,
+		});
 		expect(
 			(
 				await verifyMessage(wba.message, {
-					keys: [{ ...P256_PUBLIC, kid: thumbprint }],
+					keys: wbaKeys,
 					body: wba.body,
 					required: requiredFor(wba.message, wba.body),
 				})
 			).ok,
 		).toBe(true);
+
+		// WBA shape requires created and expires (signatures.md, WBA Interop rule 5).
+		const wbaUndated = await signedUcpRequest({ tag: "web-bot-auth", keyid: thumbprint });
+		expect(
+			await verifyMessage(wbaUndated.message, {
+				keys: wbaKeys,
+				body: wbaUndated.body,
+				required: requiredFor(wbaUndated.message, wbaUndated.body),
+			}),
+		).toMatchObject({ ok: false, reason: "signature_invalid" });
+	});
+
+	it("counts a required component as covered only without parameters", async () => {
+		// "ucp-agent";key="x" signs one dictionary member, not the field the verifier reads.
+		const narrowed = UCP_COMPONENTS.filter((c) => c !== "ucp-agent");
+		const { message, body } = await signedUcpRequest({ components: narrowed });
+		const input = message.headers.get("Signature-Input") ?? "";
+		message.headers.set(
+			"Signature-Input",
+			input.replace('"content-type")', '"content-type" "ucp-agent";key="profile")'),
+		);
+		expect(
+			await verifyMessage(message, { keys: [P256_PUBLIC], body, required: requiredFor(message, body) }),
+		).toMatchObject({ ok: false, reason: "signature_invalid" });
 	});
 
 	it("rejects an expired signature and a created time far in the future", async () => {

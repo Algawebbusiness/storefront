@@ -51,6 +51,7 @@ import {
 	releaseLock,
 } from "@/lib/commerce/identity/idempotency";
 import { ownsCheckout } from "@/lib/commerce/identity/ownership";
+import { isCheckoutPaymentHeld } from "./checkout-payment-state";
 import type { Checkout } from "@/lib/commerce/model/checkout";
 import type { CommerceError, CommerceResult } from "@/lib/commerce/model/error";
 
@@ -231,6 +232,9 @@ export async function getOwnedCheckout(
 	if (options.forMutation && isCheckoutCanceled(checkout)) {
 		return { ok: false, error: { kind: "conflict", reason: "This checkout was canceled" } };
 	}
+	if (options.forMutation && (await isCheckoutPaymentHeld(checkout))) {
+		return { ok: false, error: { kind: "conflict", reason: PAID_CHECKOUT_REASON } };
+	}
 	return { ok: true, value: snapshotOf(checkout) };
 }
 
@@ -269,6 +273,10 @@ export async function cancelCheckout(
 		};
 	}
 	try {
+		// Checked under the lock: a completion sets the paid marker while holding it.
+		if (await isCheckoutPaymentHeld(owned.value.saleor)) {
+			return { ok: false, error: { kind: "conflict", reason: PAID_CHECKOUT_REASON } };
+		}
 		const meta = await updateCheckoutMetadata(canonicalId, [
 			{ key: CHECKOUT_CANCELED_METADATA_KEY, value: new Date().toISOString() },
 		]);
@@ -284,6 +292,13 @@ export async function cancelCheckout(
 }
 
 const CANCEL_LOCK_TTL_S = 30;
+
+/**
+ * Conflict reason for a change or cancel of a checkout that was paid but not
+ * completed (`isCheckoutPaymentHeld`): completing it is the way forward.
+ */
+export const PAID_CHECKOUT_REASON =
+	"This checkout has been paid and can no longer be changed or canceled; complete it to place the order";
 
 /** Legacy-shaped ownership result used by the protocol adapters. */
 export type OwnedCheckoutResult =

@@ -493,7 +493,12 @@ export async function dispatchUcpOperation<P>(
 			fingerprint: inv.fingerprint,
 			resultTtlS: IDEMPOTENCY_TTL_S,
 			shouldStore: (reply) =>
-				ran !== null && ran.fromHandler && reply.status < 500 && reply.status !== 429 && reply.status !== 409,
+				ran !== null &&
+				ran.fromHandler &&
+				reply.replayable !== false &&
+				reply.status < 500 &&
+				reply.status !== 429 &&
+				reply.status !== 409,
 		},
 		async () => {
 			ran = await guarded();

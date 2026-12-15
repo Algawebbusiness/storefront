@@ -10,9 +10,15 @@
  *    header fields, and dictionary-member selection (`;key="…"`). Any other
  *    component parameter is refused, so a verifier never guesses what a
  *    signature covered.
+ *  - A required component counts as covered only in its plain form
+ *    (`"ucp-agent"`, not `"ucp-agent";key="x"`): a parameterised component
+ *    signs something narrower than the field the verifier reads. The one
+ *    exception is `signature-agent`, which Web Bot Auth signs as a
+ *    dictionary member (`;key="<label>"`).
  *  - Replay protection is the business layer's job (the signed
- *    `Idempotency-Key`); this module only bounds `created`/`expires` when the
- *    signer sends them.
+ *    `Idempotency-Key`; signatures.md: `created` is OPTIONAL for default
+ *    UCP signatures); this module bounds `created`/`expires` when the signer
+ *    sends them, and requires both on Web Bot Auth signatures (WBA shape).
  *
  * Web Crypto only (`globalThis.crypto.subtle`): edge-safe, no `node:crypto`.
  */
@@ -345,6 +351,11 @@ type Attempt =
 	| { ok: true; result: Extract<VerifyResult, { ok: true }> }
 	| { ok: false; reason: SignatureFailure; detail: string };
 
+/** A component whose only parameter is `key` (dictionary member selection). */
+function onlyKeyParam(component: Item): boolean {
+	return component.params.size === 1 && typeof component.params.get("key") === "string";
+}
+
 async function verifyCandidate(
 	message: SignableMessage,
 	candidate: SignatureCandidate,
@@ -382,12 +393,20 @@ async function verifyCandidate(
 	}
 
 	const covered = new Set(candidate.components.map((c) => c.value as string));
+	const coveredPlain = new Set(
+		candidate.components
+			.filter((c) => c.params.size === 0 || (c.value === "signature-agent" && onlyKeyParam(c)))
+			.map((c) => c.value as string),
+	);
 	for (const name of options.required) {
-		if (!covered.has(name)) return skip("signature_invalid", `signature does not cover ${name}`);
+		if (!coveredPlain.has(name)) return skip("signature_invalid", `signature does not cover ${name}`);
 	}
 
 	const now = options.now ?? Math.floor(Date.now() / 1000);
 	const created = params.get("created");
+	if (tag === "web-bot-auth" && (created === undefined || params.get("expires") === undefined)) {
+		return skip("signature_invalid", "web-bot-auth signatures must carry created and expires");
+	}
 	if (created !== undefined) {
 		if (typeof created !== "number" || !Number.isInteger(created))
 			return skip("signature_invalid", "bad created");
@@ -464,6 +483,8 @@ export interface SignOptions {
 	keyid: string;
 	/** Unix seconds; omitted when undefined. */
 	created?: number;
+	/** Unix seconds; omitted when undefined. */
+	expires?: number;
 	tag?: string;
 	/** Produces the raw signature over the signature base. */
 	sign: (data: Uint8Array) => Promise<Uint8Array>;
@@ -482,6 +503,7 @@ export async function signMessage(
 	}));
 	const params: Parameters = new Map();
 	if (options.created !== undefined) params.set("created", options.created);
+	if (options.expires !== undefined) params.set("expires", options.expires);
 	params.set("keyid", options.keyid);
 	if (options.tag !== undefined) params.set("tag", options.tag);
 	const base = buildSignatureBase(message, components, params);

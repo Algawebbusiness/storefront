@@ -36,8 +36,8 @@ const PROFILE = {
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 	return new Response(JSON.stringify(body), {
 		status: 200,
-		headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) },
 		...init,
+		headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) },
 	});
 }
 
@@ -68,6 +68,7 @@ describe("validateProfileUrl", () => {
 
 	it("conformance mode admits plain-http loopback only", () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		expect(validateProfileUrl("http://localhost:8285/profiles/agent.json").ok).toBe(true);
 		expect(validateProfileUrl("http://127.0.0.1:8285/p").ok).toBe(true);
 		expect(validateProfileUrl("http://agent.example/p").ok).toBe(false);
@@ -192,14 +193,19 @@ describe("resolvePlatformProfile — caching", () => {
 		expect(safeFetchMock).toHaveBeenCalledTimes(2);
 	});
 
-	it("forced refresh (unknown kid) happens at most once per 60 s per origin", async () => {
+	it("forced refresh (unknown kid) happens at most once per 60 s per URL", async () => {
 		vi.useFakeTimers();
-		safeFetchMock.mockResolvedValue(jsonResponse(PROFILE, { headers: { "Cache-Control": "max-age=3600" } }));
+		safeFetchMock.mockImplementation(async () =>
+			jsonResponse(PROFILE, { headers: { "Cache-Control": "max-age=3600" } }),
+		);
 		await resolvePlatformProfile("https://agent.example/p.json");
+		await resolvePlatformProfile("https://agent.example/other.json");
 		vi.advanceTimersByTime(61_000);
+		// A forced refresh of another URL on the origin does not use up this URL's.
+		await resolvePlatformProfile("https://agent.example/other.json", { forceRefresh: true });
 		await resolvePlatformProfile("https://agent.example/p.json", { forceRefresh: true });
 		await resolvePlatformProfile("https://agent.example/p.json", { forceRefresh: true });
-		expect(safeFetchMock).toHaveBeenCalledTimes(2);
+		expect(safeFetchMock).toHaveBeenCalledTimes(4);
 	});
 
 	it("ignores the fragment when caching", async () => {
@@ -212,8 +218,55 @@ describe("resolvePlatformProfile — caching", () => {
 	it("keeps the cache bounded", async () => {
 		safeFetchMock.mockImplementation(async () => jsonResponse(PROFILE));
 		vi.stubEnv("UCP_PROFILE_FETCHES_PER_MINUTE", "10000");
+		vi.stubEnv("UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE", "10000");
 		for (let i = 0; i < 520; i++) await resolvePlatformProfile(`https://agent.example/p${i}.json`);
 		expect(_platformProfileCacheSize()).toBe(500);
+	});
+
+	it("evicts failures before working profiles, and a read keeps a profile fresh in the LRU", async () => {
+		vi.stubEnv("UCP_PROFILE_FETCHES_PER_MINUTE", "10000");
+		vi.stubEnv("UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE", "10000");
+		safeFetchMock.mockImplementation(async (url: string) =>
+			url.includes("/junk-") ? new Response("nope", { status: 404 }) : jsonResponse(PROFILE),
+		);
+		await resolvePlatformProfile("https://platform.example/profile.json");
+		for (let i = 0; i < 600; i++) await resolvePlatformProfile(`https://platform.example/junk-${i}`);
+		expect(_platformProfileCacheSize()).toBe(500);
+		safeFetchMock.mockClear();
+		expect((await resolvePlatformProfile("https://platform.example/profile.json")).ok).toBe(true);
+		expect(safeFetchMock).not.toHaveBeenCalled();
+	});
+
+	it("budgets discovery per origin, so junk on one origin does not starve another", async () => {
+		vi.stubEnv("UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE", "3");
+		safeFetchMock.mockImplementation(async () => new Response("nope", { status: 404 }));
+		for (let i = 0; i < 3; i++) await resolvePlatformProfile(`https://victim.example/junk-${i}`);
+		expect(await resolvePlatformProfile("https://victim.example/junk-x")).toMatchObject({ code: "busy" });
+		safeFetchMock.mockImplementation(async () => jsonResponse(PROFILE));
+		expect((await resolvePlatformProfile("https://other.example/profile.json")).ok).toBe(true);
+	});
+
+	it("refreshes a profile that worked without spending discovery budget", async () => {
+		vi.useFakeTimers();
+		vi.stubEnv("UCP_PROFILE_FETCHES_PER_ORIGIN_PER_MINUTE", "1");
+		safeFetchMock.mockImplementation(async () => jsonResponse(PROFILE));
+		expect((await resolvePlatformProfile("https://platform.example/profile.json")).ok).toBe(true);
+		vi.advanceTimersByTime(6 * 60_000); // past the default 5 min TTL, same budget minute is irrelevant
+		safeFetchMock.mockClear();
+		// Spend the origin's budget on junk in the current minute, then refresh.
+		await resolvePlatformProfile("https://platform.example/junk");
+		expect((await resolvePlatformProfile("https://platform.example/profile.json")).ok).toBe(true);
+		expect(safeFetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("refuses a profile not served as JSON", async () => {
+		safeFetchMock.mockResolvedValue(
+			new Response(JSON.stringify(PROFILE), { status: 200, headers: { "Content-Type": "text/html" } }),
+		);
+		expect(await resolvePlatformProfile("https://agent.example/p.json")).toMatchObject({
+			ok: false,
+			code: "profile_malformed",
+		});
 	});
 
 	it("answers busy once the discovery budget is spent", async () => {
@@ -230,6 +283,7 @@ describe("resolvePlatformProfile — caching", () => {
 describe("resolvePlatformProfile — conformance mode", () => {
 	it("fetches a loopback http profile directly without following redirects", async () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		const fetchSpy = vi.fn(async () => jsonResponse(PROFILE));
 		vi.stubGlobal("fetch", fetchSpy);
 		const result = await resolvePlatformProfile("http://localhost:8285/profiles/agent.json");
@@ -239,6 +293,33 @@ describe("resolvePlatformProfile — conformance mode", () => {
 			"http://localhost:8285/profiles/agent.json",
 			expect.objectContaining({ redirect: "manual" }),
 		);
+	});
+
+	it("ignores the flag unless the store itself runs on a loopback origin", async () => {
+		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "https://shop.example.cz");
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const fetchSpy = vi.fn();
+		vi.stubGlobal("fetch", fetchSpy);
+		expect(await resolvePlatformProfile("http://localhost:3000/.well-known/ucp")).toMatchObject({
+			ok: false,
+			code: "invalid_profile_url",
+		});
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("caps a loopback profile body", async () => {
+		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
+		const huge = JSON.stringify({ ...PROFILE, pad: "x".repeat(200 * 1024) });
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(huge, { status: 200, headers: { "Content-Type": "application/json" } })),
+		);
+		expect(await resolvePlatformProfile("http://localhost:8285/profiles/agent.json")).toMatchObject({
+			ok: false,
+			code: "profile_malformed",
+		});
 	});
 
 	it("without the flag a loopback http profile is invalid", async () => {

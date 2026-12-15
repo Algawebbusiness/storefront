@@ -391,10 +391,17 @@ describe("withUcpOperation — conformance mode", () => {
 
 	it("accepts an unauthenticated caller with a loopback profile", async () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async () => new Response(JSON.stringify(platformProfile()), { status: 200 })),
+			vi.fn(
+				async () =>
+					new Response(JSON.stringify(platformProfile()), {
+						status: 200,
+						headers: { "Content-Type": "application/json" },
+					}),
+			),
 		);
 		const handler = okHandler();
 		const res = await wrap(
@@ -409,6 +416,7 @@ describe("withUcpOperation — conformance mode", () => {
 
 	it("still requires credentials for an https profile", async () => {
 		vi.stubEnv("UCP_CONFORMANCE_MODE", "true");
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "http://localhost:3000");
 		const res = await wrap(CREATE, okHandler())(req({ body: "{}", headers: { Authorization: "" } }));
 		expect(res.status).toBe(401);
 	});
