@@ -24,6 +24,12 @@ export function parseAllowlist(text) {
 		const pattern = (hash === -1 ? line : line.slice(0, hash)).trim();
 		const reason = hash === -1 ? "" : line.slice(hash + 1).trim();
 		if (!pattern) return;
+		if (/[*?[]/.test(pattern.split("/")[0])) {
+			errors.push(
+				`line ${index + 1}: "${pattern}" is too broad — start with a concrete directory or file (e.g. src/ui/components/…)`,
+			);
+			return;
+		}
 		if (!reason) {
 			errors.push(
 				`line ${index + 1}: "${pattern}" has no reason (write "<path> # why this core edit is needed")`,
@@ -33,6 +39,16 @@ export function parseAllowlist(text) {
 		entries.push({ pattern, reason, regex: globToRegExp(pattern), used: false, line: index + 1 });
 	});
 	return { entries, errors };
+}
+
+/**
+ * New files here change core behaviour (src/proxy.ts, instrumentation, loading.tsx
+ * in core routes, scripts, workflows, root config) and later collide with template
+ * files at the same path. Elsewhere (public/, docs/, e2e/…) a new file is a warning.
+ */
+export function isBehaviourPath(p) {
+	if (/^(src|scripts|\.github)\//.test(p)) return true;
+	return !p.includes("/") && !/\.md$/i.test(p);
 }
 
 /** Changed paths between `base` and the working tree (or `head` when given). */
@@ -151,6 +167,14 @@ export function analyzeDrift({ cwd, baseRef, head, allowlistPath = ALLOWLIST_PAT
 			} else {
 				errors.push({ status, path: p, why: "lockfile follows core package.json changes" });
 			}
+			continue;
+		}
+		if (status === "A" && isBehaviourPath(p)) {
+			errors.push({
+				status,
+				path: p,
+				why: "new code/config file outside the site layer (move it to src/site/ or a (site) route group, or allowlist it with a reason)",
+			});
 			continue;
 		}
 		if (status === "A") {

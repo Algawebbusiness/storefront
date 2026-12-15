@@ -13,6 +13,7 @@
  * `window.__BRAND__` (brand part).
  */
 
+import type { Metadata } from "next";
 import type { ComponentType, ReactNode } from "react";
 import type { Locale } from "@/i18n/config";
 
@@ -133,6 +134,17 @@ export interface SiteFeatures {
 
 export type SiteFeature = keyof SiteFeatures;
 
+/** An extra sitemap entry, e.g. a page in a `(site)` route group. */
+export interface SiteSitemapEntry {
+	/** "/vazby" — channel-relative unless `channelScoped: false`. */
+	path: string;
+	/** Prefix with the default channel (`/<channel>/vazby`). Default true. */
+	channelScoped?: boolean;
+	changeFrequency?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
+	/** 0.0–1.0. Default 0.5. */
+	priority?: number;
+}
+
 export interface SiteConfig {
 	/** Short shop identifier ("template", "zahradnictvi", …). Logs/telemetry only. */
 	id: string;
@@ -165,6 +177,17 @@ export interface SiteConfig {
 		title?: string | { absolute: string };
 		/** Homepage meta description. Defaults to brand.description. */
 		description?: string;
+	};
+	seo: {
+		/**
+		 * Site-verification meta tags (Next.js `metadata.verification`), e.g.
+		 * `{ google: "…", other: { "msvalidate.01": "…", "seznam-wmt": "…" } }`.
+		 */
+		verification?: Metadata["verification"];
+	};
+	sitemap: {
+		/** Extra URLs for sitemap.xml (the site's own pages). */
+		entries: SiteSitemapEntry[];
 	};
 	features: SiteFeatures;
 }
@@ -199,4 +222,10 @@ export interface SiteSlots {
 	Header?: SlotComponent<{ channel: string }>;
 	/** Escape hatch: replaces the whole footer. Prefer config + messages. */
 	Footer?: SlotComponent<{ channel: string }>;
+	/**
+	 * Rendered at the end of <body>, inside the intl provider and its own
+	 * <Suspense>: cookie bar, chat widget, analytics (next/script). May use
+	 * useTranslations, usePathname, useSearchParams.
+	 */
+	BodyEnd?: SlotComponent<Record<string, never>>;
 }

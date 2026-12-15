@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { buildOrganizationJsonLd, buildWebSiteJsonLd, JsonLdScript } from "@/lib/seo";
 import { brandConfig } from "@/config/brand";
 import { siteConfig } from "@/lib/site/config";
@@ -26,7 +27,10 @@ export default async function Page(props: { params: Promise<{ channel: string }>
 		<>
 			<JsonLdScript data={organizationJsonLd} />
 			<JsonLdScript data={webSiteJsonLd} />
-			<HomePage channel={channel} />
+			{/* A slot that suspends streams here instead of making the JSON-LD dynamic. */}
+			<Suspense>
+				<HomePage channel={channel} />
+			</Suspense>
 		</>
 	);
 }

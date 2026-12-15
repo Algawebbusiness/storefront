@@ -1,15 +1,17 @@
 import { oauthMetadataResponse } from "@modelcontextprotocol/server";
 import {
 	authorizationServerMetadata,
+	MCP_SHOP_PATH,
 	mcpShopResource,
 	publicOrigin,
 	UCP_REST_PATH,
 	ucpRestResource,
 } from "./discovery";
 import { UCP_SCOPES, VALID_SCOPES } from "./scopes";
-import { isUcpEnabled } from "@/lib/site/features";
+import { isUcpEnabled, siteAllows } from "@/lib/site/features";
 
 const UCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${UCP_REST_PATH}`;
+const MCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${MCP_SHOP_PATH}`;
 
 /** The protected resource a metadata request names (RFC 9728 §3.1 path insertion). */
 function resourceFor(request: Request, origin: string) {
@@ -22,6 +24,8 @@ function resourceFor(request: Request, origin: string) {
 			resourceName: "Storefront UCP REST endpoint",
 		};
 	}
+	// The site layer can switch the storefront MCP server off (features.mcp).
+	if (path === MCP_RESOURCE_METADATA_PATH && !siteAllows("mcp")) return null;
 	return {
 		resourceServerUrl: new URL(mcpShopResource(origin)),
 		scopesSupported: [...VALID_SCOPES],

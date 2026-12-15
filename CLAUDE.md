@@ -49,17 +49,17 @@ Každý e-shop je **git fork této šablony** (remote `template`) a aktualizuje 
 
 - Body rozšíření (jádro je čte přes `src/lib/site/*`):
 
-  | Soubor                           | Co obsahuje                                                                             |
-  | -------------------------------- | --------------------------------------------------------------------------------------- |
-  | `src/site/config.ts`             | brand, logo, menu, patička, homepage title, výchozí jazyk, `features` (umí jen vypínat) |
-  | `src/site/slots.tsx`             | `HomePage`, `HeaderActions`, `RootProviders`, `Header`, `Footer`                        |
-  | `src/site/theme.css`             | jen CSS proměnné; inlinuje se i do MCP iframů                                           |
-  | `src/site/site.css`              | CSS s Tailwind direktivami                                                              |
-  | `src/site/fonts.ts`              | fonty                                                                                   |
-  | `src/site/messages/{cs,en}.json` | překlady, deep merge přes jádro                                                         |
-  | `src/site/graphql/*.graphql`     | GraphQL dotazy, prefix `Site`                                                           |
-  | `src/site/next.config.mjs`       | povolené klíče Next configu                                                             |
-  | `src/site/**/*.test.ts`          | testy shopu                                                                             |
+  | Soubor                           | Co obsahuje                                                                                                                    |
+  | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+  | `src/site/config.ts`             | brand, logo, menu, patička, homepage title, výchozí jazyk, `seo.verification`, `sitemap.entries`, `features` (umí jen vypínat) |
+  | `src/site/slots.tsx`             | `HomePage`, `HeaderActions`, `RootProviders`, `BodyEnd`, `Header`, `Footer`                                                    |
+  | `src/site/theme.css`             | jen CSS proměnné; inlinuje se i do MCP iframů                                                                                  |
+  | `src/site/site.css`              | CSS s Tailwind direktivami                                                                                                     |
+  | `src/site/fonts.ts`              | fonty                                                                                                                          |
+  | `src/site/messages/{cs,en}.json` | překlady, deep merge přes jádro                                                                                                |
+  | `src/site/graphql/*.graphql`     | GraphQL dotazy, prefix `Site`                                                                                                  |
+  | `src/site/next.config.mjs`       | povolené klíče Next configu                                                                                                    |
+  | `src/site/**/*.test.ts`          | testy shopu                                                                                                                    |
 
 - Potřeba změnit jádro → povýšit do šablony jako volbu s neutrální výchozí hodnotou (`src/lib/site/types.ts` + `defaults.ts`). Dočasná výjimka: `src/site/core-drift-allow.txt` (`<glob>  # důvod`).
 - PPR: `RootProviders` je mimo `<Suspense>` → client component, žádné `cookies()`/`headers()`. Dynamická data ve slotech jen uvnitř `<Suspense>`.

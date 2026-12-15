@@ -15,8 +15,8 @@ Every e-shop is a **git fork of this template** (remote `template`) updated with
 - Edit only: `src/site/**`, `public/site/**`, `src/app/**/(site)/**` (route groups `(site)` / `(site-*)`), `.github/workflows/site-*.yml`, brand-asset files (favicons, OG images), and `package.json` **additions** (`pnpm add <new-dep>`).
 - Never edit core files (`src/lib/**`, `src/ui/**`, `src/app/**` outside `(site)`, `src/messages/*`, `src/styles/brand.css`, `globals.css`, `next.config.js`, `Dockerfile`, template workflows, versions of existing deps). `pnpm site:drift` fails on them in CI.
 - Extension points (all via `src/lib/site/*`):
-  - `src/site/config.ts`: brand, logo, header nav, footer links, homepage title, default locale, feature switches (OFF-only);
-  - `src/site/slots.tsx`: `HomePage`, `HeaderActions`, `RootProviders`, `Header`, `Footer`;
+  - `src/site/config.ts`: brand, logo, header nav, footer links, homepage title, default locale, `seo.verification`, `sitemap.entries`, feature switches (OFF-only);
+  - `src/site/slots.tsx`: `HomePage`, `HeaderActions`, `RootProviders`, `BodyEnd`, `Header`, `Footer`;
   - `src/site/theme.css` (CSS variables only) and `src/site/site.css` (Tailwind-aware);
   - `src/site/fonts.ts`;
   - `src/site/messages/{cs,en}.json` (deep-merged over core);
@@ -30,7 +30,7 @@ Every e-shop is a **git fork of this template** (remote `template`) updated with
 
 - Never modify existing files under `src/site/**` (they belong to the shops). New options get a default in `src/lib/site/defaults.ts` that keeps current behaviour.
 - Core code must not import `@/site/*` directly: read it through `src/lib/site/*` (ESLint enforces this).
-- Slot/PPR rules: `RootProviders` renders outside Suspense; other slots inside it.
+- Slot/PPR rules: `RootProviders` renders outside Suspense (client component, no cookies/headers/useSearchParams); all other slots render inside one.
 
 ```bash
 pnpm site:drift                # fork: list/fail core files changed vs template/main

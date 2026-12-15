@@ -25,11 +25,21 @@ export function mergeMessages(base: Messages, override: Messages): Messages {
 	return out;
 }
 
-/** Core + site messages for `locale`, loaded in parallel. */
-export async function loadMessages(locale: Locale): Promise<Messages> {
-	const [core, site] = await Promise.all([
-		import(`../../messages/${locale}.json`).then((m: { default: Messages }) => m.default),
-		import(`../../site/messages/${locale}.json`).then((m: { default: Messages }) => m.default),
-	]);
-	return mergeMessages(core, site);
+const cache = new Map<Locale, Promise<Messages>>();
+
+/** Core + site messages for `locale`, loaded in parallel and merged once per locale. */
+export function loadMessages(locale: Locale): Promise<Messages> {
+	let messages = cache.get(locale);
+	if (!messages) {
+		messages = Promise.all([
+			import(`../../messages/${locale}.json`).then((m: { default: Messages }) => m.default),
+			import(`../../site/messages/${locale}.json`).then(
+				(m: { default: Messages }) => m.default,
+				() => ({}),
+			),
+		]).then(([core, site]) => mergeMessages(core, site));
+		messages.catch(() => cache.delete(locale));
+		cache.set(locale, messages);
+	}
+	return messages;
 }

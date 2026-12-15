@@ -29,8 +29,10 @@ async function withSite<T>(
 }
 
 afterEach(() => {
-	vi.doUnmock("@/site/config");
-	vi.doUnmock("@/site/slots");
+	// Back to the neutral site layer of __tests__/setup/neutral-site.ts — never
+	// doUnmock: in a shop fork that would load the shop's real src/site/*.
+	vi.doMock("@/site/config", () => ({ default: {} }));
+	vi.doMock("@/site/slots", () => ({ slots: {} }));
 	vi.resetModules();
 });
 
@@ -124,6 +126,70 @@ describe("site feature switches", () => {
 		expect(text).not.toContain("[MCP Server]");
 		expect(text).toContain("[Product feed (JSON)]");
 	});
+
+	it("features.mcp=false also withdraws /mcp/shop from OAuth discovery", async () => {
+		const origin = "https://shop.example";
+		const on = await import("@/lib/oauth/discovery");
+		expect(on.protectedResources(origin)).toContain(`${origin}/mcp/shop`);
+
+		const off = await withSite({ features: { mcp: false } }, () => import("@/lib/oauth/discovery"));
+		expect(off.protectedResources(origin)).not.toContain(`${origin}/mcp/shop`);
+		expect(off.validateResource(`${origin}/mcp/shop`, origin)).toBeNull();
+
+		const response = await withSite(
+			{ features: { mcp: false } },
+			() => import("@/lib/oauth/discovery-response"),
+		);
+		const prm = response.oauthDiscoveryResponse(
+			new Request(`${origin}/.well-known/oauth-protected-resource/mcp/shop`),
+		);
+		expect(prm.status).toBe(404);
+	});
+});
+
+describe("site SEO options", () => {
+	it("seo.verification becomes root metadata verification tags (none by default)", async () => {
+		const neutral = await import("@/lib/seo/metadata");
+		expect(neutral.rootMetadata.verification).toBeUndefined();
+
+		const custom = await withSite(
+			{ seo: { verification: { google: "g-token", other: { "seznam-wmt": "s-token" } } } },
+			() => import("@/lib/seo/metadata"),
+		);
+		expect(custom.rootMetadata.verification).toEqual({
+			google: "g-token",
+			other: { "seznam-wmt": "s-token" },
+		});
+	});
+
+	it("sitemap.entries adds the site's own pages to sitemap.xml", async () => {
+		const saved = process.env.NEXT_PUBLIC_SALEOR_API_URL;
+		delete process.env.NEXT_PUBLIC_SALEOR_API_URL; // no catalog fetches
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const sitemap = await withSite(
+				{
+					sitemap: {
+						entries: [
+							{ path: "/vazby", priority: 0.7 },
+							{ path: "/kontakt.pdf", channelScoped: false },
+						],
+					},
+				},
+				() => import("@/app/sitemap"),
+			);
+			const { getBaseUrl } = await import("@/lib/seo");
+			const channel = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
+			const entries = await sitemap.default();
+			expect(entries).toContainEqual(
+				expect.objectContaining({ url: `${getBaseUrl()}/${channel}/vazby`, priority: 0.7 }),
+			);
+			expect(entries).toContainEqual(expect.objectContaining({ url: `${getBaseUrl()}/kontakt.pdf` }));
+		} finally {
+			if (saved !== undefined) process.env.NEXT_PUBLIC_SALEOR_API_URL = saved;
+			warn.mockRestore();
+		}
+	});
 });
 
 describe("site messages", () => {
@@ -207,6 +273,14 @@ describe("site Next.js config", () => {
 	});
 });
 
+/** Component types rendered by the homepage, looking through the Suspense around the slot. */
+function slotTypes(tree: ReactElement<{ children: ReactElement[] }>): unknown[] {
+	return tree.props.children.filter(isValidElement).flatMap((c) => {
+		const inner = (c as ReactElement<{ children?: unknown }>).props.children;
+		return isValidElement(inner) ? [c.type, inner.type] : [c.type];
+	});
+}
+
 describe("site slots and core components", () => {
 	it("Logo renders the template image pair by default and a text wordmark when configured", async () => {
 		const { Logo } = await import("@/ui/components/shared/logo");
@@ -237,8 +311,7 @@ describe("site slots and core components", () => {
 		})) as ReactElement<{
 			children: ReactElement[];
 		}>;
-		const children = tree.props.children.filter(isValidElement);
-		expect(children.map((c) => c.type)).toContain(SiteHome);
+		expect(slotTypes(tree)).toContain(SiteHome);
 		expect(renderToStaticMarkup(tree)).toContain("home default-channel");
 		expect(renderToStaticMarkup(tree)).toContain("application/ld+json");
 	});
@@ -249,7 +322,7 @@ describe("site slots and core components", () => {
 		const tree = (await page.default({ params: Promise.resolve({ channel: "c" }) })) as ReactElement<{
 			children: ReactElement[];
 		}>;
-		expect(tree.props.children.filter(isValidElement).map((c) => c.type)).toContain(DefaultHomePage);
+		expect(slotTypes(tree)).toContain(DefaultHomePage);
 		expect(page.metadata.title).toBe("Saleor Store");
 	});
 });

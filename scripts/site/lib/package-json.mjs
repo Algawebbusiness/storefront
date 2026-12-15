@@ -11,6 +11,26 @@
 
 export const DEP_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 
+/** npm/pnpm lifecycle scripts: adding one changes how install/build of the core behave. */
+const LIFECYCLE = new Set([
+	"preinstall",
+	"install",
+	"postinstall",
+	"prepare",
+	"prepublish",
+	"prepublishOnly",
+	"prepack",
+	"postpack",
+	"dependencies",
+]);
+
+/** True when adding script `name` would hook into an existing script or a lifecycle event. */
+function isHookScript(name, scripts) {
+	if (LIFECYCLE.has(name)) return true;
+	const m = /^(pre|post)(.+)$/.exec(name);
+	return Boolean(m && (m[2] in scripts || LIFECYCLE.has(m[2])));
+}
+
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -34,7 +54,9 @@ export function diffPackageJson(template, fork) {
 			const base = t ?? {};
 			for (const name of new Set([...Object.keys(base), ...Object.keys(f)])) {
 				if (same(base[name], f[name])) continue;
-				if (!(name in base)) additions.push(`${key}: +${name}@${f[name]}`);
+				if (!(name in base) && key === "scripts" && isHookScript(name, f))
+					changes.push(`${key}: +${name} (hooks into an existing script / lifecycle)`);
+				else if (!(name in base)) additions.push(`${key}: +${name}@${f[name]}`);
 				else if (!(name in f)) changes.push(`${key}: -${name} (removed)`);
 				else changes.push(`${key}: ${name} ${base[name]} -> ${f[name]}`);
 			}

@@ -1,5 +1,6 @@
 import { type Metadata } from "next";
 import { seoConfig, getMetadataBase } from "./config";
+import { siteConfig } from "@/lib/site/config";
 
 /**
  * Root Metadata
@@ -86,6 +87,9 @@ export const rootMetadata: Metadata = {
 
 	// Web App Manifest
 	manifest: "/site.webmanifest",
+
+	// Site-verification tags from the site layer (src/site/config.ts → seo.verification)
+	...(siteConfig.seo.verification && { verification: siteConfig.seo.verification }),
 
 	// Crawler configuration
 	robots: {

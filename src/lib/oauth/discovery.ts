@@ -16,7 +16,7 @@
  */
 import { isUcpScope, VALID_SCOPES } from "./scopes";
 import { isCimdEnabled } from "./cimd";
-import { isUcpEnabled } from "@/lib/site/features";
+import { isUcpEnabled, siteAllows } from "@/lib/site/features";
 
 /**
  * Public origin of this deployment. Prefers `NEXT_PUBLIC_STOREFRONT_URL`
@@ -74,7 +74,10 @@ function ucpEnabled(): boolean {
 
 /** Resource identifiers this server protects at `origin`. */
 export function protectedResources(origin: string): string[] {
-	return [mcpShopResource(origin), ...(ucpEnabled() ? [ucpRestResource(origin)] : [])];
+	return [
+		...(siteAllows("mcp") ? [mcpShopResource(origin)] : []),
+		...(ucpEnabled() ? [ucpRestResource(origin)] : []),
+	];
 }
 
 /**

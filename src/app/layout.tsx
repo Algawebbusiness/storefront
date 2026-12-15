@@ -24,6 +24,7 @@ export default function RootLayout(props: { children: ReactNode }) {
 	// Site layer: fonts come from src/site/fonts.ts; RootProviders (src/site/slots.tsx)
 	// wraps the app outside any Suspense, so it must be a client/static component.
 	const RootProviders = siteSlots.RootProviders ?? Fragment;
+	const BodyEnd = siteSlots.BodyEnd;
 
 	// The <html> shell stays static so `cacheComponents` (PPR) can prerender it.
 	// The locale comes from a cookie / Accept-Language (src/i18n/request.ts), which
@@ -48,6 +49,11 @@ export default function RootLayout(props: { children: ReactNode }) {
 							<Suspense>
 								<DraftModeNotification />
 							</Suspense>
+							{BodyEnd && (
+								<Suspense>
+									<BodyEnd />
+								</Suspense>
+							)}
 						</NextIntlClientProvider>
 					</Suspense>
 				</RootProviders>

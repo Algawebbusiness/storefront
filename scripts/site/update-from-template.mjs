@@ -20,7 +20,7 @@
  *   --no-fetch             do not fetch first
  *   --no-verify            merge (+ install) only, skip the verification chain
  *   --skip-build           run the chain without `next build`
- *   --verify-only          no merge: run install check + chain on the current tree
+ *   --verify-only          no merge: pnpm install (lockfile refreshed if needed) + chain on the current tree
  *   --adopt                first-time adoption of a COPIED shop (no shared history):
  *                          merge with --allow-unrelated-histories, template wins,
  *                          then report what must be ported into the site layer
@@ -78,6 +78,11 @@ function run(commandLine, cwd) {
 
 const tail = (text, n = 25) => text.trimEnd().split(/\r?\n/).slice(-n).join("\n");
 
+/** A merge in progress (works in linked worktrees, where .git is a file). */
+function mergeInProgress(cwd) {
+	return git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd }).status === 0;
+}
+
 function unmergedFiles(cwd) {
 	const out = git(["diff", "--name-only", "--diff-filter=U", "-z"], { cwd }).stdout;
 	return out.split("\0").filter(Boolean);
@@ -134,6 +139,10 @@ function autoResolve(cwd, { theirsWins = false } = {}) {
 	return { resolved, remaining, regenerateLock };
 }
 
+function treePaths(rev, cwd) {
+	return git(["ls-tree", "-r", "--name-only", "-z", rev], { cwd }).stdout.split("\0").filter(Boolean);
+}
+
 function changedBetween(a, b, cwd) {
 	return git(["diff", "--name-only", a, b], { cwd }).stdout.split(/\r?\n/).filter(Boolean);
 }
@@ -171,6 +180,27 @@ function install(cwd, pnpm, { frozen }) {
 	return { name: "install", cmd, ...r };
 }
 
+/**
+ * Install dependencies. Frozen first (unless the lockfile is known to need
+ * regenerating); a frozen failure — e.g. a textually merged but inconsistent
+ * lockfile — falls back to regenerating it.
+ */
+function ensureInstall(cwd, pnpm, { regenerate }) {
+	const steps = [];
+	let r = install(cwd, pnpm, { frozen: !regenerate });
+	steps.push(r);
+	if (!r.ok && !regenerate) {
+		log("  frozen install failed — regenerating pnpm-lock.yaml");
+		r = { ...install(cwd, pnpm, { frozen: false }), name: "install (regenerate lockfile)" };
+		steps.push(r);
+	}
+	const lockChanged = r.ok && git(["status", "--porcelain", "pnpm-lock.yaml"], { cwd }).stdout.trim() !== "";
+	return { ok: r.ok, steps, lockChanged };
+}
+
+/** Commits made by this script skip husky: the chain lints, and lint-staged over a template diff is slow. */
+const NO_HOOKS = { HUSKY: "0" };
+
 function markdownSummary(s) {
 	const out = [];
 	out.push(`## Template update: \`${s.ref}\`${s.refSha ? ` (${s.refSha.slice(0, 10)})` : ""}`, "");
@@ -196,6 +226,10 @@ function markdownSummary(s) {
 		out.push("**Conflicts left for a human** (merge is still in progress):", "");
 		for (const p of s.remaining) out.push(`- \`${p}\``);
 		out.push("", "Resolve them, `git add` + `git commit`, then run `pnpm site:update --verify-only`.", "");
+	}
+	if (s.notes?.length) {
+		for (const n of s.notes) out.push(`> ${n}`);
+		out.push("");
 	}
 	if (s.workflowChanges?.length) {
 		out.push(
@@ -246,9 +280,10 @@ function adoptionReport(cwd, preHead, ref, preTag) {
 	const replaced = [];
 	const shopOnly = [];
 	for (const [p, sha] of shop) {
+		if (isBrandAsset(p) || isSiteOwned(p)) continue; // kept as the shop's
 		if (template.has(p)) {
 			if (template.get(p) !== sha) replaced.push(p);
-		} else if (!isSiteOwned(p)) {
+		} else {
 			shopOnly.push(p);
 		}
 	}
@@ -307,7 +342,7 @@ function main() {
 		return code;
 	};
 
-	if (fs.existsSync(`${cwd}/.git/MERGE_HEAD`) && !opts.verifyOnly) {
+	if (mergeInProgress(cwd) && !opts.verifyOnly) {
 		throw new SetupError(
 			"A merge is already in progress: finish it (git add + git commit) or abort it (git merge --abort).",
 		);
@@ -339,10 +374,19 @@ function main() {
 			gitOut(["tag", "-f", preTag, preHead], { cwd });
 			log(`→ tagged the shop's current state as ${preTag}`);
 			log(`→ git merge --allow-unrelated-histories -X theirs ${opts.ref}`);
-			git(["merge", "--no-ff", "--no-commit", "--allow-unrelated-histories", "-X", "theirs", opts.ref], {
-				cwd,
-			});
+			const m = git(
+				["merge", "--no-ff", "--no-commit", "--allow-unrelated-histories", "-X", "theirs", opts.ref],
+				{ cwd },
+			);
+			if (m.status !== 0 && !mergeInProgress(cwd)) {
+				throw new SetupError(`git refused the adoption merge:\n${(m.stderr || m.stdout).trim()}`);
+			}
 			const { resolved } = autoResolve(cwd, { theirsWins: true });
+			// The shop's favicons/OG images (and any site-layer files) are its own, not the template's.
+			for (const p of treePaths(preHead, cwd).filter((x) => isBrandAsset(x) || isSiteOwned(x))) {
+				gitOut(["checkout", preHead, "--", p], { cwd });
+				resolved.push({ path: p, how: "shop version kept (brand asset / site layer)" });
+			}
 			summary.resolved = resolved;
 			// HUSKY=0: this one commit deliberately contains the shop's un-ported files,
 			// which the template's lint-staged would reject. Porting happens in later
@@ -354,10 +398,7 @@ function main() {
 					"-m",
 					`chore(site): adopt template ${opts.ref} (unrelated histories, template wins)`,
 				],
-				{
-					cwd,
-					env: { HUSKY: "0" },
-				},
+				{ cwd, env: NO_HOOKS },
 			);
 			summary.adoption = adoptionReport(cwd, preHead, opts.ref, preTag);
 			summary.steps = [];
@@ -388,7 +429,7 @@ function main() {
 		const merge = git(["merge", "--no-ff", "--no-commit", opts.ref], { cwd });
 		let regenerateLock = false;
 		if (merge.status !== 0) {
-			if (!fs.existsSync(`${cwd}/.git/MERGE_HEAD`)) {
+			if (!mergeInProgress(cwd)) {
 				throw new Error(`git merge failed before merging:\n${merge.stderr || merge.stdout}`);
 			}
 			const r = autoResolve(cwd);
@@ -396,13 +437,18 @@ function main() {
 			summary.remaining = r.remaining;
 			regenerateLock = r.regenerateLock;
 			if (r.remaining.length > 0) {
+				if (regenerateLock) {
+					summary.notes = [
+						"pnpm-lock.yaml was taken from the template: after committing, `pnpm site:update --verify-only` reinstalls and refreshes it.",
+					];
+				}
 				log("Conflicts left (merge still in progress):");
 				for (const p of r.remaining) log(`  - ${p}`);
 				return finish(1);
 			}
 		}
 		const commitMsg = `chore(site): merge template ${opts.ref} (${summary.refSha.slice(0, 10)})`;
-		const c = git(["commit", "--no-edit", "-m", commitMsg], { cwd });
+		const c = git(["commit", "--no-edit", "-m", commitMsg], { cwd, env: NO_HOOKS });
 		if (c.status !== 0) throw new Error(`git commit failed: ${c.stderr || c.stdout}`);
 		log(`→ committed merge: ${commitMsg}`);
 		summary.workflowChanges = changedBetween(preHead, "HEAD", cwd).filter((p) =>
@@ -414,21 +460,42 @@ function main() {
 			(p) => p === "package.json" || p === "pnpm-lock.yaml",
 		);
 		if (depsChanged || regenerateLock) {
-			const inst = install(cwd, pnpm, { frozen: !regenerateLock });
-			summary.steps.push(inst);
-			if (
-				inst.ok &&
-				regenerateLock &&
-				git(["status", "--porcelain", "pnpm-lock.yaml"], { cwd }).stdout.trim()
-			) {
+			const inst = ensureInstall(cwd, pnpm, { regenerate: regenerateLock });
+			summary.steps.push(...inst.steps);
+			if (!inst.ok) {
+				summary.notes = [
+					"Dependency install failed: verification skipped (it would run on stale node_modules).",
+				];
+				return finish(1);
+			}
+			if (inst.lockChanged) {
 				gitOut(["add", "pnpm-lock.yaml"], { cwd });
-				gitOut(["commit", "-m", "chore(site): refresh pnpm-lock.yaml after template merge"], { cwd });
+				gitOut(["commit", "-m", "chore(site): refresh pnpm-lock.yaml after template merge"], {
+					cwd,
+					env: NO_HOOKS,
+				});
 				log("→ committed regenerated pnpm-lock.yaml");
 			}
 		}
 	} else {
 		summary.steps = [];
 		summary.refSha = refExists(opts.ref, { cwd }) ? gitOut(["rev-parse", opts.ref], { cwd }) : null;
+		// After a hand-resolved merge the lockfile may be the template's: install for real.
+		const inst = ensureInstall(cwd, pnpm, { regenerate: false });
+		summary.steps.push(...inst.steps);
+		if (!inst.ok) {
+			summary.notes = ["Dependency install failed: verification skipped."];
+			return finish(1);
+		}
+		if (inst.lockChanged) {
+			gitOut(["add", "pnpm-lock.yaml"], { cwd });
+			if (mergeInProgress(cwd)) {
+				summary.notes = ["pnpm-lock.yaml regenerated and staged — commit it with the merge."];
+			} else {
+				gitOut(["commit", "-m", "chore(site): refresh pnpm-lock.yaml"], { cwd, env: NO_HOOKS });
+				summary.notes = ["pnpm-lock.yaml regenerated and committed."];
+			}
+		}
 	}
 
 	if (opts.verify) {

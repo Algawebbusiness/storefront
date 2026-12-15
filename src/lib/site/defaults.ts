@@ -75,6 +75,8 @@ export const siteDefaults: SiteConfig = {
 		],
 	},
 	home: {},
+	seo: {},
+	sitemap: { entries: [] },
 	features: {
 		blog: true,
 		channelSelector: true,

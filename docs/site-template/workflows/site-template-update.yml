@@ -8,16 +8,20 @@
 # verification chain), then open or update a PR with the summary.
 #   - conflicts in core files → no PR; an issue with the summary and next steps
 #   - verification failing    → PR is still opened (marked failing) so it can be fixed there
-#   - manual commits already on site/template-update → left untouched, comment on the PR
+#   - manual commits on site/template-update with its PR still open → left untouched, comment on the PR
+#   - template unchanged since the last run → no push (the open PR keeps its SHA and approvals)
 #
 # Repository settings (Settings → Secrets and variables → Actions):
 #   vars.TEMPLATE_REPO              owner/name of the template (default Algawebbusiness/storefront)
 #   secrets.TEMPLATE_TOKEN          fine-grained PAT, Contents: read on the template repo
 #                                   (needed while the template is private)
-#   secrets.SITE_UPDATE_TOKEN       optional PAT / GitHub App token (Contents + Pull requests: write
-#                                   on this repo). PRs opened with the default GITHUB_TOKEN do not
-#                                   trigger other workflows (CI, site-drift); the verification
-#                                   chain of this job is in the PR body either way.
+#   secrets.SITE_UPDATE_TOKEN       recommended: fine-grained PAT / GitHub App token on this repo with
+#                                   Contents, Pull requests and Workflows: write. REQUIRED whenever the
+#                                   template changes .github/workflows/* (GITHUB_TOKEN cannot push
+#                                   workflow files; the job fails with a clear error then). PRs opened
+#                                   with GITHUB_TOKEN also do not trigger other workflows (CI,
+#                                   site-drift) and need the repo setting "Allow GitHub Actions to
+#                                   create and approve pull requests".
 #   vars.NEXT_PUBLIC_SALEOR_API_URL optional Saleor GraphQL URL for codegen/build
 #   vars.NEXT_PUBLIC_DEFAULT_CHANNEL optional channel slug for the build
 #   vars.SITE_UPDATE_SKIP_BUILD     "true" to skip `next build` in scheduled runs
@@ -73,18 +77,25 @@ jobs:
           GH_TOKEN: ${{ secrets.SITE_UPDATE_TOKEN || github.token }}
         run: |
           protected=false
+          seen=""
           if git rev-parse --verify --quiet "refs/remotes/origin/${UPDATE_BRANCH}" >/dev/null; then
-            # First-parent commits on the branch that the bot did not make = someone is fixing it.
-            manual="$(git log --first-parent --format='%ce' "origin/${BASE_BRANCH}..origin/${UPDATE_BRANCH}" | grep -vcF "$BOT_EMAIL" || true)"
-            if [ "${manual:-0}" -gt 0 ]; then
-              protected=true
-              number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number // empty')"
-              msg="A newer template update is available, but \`${UPDATE_BRANCH}\` has manual commits, so it was not reset. Merge this PR first, or run \`pnpm site:update\` on the branch locally."
-              if [ -n "$number" ]; then gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body "$msg"; fi
-              echo "::notice::$msg"
+            seen="$(git rev-parse "origin/${UPDATE_BRANCH}")"
+            number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number // empty')"
+            # Only an OPEN PR protects the branch: after a squash/rebase merge or a closed
+            # PR, a leftover branch is simply rebuilt from the default branch.
+            if [ -n "$number" ]; then
+              # First-parent commits the bot did not make = someone is fixing the PR.
+              manual="$(git log --first-parent --format='%ce' "origin/${BASE_BRANCH}..origin/${UPDATE_BRANCH}" | grep -vcF "$BOT_EMAIL" || true)"
+              if [ "${manual:-0}" -gt 0 ]; then
+                protected=true
+                msg="A template update run found manual commits on \`${UPDATE_BRANCH}\`, so the branch was not reset. Merge this PR first, or run \`pnpm site:update\` on the branch locally."
+                gh pr comment "$number" --repo "$GITHUB_REPOSITORY" --body "$msg"
+                echo "::warning::$msg"
+              fi
             fi
           fi
           echo "protected=$protected" >> "$GITHUB_OUTPUT"
+          echo "seen=$seen" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.guard.outputs.protected == 'false'
@@ -128,9 +139,11 @@ jobs:
             ${SKIP_BUILD:+--skip-build} --summary-file "$summary"
           code=$?
           set -e
-          if [ -f .git/MERGE_HEAD ]; then state=conflicts
+          ahead="$(git rev-list --count "origin/${BASE_BRANCH}..HEAD")"
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then state=conflicts
           elif [ "$code" = "2" ]; then state=error
-          elif [ "$(git rev-list --count "origin/${BASE_BRANCH}..HEAD")" = "0" ]; then state=up-to-date
+          elif [ "$ahead" = "0" ] && [ "$code" = "0" ]; then state=up-to-date
+          elif [ "$ahead" = "0" ]; then state=error
           elif [ "$code" = "0" ]; then state=ready
           else state=failing
           fi
@@ -138,20 +151,38 @@ jobs:
           echo "Result: $state (exit $code)"
           if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
 
+      - name: Check push permissions for workflow files
+        if: steps.update.outputs.state == 'ready' || steps.update.outputs.state == 'failing'
+        env:
+          HAS_PAT: ${{ secrets.SITE_UPDATE_TOKEN != '' }}
+        run: |
+          if [ "$HAS_PAT" != "true" ] && [ -n "$(git diff --name-only "origin/${BASE_BRANCH}" HEAD -- .github/workflows)" ]; then
+            echo "::error::The template changed .github/workflows/*. GITHUB_TOKEN cannot push workflow files: add secrets.SITE_UPDATE_TOKEN (Contents, Pull requests, Workflows: write) or run pnpm site:update locally."
+            exit 1
+          fi
+
       - name: Push branch and open or update the PR
         if: steps.update.outputs.state == 'ready' || steps.update.outputs.state == 'failing'
         env:
           PUSH_TOKEN: ${{ secrets.SITE_UPDATE_TOKEN || github.token }}
           GH_TOKEN: ${{ secrets.SITE_UPDATE_TOKEN || github.token }}
           STATE: ${{ steps.update.outputs.state }}
+          SEEN: ${{ steps.guard.outputs.seen }}
         run: |
+          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          # Same tree as the open PR's branch: the template did not move — keep its SHA/approvals.
+          if [ -n "$SEEN" ] && [ -n "$number" ] && git diff --quiet "$SEEN" HEAD; then
+            echo "PR #$number is already up to date with template/${TEMPLATE_REF}."
+            exit 0
+          fi
           basic="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$basic"
-          git -c "http.extraheader=AUTHORIZATION: basic $basic" push --force origin "HEAD:refs/heads/${UPDATE_BRANCH}"
+          # Lease on the SHA the guard saw: a commit pushed meanwhile makes this fail instead of vanishing.
+          git -c "http.extraheader=AUTHORIZATION: basic $basic" push \
+            --force-with-lease="refs/heads/${UPDATE_BRANCH}:${SEEN}" origin "HEAD:refs/heads/${UPDATE_BRANCH}"
           title="chore(site): merge template ${TEMPLATE_REF} ($(git rev-parse --short=10 "template/${TEMPLATE_REF}"))"
           if [ "$STATE" = "failing" ]; then title="${title} — verification failing"; fi
           body="$RUNNER_TEMP/site-update.md"
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$number" ]; then
             gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
           else
@@ -167,7 +198,7 @@ jobs:
           title="Template update needs a manual merge"
           issue="$RUNNER_TEMP/issue.md"
           {
-            cat "$RUNNER_TEMP/site-update.md"
+            cat "$RUNNER_TEMP/site-update.md" 2>/dev/null || echo "(no summary: see the job log)"
             echo
             echo "### Next steps (docs/SITES.md § 5)"
             echo

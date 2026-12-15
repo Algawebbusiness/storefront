@@ -124,6 +124,15 @@ describe("site:drift", SLOW, () => {
 		expect(runNode(DRIFT, fork).status).toBe(1);
 	});
 
+	it("refuses allowlist globs that start with a wildcard", () => {
+		write(fork, "src/ui/header.tsx", "export const Header = 2;\n");
+		write(fork, "src/site/core-drift-allow.txt", "**  # everything\n");
+		commitAll(fork, "broad allowlist");
+		const r = runNode(DRIFT, fork);
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("too broad");
+	});
+
 	it("accepts a core edit listed in the allowlist with a reason, and rejects one without", () => {
 		write(fork, "src/ui/header.tsx", "export const Header = 2;\n");
 		write(
@@ -158,13 +167,29 @@ describe("site:drift", SLOW, () => {
 		expect(bad.out).toContain("alpha 1.0.0 -> 2.0.0");
 	});
 
-	it("warns about new files outside the site layer, failing only with --strict", () => {
-		write(fork, "src/lib/extra.ts", "export const extra = 1;\n");
+	it("warns about new static files outside the site layer, failing only with --strict", () => {
+		write(fork, "public/google1234.html", "google-site-verification\n");
 		commitAll(fork, "extra file");
 		const r = runNode(DRIFT, fork);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("new file outside the site layer");
 		expect(runNode(DRIFT, fork, "--strict").status).toBe(1);
+	});
+
+	it("fails on new code/config files outside the site layer (src/, scripts/, workflows, root)", () => {
+		for (const file of ["src/proxy.ts", "scripts/x.mjs", ".github/workflows/deploy.yml", "wrangler.jsonc"]) {
+			write(fork, file, "x\n");
+		}
+		write(fork, "NOTES.md", "shop notes\n");
+		commitAll(fork, "new files");
+		const r = runNode(DRIFT, fork);
+		expect(r.status).toBe(1);
+		for (const file of ["src/proxy.ts", "scripts/x.mjs", ".github/workflows/deploy.yml", "wrangler.jsonc"]) {
+			expect(r.out).toMatch(
+				new RegExp(`CORE DRIFT[\\s\\S]*A ${file.replace(/\./g, "\\.")} — new code/config file`),
+			);
+		}
+		expect(r.out).toMatch(/WARNINGS[\s\S]*A NOTES\.md/);
 	});
 
 	it("exits 2 with guidance when the template ref is missing", () => {
@@ -240,6 +265,7 @@ describe("site:update", SLOW, () => {
 		write(copy, "src/ui/header.tsx", "export const Header = 'copied + customized';\n");
 		write(copy, "src/ui/bouquet/builder.tsx", "export const Builder = 1;\n");
 		write(copy, "package.json", pkg({ alpha: "0.9.0", "next-themes": "0.4.0" }));
+		write(copy, "src/app/icon.png", "png-shop\n");
 		commitAll(copy, "copied shop");
 		git(copy, "remote", "add", "template", tpl);
 
@@ -250,6 +276,9 @@ describe("site:update", SLOW, () => {
 		expect(r.out).toContain("`src/ui/bouquet/builder.tsx`");
 		expect(r.out).toContain("+next-themes@0.4.0");
 		expect(fs.readFileSync(path.join(copy, "src/ui/header.tsx"), "utf8")).toContain("Header = 1");
+		// Brand assets stay the shop's.
+		expect(fs.readFileSync(path.join(copy, "src/app/icon.png"), "utf8")).toBe("png-shop\n");
+		expect(r.out).not.toMatch(/replaced[\s\S]*`src\/app\/icon\.png`[\s\S]*shop-only/);
 		// From now on the shop shares history with the template.
 		expect(runNode(DRIFT, copy).status).not.toBe(2);
 	});

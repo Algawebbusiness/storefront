@@ -49,6 +49,22 @@ describe("diffPackageJson (site:drift)", () => {
 			"scripts: dev d -> other",
 		]);
 	});
+
+	it("treats added hook scripts (pre/post of an existing script, lifecycle) as changes, not additions", () => {
+		const template = { name: "x", scripts: { dev: "d", build: "b" } };
+		const withScripts = (extra: Record<string, string>) =>
+			diffPackageJson(template, { ...template, scripts: { ...template.scripts, ...extra } });
+		expect(withScripts({ prebuild: "x" }).changes).toEqual([
+			"scripts: +prebuild (hooks into an existing script / lifecycle)",
+		]);
+		expect(withScripts({ postinstall: "x" }).changes).toHaveLength(1);
+		expect(withScripts({ prepare: "x" }).changes).toHaveLength(1);
+		// "preview" is not a hook (no "view" script), "bouquet:seed" is a plain addition.
+		expect(withScripts({ preview: "x", "bouquet:seed": "y" })).toEqual({
+			additions: ["scripts: +preview@x", "scripts: +bouquet:seed@y"],
+			changes: [],
+		});
+	});
 });
 
 describe("site path rules", () => {

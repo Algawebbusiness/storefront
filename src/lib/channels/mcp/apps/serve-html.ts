@@ -60,7 +60,9 @@ function ensureInit(): Promise<void> {
  * first render.
  */
 function themeBlock(): string {
-	const safeBrand = JSON.stringify(brandConfig).replace(/</g, "\\u003c");
+	// `logo` is header markup config, not part of the iframe brand contract.
+	const { logo: _logo, ...brand } = brandConfig;
+	const safeBrand = JSON.stringify(brand).replace(/</g, "\\u003c");
 	return [
 		`<style id="brand-tokens">${brandCss ?? ""}</style>`,
 		`<script>window.__BRAND__ = ${safeBrand};</script>`,

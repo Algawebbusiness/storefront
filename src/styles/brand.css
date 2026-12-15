@@ -32,8 +32,8 @@
  * ============================================ */
 :root {
 	/* --- Typography (Tailwind font-sans / font-mono) --- */
-	--brand-font-sans: var(--font-geist-sans);
-	--brand-font-mono: var(--font-geist-mono);
+	--brand-font-sans: var(--font-geist-sans, ui-sans-serif, system-ui, sans-serif);
+	--brand-font-mono: var(--font-geist-mono, ui-monospace, monospace);
 
 	/* --- Backgrounds --- */
 	--background: oklch(0.98 0.005 90); /* Page background - warm off-white */
