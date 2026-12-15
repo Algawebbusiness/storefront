@@ -34,6 +34,7 @@ export const Logo = ({ className, ariaLabel, inverted = false }: LogoProps) => {
 	if (logo.type === "text") {
 		return (
 			<span
+				aria-label={ariaLabel ?? logo.alt ?? siteConfig.brand.logoAriaLabel}
 				className={`font-sans text-2xl font-semibold tracking-tight ${
 					inverted ? "text-background" : "text-foreground"
 				} ${logo.className ?? ""} ${className ?? ""}`}
