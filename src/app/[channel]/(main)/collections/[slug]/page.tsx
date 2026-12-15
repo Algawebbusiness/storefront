@@ -41,13 +41,14 @@ type PageProps = {
 	}>;
 };
 
-export const generateMetadata = async (props: PageProps, parent: ResolvingMetadata): Promise<Metadata> => {
+export const generateMetadata = async (props: PageProps, _parent: ResolvingMetadata): Promise<Metadata> => {
 	const params = await props.params;
 	const collection = await getCollectionData(params.slug, params.channel);
 	const plainDescription = parseEditorJSToText(collection?.description);
 
 	return {
-		title: `${collection?.name || "Collection"} | ${collection?.seoTitle || (await parent).title?.absolute}`,
+		// The root title template appends the brand; don't add it here too.
+		title: collection?.seoTitle || collection?.name || "Collection",
 		description: collection?.seoDescription || plainDescription || collection?.seoTitle || collection?.name,
 	};
 };

@@ -19,7 +19,8 @@ const siteLayerPatterns = [
 
 const siteBoundary = {
 	files: ["src/**/*.{ts,tsx,js,mjs}"],
-	ignores: ["src/site/**", "src/lib/site/**"],
+	// Shop route groups ((site), (site-*)) belong to the site layer and may import @/site/*.
+	ignores: ["src/site/**", "src/lib/site/**", "src/app/**/(site)/**", "src/app/**/(site-*)/**"],
 	rules: {
 		"no-restricted-imports": ["error", { patterns: siteLayerPatterns }],
 	},
