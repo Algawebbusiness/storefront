@@ -1,5 +1,9 @@
 import createNextIntlPlugin from "next-intl/plugin";
 import { buildImageRemotePatterns } from "./image-remote-patterns.mjs";
+import { withSiteNextConfig } from "./src/lib/site/next-config.mjs";
+// Site layer additions (images, redirects, rewrites, headers, …): a shop edits
+// src/site/next.config.mjs, never this file (docs/SITES.md).
+import siteNextConfig from "./src/site/next.config.mjs";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -32,11 +36,12 @@ const config = {
 	// Bundle the built MCP Apps single-file HTML views in the server output so
 	// runtimes (standalone, Cloudflare Pages, Vercel) can read them at request
 	// time from `src/mcp-apps/dist/`. Without this, the MCP server falls back
-	// to plain text responses on production.
+	// to plain text responses on production. The theme CSS (core tokens + site
+	// overrides) is read at request time too and inlined into the views.
 	outputFileTracingIncludes: {
-		"/mcp": ["./src/mcp-apps/dist/**/*"],
-		"/mcp/shop": ["./src/mcp-apps/dist/**/*"],
-		"/api/mcp/**": ["./src/mcp-apps/dist/**/*"],
+		"/mcp": ["./src/mcp-apps/dist/**/*", "./src/styles/brand.css", "./src/site/theme.css"],
+		"/mcp/shop": ["./src/mcp-apps/dist/**/*", "./src/styles/brand.css", "./src/site/theme.css"],
+		"/api/mcp/**": ["./src/mcp-apps/dist/**/*", "./src/styles/brand.css", "./src/site/theme.css"],
 	},
 
 	// Used in the Dockerfile
@@ -132,4 +137,4 @@ const config = {
 	},
 };
 
-export default withNextIntl(config);
+export default withNextIntl(withSiteNextConfig(config, siteNextConfig));

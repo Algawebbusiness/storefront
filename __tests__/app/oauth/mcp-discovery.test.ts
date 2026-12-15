@@ -138,7 +138,8 @@ describe("MCP step 6: OAuth discovery, iss and resource-bound tokens", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("serves RFC 8414 authorization server metadata", async () => {
+	// First test in the file pays the cold module-transform cost (~5 s on a cold cache).
+	it("serves RFC 8414 authorization server metadata", { timeout: 20_000 }, async () => {
 		const { asRoute } = await load();
 		// Request arrives on an internal hop; the configured public origin wins.
 		const res = asRoute.GET(new Request("http://10.0.0.5:3000/.well-known/oauth-authorization-server"));

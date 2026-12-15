@@ -1,0 +1,10 @@
+# SITE LAYER — deliberate core edits of this shop (read by `pnpm site:drift`).
+#
+# One entry per line:  <path or glob>  # <reason>
+# A reason is required. Every listed file is a merge-conflict risk on each
+# template update: prefer moving the change into the site layer, or promoting
+# it into the template (docs/SITES.md, "Povýšení do jádra").
+#
+# Examples:
+#   src/ui/components/pdp/product-gallery.tsx  # vertical gallery for tall plant photos, ask template for a slot
+#   pnpm-workspace.yaml                        # allowBuilds for canvas (bouquet preview)

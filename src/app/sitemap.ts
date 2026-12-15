@@ -1,6 +1,7 @@
 import { type MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/seo";
 import { collectCatalog } from "@/lib/commerce/services/catalog";
+import { siteConfig } from "@/lib/site/config";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -166,6 +167,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 			lastModified: new Date(),
 			changeFrequency: "monthly" as const,
 			priority: 0.4,
+		})),
+
+		// The site layer's own pages (src/site/config.ts → sitemap.entries)
+		...siteConfig.sitemap.entries.map((e) => ({
+			url: `${baseUrl}${e.channelScoped === false ? "" : `/${channel}`}${e.path}`,
+			lastModified: new Date(),
+			changeFrequency: e.changeFrequency ?? ("monthly" as const),
+			priority: e.priority ?? 0.5,
 		})),
 	];
 }

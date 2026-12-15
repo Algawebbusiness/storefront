@@ -7,10 +7,11 @@ import { SearchResults } from "@/ui/components/search-results";
 import { Pagination } from "@/ui/components/pagination";
 import { SearchSort } from "./search-sort";
 import { SearchIcon } from "lucide-react";
+import { brandConfig } from "@/config/brand";
 
 export const metadata = {
-	title: "Search products · Saleor Storefront example",
-	description: "Search products in Saleor Storefront example",
+	title: "Search products",
+	description: `Search products in ${brandConfig.siteName}`,
 };
 
 type SearchParams = {

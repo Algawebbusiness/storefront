@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { cacheLife, cacheTag } from "next/cache";
 import { getTranslations } from "next-intl/server";
@@ -7,6 +8,9 @@ import { ChannelsListDocument, MenuGetBySlugDocument } from "@/gql/graphql";
 import { executePublicGraphQL } from "@/lib/graphql";
 import { CopyrightText } from "./copyright-text";
 import { Logo } from "./shared/logo";
+import { siteConfig } from "@/lib/site/config";
+import { siteAllows } from "@/lib/site/features";
+import type { SiteLabel, SiteLink } from "@/lib/site/types";
 
 /** Cached channels list - rarely changes */
 async function getChannels() {
@@ -28,27 +32,44 @@ async function getChannels() {
 }
 
 /** Cached footer menu */
-async function getFooterMenu(channel: string) {
+async function getFooterMenu(channel: string, slug: string) {
 	"use cache";
 	cacheLife("hours"); // Cache for 1 hour
 	cacheTag("footer-menu");
 
 	const result = await executePublicGraphQL(MenuGetBySlugDocument, {
-		variables: { slug: "footer", channel },
+		variables: { slug, channel },
 		revalidate: 60 * 60 * 24,
 	});
 
 	return result.ok ? result.data : null;
 }
 
+/**
+ * Footer. Static columns, legal links and the Saleor menu slug come from the
+ * site layer (`footer` in src/site/config.ts); labels are literal strings or
+ * `{ t: "namespace.key" }` messages (core + src/site/messages).
+ */
 export async function Footer({ channel }: { channel: string }) {
+	const { saleorMenu, columns, legalLinks } = siteConfig.footer;
 	const [footerLinks, channels, t] = await Promise.all([
-		getFooterMenu(channel),
-		getChannels(),
-		getTranslations("footer"),
+		saleorMenu === false ? null : getFooterMenu(channel, saleorMenu),
+		siteAllows("channelSelector") ? getChannels() : null,
+		getTranslations(),
 	]);
 
 	const menuItems = footerLinks?.menu?.items || [];
+	const label = (value: SiteLabel) => (typeof value === "string" ? value : t(value.t));
+	const renderLink = (link: SiteLink, className: string) =>
+		link.channelScoped ? (
+			<LinkWithChannel href={link.href} prefetch={false} className={className}>
+				{label(link.label)}
+			</LinkWithChannel>
+		) : (
+			<Link href={link.href} prefetch={false} className={className}>
+				{label(link.label)}
+			</Link>
+		);
 
 	return (
 		<footer className="bg-foreground text-background">
@@ -60,7 +81,9 @@ export async function Footer({ channel }: { channel: string }) {
 						<Link href={`/${channel}`} prefetch={false} className="mb-4 inline-block">
 							<Logo className="h-7 w-auto" inverted />
 						</Link>
-						<p className="mt-4 max-w-xs text-sm leading-relaxed text-neutral-400">{t("brandTagline")}</p>
+						<p className="mt-4 max-w-xs text-sm leading-relaxed text-neutral-400">
+							{t("footer.brandTagline")}
+						</p>
 					</div>
 
 					{/* Dynamic menu items from Saleor CMS */}
@@ -127,64 +150,27 @@ export async function Footer({ channel }: { channel: string }) {
 						</div>
 					))}
 
-					{/* Static Support links (if no CMS data) */}
-					{menuItems.length === 0 && (
-						<>
-							<div>
-								<h4 className="mb-4 text-sm font-medium text-neutral-300">{t("support")}</h4>
+					{/* Static columns from the site config (if no CMS data) */}
+					{menuItems.length === 0 &&
+						columns.map((column, index) => (
+							<div key={index}>
+								<h4 className="mb-4 text-sm font-medium text-neutral-300">{label(column.title)}</h4>
 								<ul className="space-y-3">
-									{(
-										[
-											{ key: "contactUs", href: "/contact" },
-											{ key: "faqs", href: "/faq" },
-											{ key: "shipping", href: "/shipping" },
-											{ key: "returns", href: "/returns" },
-										] as const
-									).map((link) => (
+									{column.links.map((link) => (
 										<li key={link.href}>
-											<Link
-												href={link.href}
-												prefetch={false}
-												className="text-sm text-neutral-400 transition-colors hover:text-neutral-200"
-											>
-												{t(link.key)}
-											</Link>
+											{renderLink(link, "text-sm text-neutral-400 transition-colors hover:text-neutral-200")}
 										</li>
 									))}
 								</ul>
 							</div>
-							<div>
-								<h4 className="mb-4 text-sm font-medium text-neutral-300">{t("company")}</h4>
-								<ul className="space-y-3">
-									{(
-										[
-											{ key: "about", href: "/about" },
-											{ key: "sustainability", href: "/sustainability" },
-											{ key: "careers", href: "/careers" },
-											{ key: "press", href: "/press" },
-										] as const
-									).map((link) => (
-										<li key={link.href}>
-											<Link
-												href={link.href}
-												prefetch={false}
-												className="text-sm text-neutral-400 transition-colors hover:text-neutral-200"
-											>
-												{t(link.key)}
-											</Link>
-										</li>
-									))}
-								</ul>
-							</div>
-						</>
-					)}
+						))}
 				</div>
 
 				{/* Channel selector */}
 				{channels?.channels && (
 					<div className="mt-8 text-neutral-400">
 						<label className="flex items-center gap-2 text-sm">
-							<span>{t("changeCurrency")}</span>
+							<span>{t("footer.changeCurrency")}</span>
 							<ChannelSelect channels={channels.channels} />
 						</label>
 					</div>
@@ -196,20 +182,11 @@ export async function Footer({ channel }: { channel: string }) {
 						<CopyrightText />
 					</p>
 					<div className="flex items-center gap-6">
-						<Link
-							href="/privacy"
-							prefetch={false}
-							className="text-xs text-neutral-500 transition-colors hover:text-neutral-300"
-						>
-							{t("privacyPolicy")}
-						</Link>
-						<Link
-							href="/terms"
-							prefetch={false}
-							className="text-xs text-neutral-500 transition-colors hover:text-neutral-300"
-						>
-							{t("termsOfService")}
-						</Link>
+						{legalLinks.map((link) => (
+							<Fragment key={link.href}>
+								{renderLink(link, "text-xs text-neutral-500 transition-colors hover:text-neutral-300")}
+							</Fragment>
+						))}
 					</div>
 				</div>
 			</div>

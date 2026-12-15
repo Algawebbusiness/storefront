@@ -3,14 +3,37 @@ import { cacheLife, cacheTag } from "next/cache";
 import { NavLink } from "./nav-link";
 import { executePublicGraphQL } from "@/lib/graphql";
 import { MenuGetBySlugDocument } from "@/gql/graphql";
+import { siteConfig } from "@/lib/site/config";
 
+/**
+ * Header navigation. What it contains comes from the site layer
+ * (`header.nav` in src/site/config.ts): the leading "All" link, the Saleor
+ * menu (slug, default "navbar") and static items rendered after it.
+ */
 export const NavLinks = async ({ channel }: { channel: string }) => {
 	"use cache";
 	cacheLife("hours"); // 1 hour cache - navigation rarely changes
 	cacheTag("navigation");
 
+	const { allProductsLink, allProductsLabel, saleorMenu, items } = siteConfig.header.nav;
+	const allLink = allProductsLink ? <NavLink href="/products">{allProductsLabel}</NavLink> : null;
+	const staticItems = items.map((item) => (
+		<NavLink key={item.href} href={item.href}>
+			{item.label}
+		</NavLink>
+	));
+
+	if (saleorMenu === false) {
+		return (
+			<>
+				{allLink}
+				{staticItems}
+			</>
+		);
+	}
+
 	const result = await executePublicGraphQL(MenuGetBySlugDocument, {
-		variables: { slug: "navbar", channel },
+		variables: { slug: saleorMenu, channel },
 		revalidate: 60 * 60, // 1 hour
 	});
 
@@ -18,12 +41,17 @@ export const NavLinks = async ({ channel }: { channel: string }) => {
 		// During build, if the API is unreachable, render minimal nav.
 		// The page will re-fetch when a user visits.
 		console.warn(`[NavLinks] Failed to fetch navigation for ${channel}:`, result.error.message);
-		return <NavLink href="/products">All</NavLink>;
+		return (
+			<>
+				{allLink}
+				{staticItems}
+			</>
+		);
 	}
 
 	return (
 		<>
-			<NavLink href="/products">All</NavLink>
+			{allLink}
 			{result.data.menu?.items?.map((item) => {
 				if (item.category) {
 					return (
@@ -55,6 +83,7 @@ export const NavLinks = async ({ channel }: { channel: string }) => {
 				}
 				return null;
 			})}
+			{staticItems}
 		</>
 	);
 };

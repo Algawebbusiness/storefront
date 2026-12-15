@@ -18,9 +18,10 @@ import { getApprovalStatus } from "@/lib/commerce/identity/approvals";
 import { ownsAgentRecord } from "@/lib/commerce/identity/ownership";
 import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
 import { publicOrigin, ucpRestResource } from "@/lib/oauth/discovery";
+import { isUcpEnabled } from "@/lib/site/features";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-	if (process.env.UCP_ENABLED !== "true") {
+	if (!isUcpEnabled()) {
 		return signedProtocolDisabled("UCP");
 	}
 

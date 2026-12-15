@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { type NextRequest } from "next/server";
+import { brandConfig } from "@/config/brand";
 
 /**
  * Dynamic OG Image Generator
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
 	// layout/rasterization — clamp attacker-controlled text so huge inputs can't
 	// blow up CPU/memory.
 	const clamp = (s: string, max: number) => (s.length > max ? s.slice(0, max) : s);
-	const title = clamp(searchParams.get("title") || "Saleor Store", 120);
+	const title = clamp(searchParams.get("title") || brandConfig.siteName, 120);
 	const subtitle = clamp(searchParams.get("subtitle") || "", 160);
 	const price = clamp(searchParams.get("price") || "", 40);
 

@@ -1,10 +1,13 @@
 import { brandConfig } from "@/config/brand";
 import { getBaseUrl } from "@/lib/seo";
 import { isWebMcpEnabled } from "@/lib/channels/webmcp/config";
+import { siteAllows } from "@/lib/site/features";
 
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
 
 export async function GET() {
+	// Site layer: features.llmsTxt = false in src/site/config.ts switches the manifest off.
+	if (!siteAllows("llmsTxt")) return new Response("Not Found", { status: 404 });
 	const baseUrl = getBaseUrl();
 	const channel = DEFAULT_CHANNEL;
 
@@ -27,8 +30,15 @@ Category and collection pages contain CollectionPage + ItemList JSON-LD.
 
 ## For AI Agents
 
-- [Product feed (JSON)](${baseUrl}/api/products/feed.json): Machine-readable feed of all products with prices, variants, and availability
-- [MCP Server](${baseUrl}/mcp): Model Context Protocol server for structured access to product data${
+${
+	siteAllows("productFeed")
+		? `- [Product feed (JSON)](${baseUrl}/api/products/feed.json): Machine-readable feed of all products with prices, variants, and availability\n`
+		: ""
+}${
+		siteAllows("mcp")
+			? `- [MCP Server](${baseUrl}/mcp): Model Context Protocol server for structured access to product data`
+			: ""
+	}${
 		isWebMcpEnabled()
 			? "\n- WebMCP: shop pages register page tools on document.modelContext (product search and details, categories, store info, and the visitor's own cart; checkout stays with the visitor)"
 			: ""

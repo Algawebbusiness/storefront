@@ -2,7 +2,8 @@
  * MCP Apps view loader + tenant theme injection (Phase F2).
  *
  * Reads a built view bundle from `src/mcp-apps/dist/<bundle>`, prepends
- * the tenant theme block (`brand.css` design tokens + a JSON-serialised
+ * the tenant theme block (`brand.css` design tokens, then the site layer's
+ * `src/site/theme.css` overrides, + a JSON-serialised
  * `window.__BRAND__` from `brandConfig`), and returns the assembled HTML
  * for the MCP Apps `resources/read` callback.
  *
@@ -33,10 +34,16 @@ let initPromise: Promise<void> | null = null;
 
 const DIST_ROOT = path.join(process.cwd(), "src", "mcp-apps", "dist");
 const BRAND_CSS_PATH = path.join(process.cwd(), "src", "styles", "brand.css");
+// Site layer token overrides (plain CSS custom properties, loaded after the core tokens).
+const SITE_THEME_CSS_PATH = path.join(process.cwd(), "src", "site", "theme.css");
 
 async function init(): Promise<void> {
 	if (brandCss !== null) return;
-	brandCss = await readFile(BRAND_CSS_PATH, "utf-8");
+	const [core, site] = await Promise.all([
+		readFile(BRAND_CSS_PATH, "utf-8"),
+		readFile(SITE_THEME_CSS_PATH, "utf-8").catch(() => ""),
+	]);
+	brandCss = site ? `${core}\n${site}` : core;
 }
 
 function ensureInit(): Promise<void> {
@@ -53,7 +60,9 @@ function ensureInit(): Promise<void> {
  * first render.
  */
 function themeBlock(): string {
-	const safeBrand = JSON.stringify(brandConfig).replace(/</g, "\\u003c");
+	// `logo` is header markup config, not part of the iframe brand contract.
+	const { logo: _logo, ...brand } = brandConfig;
+	const safeBrand = JSON.stringify(brand).replace(/</g, "\\u003c");
 	return [
 		`<style id="brand-tokens">${brandCss ?? ""}</style>`,
 		`<script>window.__BRAND__ = ${safeBrand};</script>`,

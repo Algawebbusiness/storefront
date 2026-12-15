@@ -29,6 +29,49 @@
 >
 > **Workspace:** `~/code/storefront/` (mimo Nextcloud, kvůli sync race s `.git/`). Viz `~/Nextcloud/vibecode-migration/STATUS.md`.
 
+## Site layer — šablona vs. forky shopů (ČTI PRVNÍ)
+
+Každý e-shop je **git fork této šablony** (remote `template`) a aktualizuje se přes `git merge template/main` (`pnpm site:update`). Kód shopu je JEN v site layer, proto merge projde bez konfliktů. Kontrakt a postupy: [`docs/SITES.md`](./docs/SITES.md).
+
+**Kde jsem?** `git remote get-url template` uspěje → **fork shopu**. Jinak → **šablona**.
+
+**Ve forku shopu:**
+
+- Uprav jen: `src/site/**`, `public/site/**`, `src/app/**/(site)/**` (skupiny `(site)` / `(site-*)`), `.github/workflows/site-*.yml`, brand assety (favicony, OG obrázky).
+- V `package.json` jen **přidávej** závislosti (`pnpm add`).
+- **NIKDY** neupravuj soubory jádra:
+  - `src/lib/**`, `src/ui/**`, `src/app/**` mimo `(site)`;
+  - `src/messages/*`, `src/config/brand.ts`, `src/styles/brand.css`, `globals.css`;
+  - `next.config.js`, `Dockerfile`, workflowy šablony;
+  - verze existujících závislostí.
+
+  `pnpm site:drift` na nich selže (i v CI).
+
+- Body rozšíření (jádro je čte přes `src/lib/site/*`):
+
+  | Soubor                           | Co obsahuje                                                                                                                    |
+  | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+  | `src/site/config.ts`             | brand, logo, menu, patička, homepage title, výchozí jazyk, `seo.verification`, `sitemap.entries`, `features` (umí jen vypínat) |
+  | `src/site/slots.tsx`             | `HomePage`, `HeaderActions`, `RootProviders`, `BodyEnd`, `Header`, `Footer`                                                    |
+  | `src/site/theme.css`             | jen CSS proměnné; inlinuje se i do MCP iframů                                                                                  |
+  | `src/site/site.css`              | CSS s Tailwind direktivami                                                                                                     |
+  | `src/site/fonts.ts`              | fonty                                                                                                                          |
+  | `src/site/messages/{cs,en}.json` | překlady, deep merge přes jádro                                                                                                |
+  | `src/site/graphql/*.graphql`     | GraphQL dotazy, prefix `Site`                                                                                                  |
+  | `src/site/next.config.mjs`       | povolené klíče Next configu                                                                                                    |
+  | `src/site/**/*.test.ts`          | testy shopu                                                                                                                    |
+
+- Potřeba změnit jádro → povýšit do šablony jako volbu s neutrální výchozí hodnotou (`src/lib/site/types.ts` + `defaults.ts`). Dočasná výjimka: `src/site/core-drift-allow.txt` (`<glob>  # důvod`).
+- PPR: `RootProviders` je mimo `<Suspense>` → client component, žádné `cookies()`/`headers()`. Dynamická data ve slotech jen uvnitř `<Suspense>`.
+
+**V šabloně:** existující soubory `src/site/**` NEMĚŇ (patří shopům). Nové volby dostávají výchozí hodnotu v `src/lib/site/defaults.ts`, která zachová dosavadní chování. Jádro neimportuje `@/site/*` přímo (ESLint).
+
+Sekce níže o brandingu (`brand.ts`, `brand.css`, Startup Checklist) platí pro jádro šablony. Shop vše dělá přes `src/site/`.
+
+Poznámky ke konkrétnímu shopu (ve forku):
+
+@src/site/README.md
+
 ## Route migration plan (fáze B → routes)
 
 > **Historické (překonáno UCP M2–M7):** UCP routes už nejdou přes `withUcpRoute`, ale přes `withUcpOperation(DEF)` z `src/lib/channels/ucp/route.ts` (13 operací v `ucp/operations.ts`); cart lines, returns a loyalty routes byly odstraněny. Tabulka níže je záznam fáze B, ne aktuální stav. `withAcpRoute` (ACP) dál sdílí `guardOperationFor` / `routeAuthFrom` z `shared/route-handler.ts`.
@@ -358,7 +401,8 @@ src/
 │   ├── plp/                # Product Listing Page
 │   ├── cart/               # Košík (drawer)
 │   └── ui/                 # Primitiva (Button, Badge, atd.)
-└── styles/brand.css        # Design tokeny — SEM jdou barvy klienta
+├── styles/brand.css        # Design tokeny jádra (barvy shopu → src/site/theme.css)
+└── site/                   # SITE LAYER — vše, co patří konkrétnímu shopu (docs/SITES.md)
 ```
 
 ### Co Paper již řeší (NEIMPLEMENTOVAT znovu)
@@ -469,13 +513,13 @@ Klient: "Napiš blogpost o jarní údržbě zahrady"
 
 ### 1. Branding storefrontu (VŽDY první krok u nového klienta)
 
-Edituj `src/styles/brand.css`:
+Ve forku shopu edituj `src/site/theme.css` (výchozí tokeny jádra jsou v `src/styles/brand.css`, ten se ve forku nemění):
 
 - Barvy (OKLCH color system, CSS custom properties)
-- Fonty
+- Fonty (`src/site/fonts.ts` + `--brand-font-sans`)
 - Spacing a border-radius
 
-**Princip:** Změna několika řádků v `brand.css` změní celý look & feel.
+**Princip:** Změna několika řádků v `src/site/theme.css` + `src/site/config.ts` změní celý look & feel. Viz `docs/SITES.md`.
 
 ### 2. České specifika (Algaweb přidaná hodnota)
 
@@ -539,7 +583,7 @@ Paper obsahuje **15 task-specific rules** v `skills/saleor-paper-storefront/rule
 - **czech-localization** — next-intl setup, překlady, Server vs Client patterns
 - **czech-checkout** — IČO/DIČ business fields, validace, metadata storage
 - **czech-shipping** — Zásilkovna/Packeta widget, pickup point flow
-- **brand-customization** — per-client branding (brand.ts, globals.css, logo)
+- **brand-customization** — per-shop branding přes site layer (`src/site/config.ts`, `theme.css`, `fonts.ts`, `public/site/`)
 - a další
 
 **VŽDY si přečti relevantní skill před implementací!**
@@ -929,7 +973,7 @@ Pre-existing `/checkout` cacheComponents/Suspense bug pořád blokuje plný `nex
 
 ### 5. brand.ts — branding konfigurace
 
-`src/config/brand.ts` obsahuje centrální branding:
+`src/config/brand.ts` je od site layer jen shim: `brandConfig = siteConfig.brand`. Výchozí hodnoty jsou v `src/lib/site/defaults.ts`, shop je přepisuje v `src/site/config.ts` → `brand`. Pole:
 
 - `siteName`, `organizationName`, `defaultBrand` — názvy
 - `copyrightHolder` — pro copyright notice
@@ -944,7 +988,7 @@ Pre-existing `/checkout` cacheComponents/Suspense bug pořád blokuje plný `nex
 - `contactPhone` — telefon, default `null` (pro Organization JSON-LD + llms.txt)
 - `contactEmail` — email, default `null` (pro Organization JSON-LD + llms.txt)
 
-**PRAVIDLO:** Při onboardingu nového klienta VŽDY vyplnit VŠECHNA pole v brand.ts.
+**PRAVIDLO:** Při onboardingu nového klienta VŽDY vyplnit VŠECHNA pole `brand` v `src/site/config.ts` (včetně `brand.logo`).
 
 ### 6. Nové GraphQL queries
 
@@ -1126,7 +1170,7 @@ OAUTH_REFRESH_TOKEN_TTL=2592000  # Refresh token lifetime (default 30d)
 
 ### Branding — co vyplnit pro nového klienta
 
-V `src/config/brand.ts`:
+Vše ve forku shopu, v site layer (`docs/SITES.md`). V `src/site/config.ts` → `brand`:
 
 ```ts
 (siteName, organizationName, defaultBrand); // Název obchodu
@@ -1136,10 +1180,10 @@ V `src/config/brand.ts`:
 titleTemplate; // "%s | Název Obchodu"
 ```
 
-V `src/styles/brand.css`:
+V `src/site/theme.css` (přepisuje tokeny z `src/styles/brand.css`):
 
 ```css
---color-primary, --color-secondary  // Barvy (OKLCH)
+--primary, --primary-foreground, --radius  // Barvy (OKLCH), radius
 ```
 
 V `.env`:
@@ -1154,13 +1198,15 @@ NEXT_PUBLIC_STOREFRONT_URL         // Veřejná URL
 
 ## Startup Checklist — Nový klientský projekt
 
-Toto je **šablona**. Při kopírování pro nového klienta postupuj podle tohoto checklistu:
+Toto je **šablona**. Nový shop je **fork** (ne kopie), postup v `docs/SITES.md` § 4:
 
 ### 1. Nastavení prostředí
 
 ```bash
-git clone <this-repo> client-storefront
-cd client-storefront
+git clone https://github.com/Algawebbusiness/storefront.git <shop>
+cd <shop>
+git remote rename origin template
+git remote add origin https://github.com/Algawebbusiness/<shop>.git
 cp .env.example .env
 ```
 
@@ -1175,38 +1221,37 @@ SALEOR_APP_TOKEN=                                                  # Volitelné,
 
 ### 2. Branding
 
-Edituj `src/config/brand.ts` — vyplň VŠECHNA pole:
+Edituj `src/site/config.ts` → `brand` — vyplň VŠECHNA pole:
 
 - `siteName`, `organizationName`, `defaultBrand` — název obchodu
 - `copyrightHolder` — právní subjekt
 - `tagline`, `description` — meta popisky
-- `logoUrl` — cesta k logu (relativní, např. `"/logo.svg"`)
+- `logoUrl` — cesta k logu pro JSON-LD (např. `"/site/logo.svg"`), `logo` — logo v hlavičce (`{ type: "image", src, darkSrc, width, height }`)
 - `contactPhone`, `contactEmail` — pro structured data a llms.txt
 - `social.*` — sociální sítě
 - `titleTemplate` — `"%s | Název Obchodu"`
 
 ### 3. Vizuální identita
 
-Edituj `src/styles/brand.css`:
+Edituj `src/site/theme.css` (jen CSS proměnné) a `src/site/fonts.ts`:
 
-- `--color-primary`, `--color-secondary` — barvy (OKLCH formát)
-- Fonty, border-radius, spacing
+- `--primary`, `--primary-foreground`, `--accent` — barvy (OKLCH formát)
+- Fonty (`--brand-font-sans`), border-radius, spacing
 
 ### 4. Logo a favicony
 
-Nahraď soubory v `public/`:
+Logo a obrázky dej do `public/site/` (odkaz z `brand.logo`). Favicony a OG obrázky přepiš na místě (brand assety, drift je toleruje):
 
-- `logo.svg` (nebo jiný formát)
 - `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`
 - `favicon-dark-16x16.png`, `favicon-dark-32x32.png` (tmavý režim)
 - `apple-icon.png`, `opengraph-image.png`
 
 ### 5. Locale konfigurace
 
-Zkontroluj `src/config/locale.ts`:
+V `src/site/config.ts` nastav `i18n: { defaultLocale: "cs" | "en" }`. `src/config/locale.ts` (formátování, Saleor `languageCode`) se odvodí sám:
 
-- Pro český e-shop: `default: "cs-CZ"`, `graphqlLanguageCode: "CS_CZ"`
-- Pro anglický e-shop: `default: "en-US"`, `graphqlLanguageCode: "EN_US"`
+- `"cs"` → `cs-CZ`, `CS_CZ`
+- `"en"` → `en-US`, `EN_US`
 
 ### 6. Instalace a generování typů
 
@@ -1222,10 +1267,13 @@ pnpm run generate:all    # Generuje GraphQL typy ze Saleor API
 ```bash
 pnpm dev                  # Dev server — ověř homepage, produkty, checkout
 pnpm exec tsc --noEmit    # Type check
+pnpm site:drift           # Fork: žádné změny jádra mimo site layer
 pnpm run build            # Produkční build
 ```
 
 ### 8. Deploy
+
+- **Coolify** (výchozí pro shopy): aplikace z repozitáře shopu, build pack Dockerfile; `NEXT_PUBLIC_*` jako build args.
 
 - **Cloudflare Pages**: Root `/`, build command `pnpm run build`, output `out` (s `NEXT_OUTPUT=export`) nebo `.next` (server mode)
 - **Vercel**: Automatická detekce Next.js, jen nastavit env variables

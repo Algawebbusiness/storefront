@@ -14,6 +14,7 @@ import {
 } from "@/lib/channels/ucp/mcp";
 import { readUcpBody, replyToResponse } from "@/lib/channels/ucp/route";
 import { UCP_MCP_PATH } from "@/lib/oauth/discovery";
+import { isUcpEnabled } from "@/lib/site/features";
 
 /**
  * UCP MCP binding (`mcp.openrpc.json`): the 13 UCP shopping tools over MCP,
@@ -91,7 +92,7 @@ function directEra(
 
 async function handle(request: Request): Promise<Response> {
 	const startedAt = Date.now();
-	if (process.env.UCP_ENABLED !== "true") {
+	if (!isUcpEnabled()) {
 		return jsonRpcError(404, -32000, "UCP is not enabled on this store.");
 	}
 	if (request.method !== "POST") return serveMcp(handler, request, { endpoint: UCP_MCP_PATH, startedAt });

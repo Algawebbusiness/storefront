@@ -1,0 +1,13 @@
+/**
+ * SITE LAYER — design token overrides (owned by the fork).
+ *
+ * Loaded right after the core tokens (src/styles/brand.css), so anything set
+ * here wins. Redefine only the tokens this shop changes, e.g.
+ *
+ *   :root { --primary: oklch(0.45 0.12 145); --radius: 0.75rem; --brand-font-sans: var(--font-readex); }
+ *   .dark { --primary: oklch(0.7 0.12 145); }
+ *
+ * Plain CSS custom properties only (no @import, @apply, @theme or other
+ * Tailwind directives): this file is also inlined raw into MCP Apps iframes.
+ * Tailwind-aware additions go to src/site/site.css.
+ */

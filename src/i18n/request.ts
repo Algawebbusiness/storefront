@@ -2,7 +2,10 @@ import { getRequestConfig } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 import { locales, type Locale } from "./config";
 import { detectLocale } from "./detect";
+import { loadMessages } from "@/lib/site/messages";
 
+// Messages = core src/messages/<locale>.json + the site layer's
+// src/site/messages/<locale>.json merged on top (src/lib/site/messages.ts).
 export default getRequestConfig(async () => {
 	const cookieStore = await cookies();
 	const headerStore = await headers();
@@ -12,7 +15,7 @@ export default getRequestConfig(async () => {
 	if (cookieLocale && locales.includes(cookieLocale)) {
 		return {
 			locale: cookieLocale,
-			messages: (await import(`../messages/${cookieLocale}.json`)).default,
+			messages: await loadMessages(cookieLocale),
 		};
 	}
 
@@ -22,6 +25,6 @@ export default getRequestConfig(async () => {
 
 	return {
 		locale,
-		messages: (await import(`../messages/${locale}.json`)).default,
+		messages: await loadMessages(locale),
 	};
 });

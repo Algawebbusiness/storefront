@@ -2,6 +2,7 @@ import { connection } from "next/server";
 
 import { isLeafVersion, profileResponse } from "@/lib/channels/ucp/profile";
 import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
+import { isUcpEnabled } from "@/lib/site/features";
 
 /**
  * UCP leaf profile of an older release this store still speaks (listed in the
@@ -12,7 +13,7 @@ import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
  */
 export async function GET(request: Request, { params }: { params: Promise<{ version: string }> }) {
 	await connection(); // per request, like the root profile
-	if (process.env.UCP_ENABLED !== "true") {
+	if (!isUcpEnabled()) {
 		return protocolDisabledResponse("UCP");
 	}
 	const { version } = await params;

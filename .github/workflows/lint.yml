@@ -11,7 +11,7 @@ jobs:
 
     runs-on: ubuntu-latest
     env:
-      NEXT_PUBLIC_SALEOR_API_URL: https://storefront1.saleor.cloud/graphql/
+      NEXT_PUBLIC_SALEOR_API_URL: ${{ vars.SALEOR_API_URL || 'https://storefront1.saleor.cloud/graphql/' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

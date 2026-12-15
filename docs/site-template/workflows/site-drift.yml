@@ -1,0 +1,61 @@
+# SHOP FORKS ONLY — copy to .github/workflows/site-drift.yml in the shop
+# repository (docs/SITES.md § 10). It is kept under docs/ in the template
+# because the template itself has no `template` remote to compare against.
+#
+# Fails when the shop changed core (template) files instead of using the site
+# layer (src/site/**, public/site/**, (site) route groups). Make this job a
+# required status check in the shop's branch protection.
+#
+# Repository settings (Settings → Secrets and variables → Actions):
+#   vars.TEMPLATE_REPO      owner/name of the template (default Algawebbusiness/storefront)
+#   secrets.TEMPLATE_TOKEN  fine-grained PAT, Contents: read on the template repo
+#                           (needed while the template is private)
+name: Site — core drift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-drift-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEMPLATE_REPO: ${{ vars.TEMPLATE_REPO || 'Algawebbusiness/storefront' }}
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The drift check needs the merge-base with the template.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Fetch template
+        env:
+          TEMPLATE_TOKEN: ${{ secrets.TEMPLATE_TOKEN }}
+        run: |
+          git remote add template "https://github.com/${TEMPLATE_REPO}.git"
+          if [ -n "$TEMPLATE_TOKEN" ]; then
+            basic="$(printf 'x-access-token:%s' "$TEMPLATE_TOKEN" | base64 | tr -d '\n')"
+            echo "::add-mask::$basic"
+            git -c "http.extraheader=AUTHORIZATION: basic $basic" fetch --no-tags template main
+          else
+            git fetch --no-tags template main
+          fi
+
+      # Dependency-free script: no pnpm install needed.
+      - name: Check core drift
+        run: node scripts/site/check-core-drift.mjs --base template/main --head HEAD

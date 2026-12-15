@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { profileResponse } from "@/lib/channels/ucp/profile";
 import { currentUcpVersion } from "@/lib/channels/ucp/versions";
 import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
+import { isUcpEnabled } from "@/lib/site/features";
 
 /**
  * UCP discovery endpoint: the business profile of the current release, with
@@ -17,7 +18,7 @@ import { protocolDisabledResponse } from "@/lib/commerce/identity/authenticate";
  */
 export async function GET(request: Request) {
 	await connection();
-	if (process.env.UCP_ENABLED !== "true") {
+	if (!isUcpEnabled()) {
 		return protocolDisabledResponse("UCP");
 	}
 	return profileResponse(request, currentUcpVersion());

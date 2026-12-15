@@ -26,6 +26,7 @@ import {
 	type UcpRouteContext,
 	type UcpRouteOptions,
 } from "@/lib/channels/shared/route-handler";
+import { isAcpEnabled } from "@/lib/site/features";
 
 export type AcpRouteAuth = ProtocolRouteAuth;
 
@@ -38,7 +39,7 @@ export function withAcpRoute<P = Record<string, never>>(
 	handler: (request: Request, auth: AcpRouteAuth, params: P) => Promise<Response>,
 ): (request: Request, ctx?: UcpRouteContext<P>) => Promise<Response> {
 	return async (request, ctx) => {
-		if (process.env.ACP_ENABLED !== "true") {
+		if (!isAcpEnabled()) {
 			return acpError("not_found", "ACP is not enabled on this store", { status: 404 });
 		}
 		const verify = await verifyAgentRequest(request);

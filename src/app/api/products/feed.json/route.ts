@@ -1,5 +1,6 @@
 import { getBaseUrl } from "@/lib/seo";
 import { collectCatalog } from "@/lib/commerce/services/catalog";
+import { siteAllows } from "@/lib/site/features";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -180,6 +181,8 @@ function mapProduct(node: ProductNode, baseUrl: string, channel: string) {
 }
 
 export async function GET() {
+	// Site layer: features.productFeed = false in src/site/config.ts switches the feed off.
+	if (!siteAllows("productFeed")) return new Response("Not Found", { status: 404 });
 	const baseUrl = getBaseUrl();
 	const channel = DEFAULT_CHANNEL;
 
