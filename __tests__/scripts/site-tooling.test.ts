@@ -119,9 +119,19 @@ describe("site:drift", SLOW, () => {
 		expect(gha.stdout).toContain("::error file=src/ui/header.tsx,title=site%3Adrift::core file changed");
 	});
 
-	it("checks uncommitted working-tree edits too", () => {
+	it("checks uncommitted working-tree edits too, including untracked new files", () => {
 		write(fork, "src/lib/core.ts", "export const core = 2;\n");
 		expect(runNode(DRIFT, fork).status).toBe(1);
+		git(fork, "checkout", "--", "src/lib/core.ts");
+
+		write(fork, "src/proxy.ts", "export function proxy() {}\n");
+		write(fork, "src/site/components/new.tsx", "export const New = 1;\n");
+		const r = runNode(DRIFT, fork);
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("A src/proxy.ts — new code/config file");
+		expect(r.out).toContain("site layer files changed: 1");
+		// Committed-only mode ignores the working tree.
+		expect(runNode(DRIFT, fork, "--head", "HEAD").status).toBe(0);
 	});
 
 	it("refuses allowlist globs that start with a wildcard", () => {

@@ -60,6 +60,11 @@ function changedFiles(base, head, cwd) {
 	const parts = r.stdout.split("\0").filter(Boolean);
 	const files = [];
 	for (let i = 0; i < parts.length; i += 2) files.push({ status: parts[i][0], path: parts[i + 1] });
+	if (!head) {
+		// Working-tree mode: new files not yet `git add`-ed count too (git diff skips them).
+		const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], { cwd });
+		for (const p of untracked.stdout.split("\0").filter(Boolean)) files.push({ status: "A", path: p });
+	}
 	return files;
 }
 
