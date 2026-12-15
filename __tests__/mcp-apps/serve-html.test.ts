@@ -19,9 +19,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APP_RESOURCES } from "@/mcp-server/apps/registry";
-import { _resetServeHtmlCache, loadThemedView, loadThemedViewByKey } from "@/mcp-server/apps/serve-html";
-import { buildCsp } from "@/mcp-server/apps/csp";
+import { APP_RESOURCES } from "@/lib/channels/mcp/apps/registry";
+import {
+	_resetServeHtmlCache,
+	loadThemedView,
+	loadThemedViewByKey,
+} from "@/lib/channels/mcp/apps/serve-html";
+import { buildCsp } from "@/lib/channels/mcp/apps/csp";
 
 const DIST = path.join(process.cwd(), "src", "mcp-apps", "dist");
 

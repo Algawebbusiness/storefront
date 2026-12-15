@@ -1,0 +1,81 @@
+name: Monthly dependency & protocol watch
+
+# Reminder only: opens/updates one issue with outdated packages and the latest
+# agentic-commerce protocol releases. Nothing is upgraded automatically.
+# See docs/MAINTENANCE.md.
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_release() {
+            gh api "repos/$1/releases/latest" --jq '.tag_name' 2>/dev/null \
+              || gh api "repos/$1/tags" --jq '.[0].name' 2>/dev/null \
+              || echo "nepodařilo se zjistit"
+          }
+          ucp_used=$(grep -oE '"[0-9]{4}-[0-9]{2}-[0-9]{2}"' src/lib/channels/ucp/capabilities.ts | head -1 | tr -d '"')
+          acp_used=$(grep -oE 'Spec version: [0-9-]+' src/lib/channels/acp/types.ts | head -1 | cut -d' ' -f3)
+          # MCP: the revisions /mcp serves are a property of the route's entry point
+          # (createMcpHandler), not of the SDK's LATEST_PROTOCOL_VERSION constant.
+          mcp_served=$(sed -n 's/.*MCP_SERVED_REVISIONS = \[\(.*\)\] as const.*/\1/p' src/lib/channels/mcp/index.ts | tr -d '" ')
+          # Newest spec revision = newest dated folder under docs/specification/ in the spec repo.
+          mcp_spec_latest=$(gh api repos/modelcontextprotocol/modelcontextprotocol/contents/docs/specification \
+            --jq '[.[] | select(.type == "dir") | .name | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))] | sort | last' 2>/dev/null \
+            || echo "nepodařilo se zjistit")
+          # ACP is frozen (docs/specs/acp-2026-04-17.md §8): watch for new activity upstream.
+          acp_last_commit=$(gh api repos/agentic-commerce-protocol/agentic-commerce-protocol/commits/main \
+            --jq '.commit.committer.date' 2>/dev/null | cut -c1-10)
+          {
+            echo "Automatická měsíční kontrola (viz \`docs/MAINTENANCE.md\`)."
+            echo
+            echo "## Protokoly"
+            echo
+            echo "| Protokol | V šabloně | Nejnovější vydání |"
+            echo "|---|---|---|"
+            echo "| UCP | ${ucp_used} | $(latest_release Universal-Commerce-Protocol/ucp) |"
+            echo "| ACP (zmrazeno, experimentální) | ${acp_used} | $(latest_release agentic-commerce-protocol/agentic-commerce-protocol); poslední commit ${acp_last_commit:-?} (při zmrazení 2026-07-17) |"
+            echo "| MCP SDK (\`@modelcontextprotocol/server\`) | $(node -p "require('./package.json').dependencies['@modelcontextprotocol/server']") | $(npm view @modelcontextprotocol/server version 2>/dev/null || echo '?') |"
+            echo "| MCP Apps (\`@modelcontextprotocol/ext-apps\`) | $(node -p "require('./package.json').dependencies['@modelcontextprotocol/ext-apps']") | $(npm view @modelcontextprotocol/ext-apps version 2>/dev/null || echo '?') |"
+            echo "| MCP specifikace (revize obsluhované na /mcp) | ${mcp_served} | ${mcp_spec_latest} |"
+            echo "| WebMCP | — | $(latest_release webmachinelearning/webmcp) |"
+            echo
+            echo "## Zastaralé balíčky (\`pnpm outdated\`)"
+            echo
+            echo '```'
+            pnpm outdated --long 2>&1 || true
+            echo '```'
+          } > report.md
+
+      - name: Open or update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Měsíční kontrola verzí"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+            gh issue comment "$number" --body "Aktualizováno $(date -u +%Y-%m-%d)."
+          else
+            gh issue create --title "$title" --body-file report.md
+          fi

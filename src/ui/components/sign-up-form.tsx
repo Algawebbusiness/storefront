@@ -90,7 +90,7 @@ export function SignUpForm() {
 	if (success) {
 		return (
 			<div className="mx-auto mt-16 w-full max-w-md">
-				<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 					<div className="text-center">
 						<div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
 							<svg
@@ -119,7 +119,7 @@ export function SignUpForm() {
 
 	return (
 		<div className="mx-auto mt-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				<div className="mb-6 text-center">
 					<h1 className="text-2xl font-semibold">{t("signUp")}</h1>
 					<p className="mt-2 text-sm text-muted-foreground">
@@ -135,7 +135,7 @@ export function SignUpForm() {
 
 				<form onSubmit={handleSubmit} className="space-y-4">
 					{error && (
-						<div role="alert" className="bg-destructive/10 rounded-md p-3 text-sm text-destructive">
+						<div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
 							{error}
 						</div>
 					)}
@@ -147,7 +147,7 @@ export function SignUpForm() {
 								{t("firstName")}
 							</Label>
 							<div className="relative">
-								<User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+								<User className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 								<Input
 									id="firstName"
 									type="text"
@@ -181,7 +181,7 @@ export function SignUpForm() {
 							{t("email")}
 						</Label>
 						<div className="relative">
-							<Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Mail className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="email"
 								type="email"
@@ -202,7 +202,7 @@ export function SignUpForm() {
 							{t("password")}
 						</Label>
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="password"
 								type={showPassword ? "text" : "password"}
@@ -210,7 +210,7 @@ export function SignUpForm() {
 								autoComplete="new-password"
 								value={password}
 								onChange={(e) => setPassword(e.target.value)}
-								className="h-12 pl-10 pr-10"
+								className="h-12 pr-10 pl-10"
 								required
 								minLength={8}
 							/>
@@ -218,7 +218,7 @@ export function SignUpForm() {
 								type="button"
 								onClick={() => setShowPassword(!showPassword)}
 								aria-label={showPassword ? t("hidePassword") : t("showPassword")}
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 							>
 								{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 							</button>
@@ -231,7 +231,7 @@ export function SignUpForm() {
 							{t("confirmPassword")}
 						</Label>
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="confirmPassword"
 								type={showPassword ? "text" : "password"}

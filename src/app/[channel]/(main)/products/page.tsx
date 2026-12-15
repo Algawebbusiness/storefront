@@ -127,8 +127,8 @@ function ProductsGridSkeleton() {
 			<div className="grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-6">
 				{Array.from({ length: 6 }).map((_, i) => (
 					<div key={i} className="animate-pulse">
-						{/* Matches ProductCard: aspect-[3/4] rounded-xl */}
-						<div className="mb-4 aspect-[3/4] rounded-xl bg-muted" />
+						{/* Matches ProductCard: aspect-3/4 rounded-xl */}
+						<div className="mb-4 aspect-3/4 rounded-xl bg-muted" />
 						<div className="space-y-1.5">
 							<div className="h-4 w-3/4 rounded bg-muted" />
 							<div className="h-4 w-1/2 rounded bg-muted" />

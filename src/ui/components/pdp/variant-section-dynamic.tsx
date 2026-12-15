@@ -2,9 +2,8 @@ import { revalidatePath } from "next/cache";
 
 import { formatMoney, formatMoneyRange } from "@/lib/utils";
 import { getDiscountInfo } from "@/lib/pricing";
-import { CheckoutAddLineDocument, type ProductDetailsQuery } from "@/gql/graphql";
-import { executeAuthenticatedGraphQL } from "@/lib/graphql";
-import * as Checkout from "@/lib/checkout";
+import { type ProductDetailsQuery } from "@/gql/graphql";
+import { addToCurrentCart } from "@/lib/channels/storefront/session";
 
 import { AddToCart } from "./add-to-cart";
 import { VariantSelectionSection } from "./variant-selection";
@@ -78,33 +77,20 @@ export async function VariantSectionDynamic({ product, channel, searchParams }: 
 		}
 
 		try {
-			const checkout = await Checkout.findOrCreate({
-				checkoutId: await Checkout.getIdFromCookies(channel),
-				channel: channel,
-			});
-
-			if (!checkout) {
-				// Log error server-side, UI will show via ErrorBoundary if needed
-				console.error("Add to cart: Failed to create checkout");
-				return;
-			}
-
-			await Checkout.saveIdToCookie(channel, checkout.id);
-
-			const addResult = await executeAuthenticatedGraphQL(CheckoutAddLineDocument, {
-				variables: {
-					id: checkout.id,
-					productVariantId: decodeURIComponent(selectedVariantID),
-				},
-				cache: "no-cache",
+			// Same visitor-cart service as the storefront BFF and the WebMCP page
+			// tools: the cart comes from the cookie; a new one is created (and the
+			// cookie set) when the visitor has none.
+			const addResult = await addToCurrentCart(channel, {
+				variantId: decodeURIComponent(selectedVariantID),
+				quantity: 1,
 			});
 
 			if (!addResult.ok) {
-				console.error("Add to cart failed:", addResult.error.message);
+				console.error("Add to cart failed:", addResult.error.kind);
 				return;
 			}
 
-			revalidatePath("/cart");
+			revalidatePath("/[channel]/(main)/cart", "page");
 		} catch (error) {
 			// Log error server-side - the UI feedback comes from cart drawer/badge update
 			// For explicit error UI, would need useActionState (separate enhancement)

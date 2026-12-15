@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { executeRawGraphQL, asValidationError, getUserMessage } from "@/lib/graphql";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 const SET_PASSWORD_MUTATION = `
   mutation SetPassword($email: String!, $token: String!, $password: String!) {
@@ -31,10 +31,25 @@ interface SetPasswordResult {
 }
 
 export async function POST(request: NextRequest) {
-	const body = (await request.json()) as SetPasswordRequest;
+	let body: SetPasswordRequest;
+	try {
+		body = (await request.json()) as SetPasswordRequest;
+	} catch {
+		return NextResponse.json(
+			{ errors: [{ message: "Invalid request body", code: "INVALID" }] },
+			{ status: 400 },
+		);
+	}
 	const { email, token, password } = body;
 
-	if (!email || !token || !password) {
+	if (
+		typeof email !== "string" ||
+		!email ||
+		typeof token !== "string" ||
+		!token ||
+		typeof password !== "string" ||
+		!password
+	) {
 		return NextResponse.json(
 			{ errors: [{ message: "Email, token, and password are required", code: "REQUIRED" }] },
 			{ status: 400 },
@@ -45,6 +60,20 @@ export async function POST(request: NextRequest) {
 		return NextResponse.json(
 			{ errors: [{ message: "Password must be at least 8 characters", code: "PASSWORD_TOO_SHORT" }] },
 			{ status: 400 },
+		);
+	}
+
+	// SEC-14: throttle reset-token guessing (CWE-307) per e-mail and per IP.
+	const ip = clientIp(request);
+	// Per IP only: Saleor reset tokens are not guessable, and a per-e-mail
+	// bucket would let anyone lock a victim out of their own reset with a few
+	// junk requests (adversarial review M7).
+	const ipLimit = await rateLimit(`setpw:ip:${ip}`, 30, 900); // 30 / 15 min per IP
+	if (!ipLimit.allowed) {
+		const retry = ipLimit.retryAfterSeconds;
+		return NextResponse.json(
+			{ errors: [{ message: "Too many attempts. Please try again later.", code: "RATE_LIMITED" }] },
+			{ status: 429, headers: { "Retry-After": String(retry) } },
 		);
 	}
 
@@ -71,31 +100,13 @@ export async function POST(request: NextRequest) {
 		return NextResponse.json({ errors: validationResult.error.validationErrors }, { status: 400 });
 	}
 
-	if (setPassword?.token && setPassword?.refreshToken) {
-		// Set auth cookies
-		const cookieStore = await cookies();
-
-		cookieStore.set("token", setPassword.token, {
-			httpOnly: true,
-			secure: process.env.NODE_ENV === "production",
-			sameSite: "lax",
-			path: "/",
-			maxAge: 60 * 60, // 1 hour
-		});
-
-		cookieStore.set("refreshToken", setPassword.refreshToken, {
-			httpOnly: true,
-			secure: process.env.NODE_ENV === "production",
-			sameSite: "lax",
-			path: "/",
-			maxAge: 60 * 60 * 24 * 30, // 30 days
-		});
-
-		return NextResponse.json({
-			success: true,
-			token: setPassword.token,
-			message: "Password updated successfully",
-		});
+	if (setPassword?.token) {
+		// SEC-14: the password is set; the customer signs in through the normal
+		// login flow (the UI redirects to /login). We deliberately do NOT set
+		// ad-hoc "token"/"refreshToken" cookies (they did not match the encoded
+		// cookie names used by src/lib/auth and outlived sign-out) and never echo
+		// the Saleor JWT in the response body.
+		return NextResponse.json({ success: true, message: "Password updated successfully" });
 	}
 
 	return NextResponse.json(

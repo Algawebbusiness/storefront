@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { executeRawGraphQL, asValidationError, getUserMessage } from "@/lib/graphql";
+import { isValidChannelSlug, resolveAuthRedirectUrl } from "@/lib/auth/redirect-url";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 const REGISTER_MUTATION = `
   mutation AccountRegister($input: AccountRegisterInput!) {
@@ -34,15 +36,43 @@ interface AccountRegisterResult {
 }
 
 export async function POST(request: NextRequest) {
-	const body = (await request.json()) as RegisterRequest;
-	const { email, password, firstName, lastName, channel, redirectUrl } = body;
+	let body: RegisterRequest;
+	try {
+		body = (await request.json()) as RegisterRequest;
+	} catch {
+		return NextResponse.json(
+			{ errors: [{ message: "Invalid request body", code: "INVALID" }] },
+			{ status: 400 },
+		);
+	}
+	const { email, password, firstName, lastName, channel } = body;
 
-	if (!email || !password) {
+	if (typeof email !== "string" || !email || typeof password !== "string" || !password) {
 		return NextResponse.json(
 			{ errors: [{ message: "Email and password are required", code: "REQUIRED" }] },
 			{ status: 400 },
 		);
 	}
+	if (!isValidChannelSlug(channel)) {
+		return NextResponse.json({ errors: [{ message: "Invalid channel", code: "INVALID" }] }, { status: 400 });
+	}
+
+	// SEC-14: throttle account creation + verification e-mails (CWE-307/799).
+	// Keyed on IP and on the target e-mail regardless of whether it exists.
+	const ip = clientIp(request);
+	const [ipLimit, emailLimit] = await Promise.all([
+		rateLimit(`register:ip:${ip}`, 10, 3600), // 10 / hour per IP
+		rateLimit(`register:email:${email.toLowerCase()}`, 5, 3600), // 5 / hour per e-mail
+	]);
+	if (!ipLimit.allowed || !emailLimit.allowed) {
+		return tooMany(
+			Math.max(ipLimit.retryAfterSeconds, emailLimit.retryAfterSeconds),
+			"Too many sign-up attempts. Please try again later.",
+		);
+	}
+
+	// SEC-14: the confirmation link may only point back at this storefront.
+	const redirectUrl = resolveAuthRedirectUrl(body.redirectUrl, channel, "/login");
 
 	const result = await executeRawGraphQL<AccountRegisterResult>({
 		query: REGISTER_MUTATION,
@@ -80,4 +110,11 @@ export async function POST(request: NextRequest) {
 		user: accountRegister?.user,
 		message: "Account created successfully. Please check your email to verify your account.",
 	});
+}
+
+function tooMany(retryAfterSeconds: number, message: string) {
+	return NextResponse.json(
+		{ errors: [{ message, code: "RATE_LIMITED" }] },
+		{ status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
+	);
 }

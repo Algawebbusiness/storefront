@@ -43,9 +43,9 @@ if (!view) {
 export default defineConfig({
 	root: __dirname,
 	plugins: [viteSingleFile({ removeViteModuleLoader: true })],
-	esbuild: {
-		jsx: "automatic",
-		jsxImportSource: "react",
+	// Vite 8 transforms with Oxc (the esbuild option is deprecated).
+	oxc: {
+		jsx: { runtime: "automatic", importSource: "react" },
 	},
 	resolve: {
 		alias: {
@@ -57,7 +57,7 @@ export default defineConfig({
 		emptyOutDir: false, // build script clears once before the loop
 		assetsInlineLimit: 1_000_000,
 		cssCodeSplit: false,
-		rollupOptions: {
+		rolldownOptions: {
 			input: resolve(__dirname, `views/${view}.html`),
 		},
 	},

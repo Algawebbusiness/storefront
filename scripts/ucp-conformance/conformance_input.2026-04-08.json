@@ -1,0 +1,19 @@
+{
+	"ucp_version": "2026-04-08",
+	"required_capabilities": [
+		"dev.ucp.shopping.checkout",
+		"dev.ucp.shopping.order",
+		"dev.ucp.shopping.discount",
+		"dev.ucp.shopping.fulfillment",
+		"dev.ucp.shopping.cart",
+		"dev.ucp.shopping.catalog.search",
+		"dev.ucp.shopping.catalog.lookup",
+		"dev.ucp.common.identity_linking"
+	],
+	"currency": "CZK",
+	"allow_unreachable_urls": [],
+	"items": [{ "id": "UHJvZHVjdFZhcmlhbnQ6NDI=", "title": "Věnec jarní (Velký)", "price": 45000 }],
+	"out_of_stock_item": { "id": "UHJvZHVjdFZhcmlhbnQ6OTk=", "title": "Vyprodáno" },
+	"non_existent_item": { "id": "UHJvZHVjdFZhcmlhbnQ6OTk5OTk=", "title": "Neexistující varianta" },
+	"catalog": { "search_query": "Věnec", "max_lookup_ids": 50 }
+}

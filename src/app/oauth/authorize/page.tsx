@@ -1,7 +1,12 @@
+import { headers } from "next/headers";
 import { getTranslations, getLocale } from "next-intl/server";
-import { getClient, validateRedirectUri } from "@/lib/oauth/config";
-import { validateScopes, parseScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
+import { validateRedirectUri } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
+import { consentScopes, describeRedirect } from "@/lib/oauth/consent-display";
+import { clientIpFromHeaders } from "@/lib/rate-limit";
+import { validateScopes, SCOPE_DESCRIPTIONS } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
+import { publicOriginFor, validateResource } from "@/lib/oauth/discovery";
 import { brandConfig } from "@/config/brand";
 
 /**
@@ -15,6 +20,13 @@ import { brandConfig } from "@/config/brand";
  * - Invalid requests show error page (never redirect to unvalidated URIs)
  * - PKCE (S256) is required
  * - State parameter is required for CSRF protection
+ * - An optional RFC 8707 `resource` must name a resource this server
+ *   protects (`/mcp/shop`); the issued token is then bound to it (`aud`)
+ * - A client identified by a Client ID Metadata Document is shown as
+ *   unverified: the headline names its `client_id` host, not the name it
+ *   gives itself; the redirect target is shown, with a warning when it is an
+ *   app on this computer or a different domain. Nothing from the document is
+ *   rendered as a link, and the logo is a data URI fetched once by the server.
  */
 
 interface AuthorizeParams {
@@ -25,6 +37,7 @@ interface AuthorizeParams {
 	state?: string;
 	code_challenge?: string;
 	code_challenge_method?: string;
+	resource?: string | string[];
 }
 
 export default async function AuthorizePage({
@@ -42,6 +55,7 @@ export default async function AuthorizePage({
 		state,
 		code_challenge: codeChallenge,
 		code_challenge_method: codeChallengeMethod,
+		resource,
 	} = searchParams;
 
 	// ── Validate all required parameters ──
@@ -80,15 +94,43 @@ export default async function AuthorizePage({
 		errors.push("scope is required and must contain valid scopes (profile, checkout, orders, addresses)");
 	}
 
-	// Validate client exists
-	const client = clientId ? getClient(clientId) : null;
-	if (clientId && !client) {
-		errors.push("Unknown client_id");
+	const requestHeaders = await headers();
+
+	// RFC 8707: at most one resource, and only one we protect.
+	let validatedResource: string | null = null;
+	if (Array.isArray(resource)) {
+		errors.push("Only one resource parameter is supported");
+	} else if (resource !== undefined) {
+		const host = requestHeaders.get("host");
+		const proto = requestHeaders.get("x-forwarded-proto") === "https" ? "https" : "http";
+		const origin = publicOriginFor(host ? `${proto}://${host}` : "");
+		validatedResource = origin ? validateResource(resource, origin) : null;
+		if (!validatedResource)
+			errors.push("resource is not a protected resource of this server (invalid_target)");
+	}
+
+	// Validate client exists (registered, else a Client ID Metadata Document)
+	const resolution = clientId
+		? await resolveClient(clientId, { ip: clientIpFromHeaders(requestHeaders) })
+		: null;
+	const client = resolution?.ok ? resolution.client : null;
+	if (resolution && !resolution.ok) {
+		errors.push(
+			resolution.description === "Unknown client"
+				? "Unknown client_id"
+				: `client_id: ${resolution.description}`,
+		);
 	}
 
 	// Validate redirect_uri matches client registration
 	if (client && redirectUri && !validateRedirectUri(client, redirectUri)) {
 		errors.push("redirect_uri is not registered for this client");
+	}
+
+	// List only what consent will grant: the requested scopes this client may have.
+	const scopes = client && scope && validateScopes(scope) ? consentScopes(scope, client.allowed_scopes) : [];
+	if (client && scope && validateScopes(scope) && scopes.length === 0) {
+		errors.push("None of the requested scopes is allowed for this client");
 	}
 
 	// ── Show error page if validation failed ──
@@ -100,16 +142,14 @@ export default async function AuthorizePage({
 	if (errors.length > 0) {
 		return (
 			<div className="mx-auto mt-16 w-full max-w-md">
-				<div className="rounded-lg border border-destructive/50 bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-destructive/50 bg-card p-8 shadow-xs">
 					<h1 className="mb-4 text-xl font-semibold text-destructive">{t("authorizationError")}</h1>
 					<ul className="space-y-2 text-sm text-muted-foreground">
 						{errors.map((err) => (
 							<li key={err}>• {err}</li>
 						))}
 					</ul>
-					<p className="mt-6 text-xs text-muted-foreground">
-						{t("contactDeveloper")}
-					</p>
+					<p className="mt-6 text-xs text-muted-foreground">{t("contactDeveloper")}</p>
 				</div>
 			</div>
 		);
@@ -117,28 +157,67 @@ export default async function AuthorizePage({
 
 	// ── Render login + consent form ──
 
-	const scopes = parseScopes(scope!);
-	const clientName = client!.name;
+	const metadataDocument = client!.metadata_document;
+	// For a metadata-document client the confirmed identity is its host; its name is only a claim.
+	const clientName = metadataDocument ? metadataDocument.host : client!.name;
+	const redirect = metadataDocument ? describeRedirect(redirectUri!, metadataDocument.host) : null;
 
 	// Phase B7: when this OAuth client is mapped to a registered agent in the
 	// agent registry, surface the agent's display name + platform badge so the
 	// user knows *which platform* is asking, not just an opaque client_id.
 	const { getAgentForOauthClient } = await import("@/lib/oauth/config");
-	const { getAgentById } = await import("@/lib/protocols/shared/agent-registry");
+	const { getAgentById } = await import("@/lib/commerce/identity/registry");
 	const mappedAgentId = getAgentForOauthClient(clientId!);
 	const agent = mappedAgentId ? await getAgentById(mappedAgentId) : null;
 	const displayedName = agent?.display_name ?? clientName;
 
 	return (
 		<div className="mx-auto mt-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				{/* Header */}
 				<div className="mb-6 text-center">
 					<p className="mb-2 text-sm text-muted-foreground">{brandConfig.siteName}</p>
 					<h1 className="text-xl font-semibold">{t("authorize", { client: displayedName })}</h1>
-					<p className="mt-2 text-sm text-muted-foreground">
-						{t("wantsAccess", { client: displayedName })}
-					</p>
+					<p className="mt-2 text-sm text-muted-foreground">{t("wantsAccess", { client: displayedName })}</p>
+					{metadataDocument ? (
+						<div className="mt-4 space-y-3 rounded-md border border-amber-500/60 bg-amber-50 p-4 text-left text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+							<div className="flex items-center gap-3">
+								{metadataDocument.logo ? (
+									// eslint-disable-next-line @next/next/no-img-element -- data URI fetched and checked server-side; next/image cannot optimise it
+									<img
+										src={metadataDocument.logo}
+										alt=""
+										width={40}
+										height={40}
+										className="h-10 w-10 shrink-0 rounded object-contain"
+									/>
+								) : null}
+								<span className="inline-flex items-center gap-1.5 rounded-full border border-amber-600/50 px-2.5 py-0.5 text-xs font-semibold">
+									<span aria-hidden="true">⚠</span>
+									{t("unverifiedApp")}
+								</span>
+							</div>
+							<p>{t("statedName", { name: client!.name })}</p>
+							<p>{t("publishedBy", { host: metadataDocument.host })}</p>
+							<p className="break-all">
+								{t("clientIdUrl")} <span className="font-mono text-xs">{client!.client_id}</span>
+							</p>
+							{redirect ? (
+								<div>
+									<p className="text-xs tracking-wide uppercase opacity-80">{t("redirectsTo")}</p>
+									<p className="mt-0.5 font-semibold break-all">
+										{redirect.kind === "web" ? redirect.target : t("deviceApp", { target: redirect.target })}
+									</p>
+									{redirect.kind === "device" ? <p className="mt-2">{t("deviceWarning")}</p> : null}
+									{redirect.kind === "web" && !redirect.sameSiteAsClient ? (
+										<p className="mt-2">
+											{t("otherDomainWarning", { target: redirect.target, host: metadataDocument.host })}
+										</p>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					) : null}
 					{agent ? (
 						<div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 px-3 py-1 text-xs font-medium">
 							<span aria-hidden="true">✓</span>
@@ -152,7 +231,7 @@ export default async function AuthorizePage({
 
 				{/* Scope list */}
 				<div className="mb-6 rounded-md border border-border bg-secondary/30 p-4">
-					<p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
 						{t("willBeAbleTo")}
 					</p>
 					<ul className="space-y-1.5 text-sm">
@@ -176,9 +255,10 @@ export default async function AuthorizePage({
 					<input type="hidden" name="state" value={state!} />
 					<input type="hidden" name="code_challenge" value={codeChallenge!} />
 					<input type="hidden" name="code_challenge_method" value={codeChallengeMethod!} />
+					{validatedResource ? <input type="hidden" name="resource" value={validatedResource} /> : null}
 
 					<div className="space-y-1.5">
-						<label htmlFor="oauth-email" className="text-sm font-medium">
+						<label htmlFor="oauth-email" className="block py-0.5 text-sm font-medium">
 							{t("email")}
 						</label>
 						<input
@@ -187,13 +267,13 @@ export default async function AuthorizePage({
 							type="email"
 							autoComplete="email"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-hidden"
 							placeholder="you@example.com"
 						/>
 					</div>
 
 					<div className="space-y-1.5">
-						<label htmlFor="oauth-password" className="text-sm font-medium">
+						<label htmlFor="oauth-password" className="block py-0.5 text-sm font-medium">
 							{t("password")}
 						</label>
 						<input
@@ -202,7 +282,7 @@ export default async function AuthorizePage({
 							type="password"
 							autoComplete="current-password"
 							required
-							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+							className="flex h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-hidden"
 						/>
 					</div>
 

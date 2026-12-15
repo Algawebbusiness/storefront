@@ -90,8 +90,8 @@ export const AddressPickerSheet: FC<AddressPickerSheetProps> = ({
 										className={cn(
 											"group relative flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors",
 											isSelected
-												? "bg-muted/30 border-foreground"
-												: "hover:border-muted-foreground/50 border-border",
+												? "border-foreground bg-muted/30"
+												: "border-border hover:border-muted-foreground/50",
 										)}
 									>
 										{/* Radio indicator */}
@@ -133,7 +133,7 @@ export const AddressPickerSheet: FC<AddressPickerSheetProps> = ({
 													onEdit(address.id);
 													onOpenChange(false);
 												}}
-												className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100"
+												className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted"
 											>
 												Edit
 											</button>

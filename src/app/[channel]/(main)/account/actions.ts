@@ -14,6 +14,7 @@ import {
 	AddressTypeEnum,
 } from "@/gql/graphql";
 import { executeAuthenticatedGraphQL } from "@/lib/graphql";
+import { isValidChannelSlug, resolveAuthRedirectUrl } from "@/lib/auth/redirect-url";
 import { getFormString, getFormStringOptional } from "@/ui/components/account/form-utils";
 
 type ActionResult = { success: true } | { success: false; error: string };
@@ -36,7 +37,7 @@ export async function updateProfile(formData: FormData): Promise<ActionResult> {
 		return { success: false, error: errors[0].message ?? "Failed to update profile" };
 	}
 
-	revalidatePath("/account", "layout");
+	revalidatePath("/[channel]/(main)/account", "layout");
 	return { success: true };
 }
 
@@ -87,7 +88,7 @@ export async function createAddress(formData: FormData): Promise<ActionResult> {
 		return { success: false, error: errors[0].message ?? "Failed to create address" };
 	}
 
-	revalidatePath("/account/addresses", "page");
+	revalidatePath("/[channel]/(main)/account/addresses", "page");
 	return { success: true };
 }
 
@@ -109,7 +110,7 @@ export async function updateAddress(formData: FormData): Promise<ActionResult> {
 		return { success: false, error: errors[0].message ?? "Failed to update address" };
 	}
 
-	revalidatePath("/account/addresses", "page");
+	revalidatePath("/[channel]/(main)/account/addresses", "page");
 	return { success: true };
 }
 
@@ -130,7 +131,7 @@ export async function deleteAddress(formData: FormData): Promise<ActionResult> {
 		return { success: false, error: errors[0].message ?? "Failed to delete address" };
 	}
 
-	revalidatePath("/account/addresses", "page");
+	revalidatePath("/[channel]/(main)/account/addresses", "page");
 	return { success: true };
 }
 
@@ -154,13 +155,18 @@ export async function setDefaultAddress(formData: FormData): Promise<ActionResul
 		return { success: false, error: errors[0].message ?? "Failed to set default address" };
 	}
 
-	revalidatePath("/account/addresses", "page");
+	revalidatePath("/[channel]/(main)/account/addresses", "page");
 	return { success: true };
 }
 
 export async function requestAccountDeletion(formData: FormData): Promise<ActionResult> {
-	const redirectUrl = getFormString(formData, "redirectUrl");
 	const channel = getFormStringOptional(formData, "channel");
+	if (!isValidChannelSlug(channel)) {
+		return { success: false, error: "Invalid channel" };
+	}
+	// SEC-14: the deletion-confirmation link carries a one-time token; it may
+	// only point back at this storefront.
+	const redirectUrl = resolveAuthRedirectUrl(getFormStringOptional(formData, "redirectUrl"), channel, "");
 
 	const result = await executeAuthenticatedGraphQL(AccountRequestDeletionDocument, {
 		variables: { redirectUrl, channel },

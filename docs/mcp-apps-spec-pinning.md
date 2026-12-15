@@ -5,23 +5,36 @@
 > path in `src/mcp-apps/src/bridge.ts`.
 
 This document captures **which spec revision we target, how we pin the
-client library, and what to do when either drifts**. The MCP Apps spec
-is still labelled "draft" in the upstream repo (`specification/draft/apps.mdx`),
-so we expect spec churn between F-stack ship and the protocol's first
-stable release.
+client library, and what to do when either drifts**. The spec lives in
+`modelcontextprotocol/ext-apps` under `specification/`: `2026-01-26/` is
+the stable revision we target, `draft/` collects changes for the next one.
 
 ---
 
 ## 1. Spec snapshot
 
-| Aspect               | Value                                                    |
-| -------------------- | -------------------------------------------------------- |
-| Spec revision date   | **2026-01-26**                                           |
-| Source               | `modelcontextprotocol/modelcontextprotocol` draft branch |
-| Status               | Draft (`specification/draft/apps.mdx`)                   |
-| Last storefront sync | 2026-05-13 (Phase F1 introduction)                       |
+| Aspect               | Value                                                            |
+| -------------------- | ---------------------------------------------------------------- |
+| Spec revision date   | **2026-01-26**                                                   |
+| Source               | `modelcontextprotocol/ext-apps`, `specification/2026-01-26/`     |
+| Status               | Stable; newest stable revision on 2026-12-14                     |
+| Last storefront sync | 2026-12-14 (MCP step 7: ext-apps 2.0.4 → 2.1.0, re-verified)     |
+| Previous syncs       | 2026-05-13 (Phase F1, ext-apps 1.7.1); 2.0.x with the MCP SDK v2 |
 
-The implementation lives under `src/mcp-server/apps/` (server) and
+Draft changes released with ext-apps 2.1.0 that we deliberately do **not**
+use yet (they are draft, not part of 2026-01-26):
+
+- **WebMCP interoperability** (normative in the draft): the SDK mirrors
+  `App.registerTool()` tools into `document.modelContext` and serves tools
+  the page registered there over `tools/list` / `tools/call`. Our views
+  register no tools, so `src/mcp-apps/src/bridge.ts` turns the bridge off
+  (`webMcpBridge: false`): a view must not become a tool surface for
+  whatever its iframe document registers. The storefront's WebMCP tools are
+  on the shop pages (`docs/specs/webmcp.md`), not in MCP Apps views.
+- **Double sandboxed iframes no longer required** (host-side framing rule):
+  nothing to change on our side.
+
+The implementation lives under `src/lib/channels/mcp/apps/` (server) and
 `src/mcp-apps/` (client iframe bundle). Every entry that ships in
 `src/mcp-apps/views/` is bound to a `ui://saleor/<name>.html` resource
 registered through `registerAppResource` (ext-apps server helper).
@@ -30,10 +43,13 @@ registered through `registerAppResource` (ext-apps server helper).
 
 ## 2. Pinned versions
 
-| Package                          | Pin       | Why                                                                                 |
-| -------------------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `@modelcontextprotocol/ext-apps` | `1.7.1`   | First version that ships the paired-tool `visibility` field. Locked exact (no `^`). |
-| `@modelcontextprotocol/sdk`      | `^1.29.0` | Peer of ext-apps@1.7.1. Caret is OK — minor SDK bumps are non-breaking.             |
+| Package                          | Pin     | Why                                                                                                                                                         |
+| -------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@modelcontextprotocol/ext-apps` | `2.1.0` | Newest 2.x (2026-10-27; npm's `latest` tag still says 2.0.4, the GitHub release is not a pre-release). Locked exact (no `^`). Respects `minimumReleaseAge`. |
+| `@modelcontextprotocol/server`   | `2.5.0` | MCP SDK v2 server; ext-apps 2.x peers on `^2.0.0` (`core`/`client` are peers too, resolved by pnpm). Exact pin (`saveExact`).                               |
+
+Bundle size after 2.0.4 → 2.1.0: +0.9–1.2 KB gzip per view (cart-preview
+122.5 → 123.7 KB, checkout-summary 123.2 → 124.4 KB), about +1 %; budget 250 KB.
 
 Lockfile: `pnpm-lock.yaml` carries the resolved versions. The exact ext-apps
 pin matters because the spec is draft — minor releases can rename
@@ -71,18 +87,18 @@ trying to support both shapes simultaneously.
 `process.env.MCP_APPS_ENABLED=false` (or `0`, `no`, `off`, case-insensitive)
 disables the Apps surface across the entire MCP server. Concretely:
 
-- `registerAppTool` (shim in `src/mcp-server/apps/feature-flag.ts`)
+- `registerAppTool` (shim in `src/lib/channels/mcp/apps/feature-flag.ts`)
   strips `_meta.ui` before forwarding to the raw SDK `server.registerTool`.
   Tools keep working, their schemas stay intact — `tools/list` just no
   longer advertises a UI resource per tool.
 - `registerToolPair` skips the `_full` sibling entirely (see
-  `src/mcp-server/apps/paired-tools.ts`). Without `_meta.ui.visibility =
+  `src/lib/channels/mcp/apps/paired-tools.ts`). Without `_meta.ui.visibility =
 ["app"]` the sibling would land in `tools/list` and leak PII, so the
   helper degrades to "model only".
 - The iframe bundles themselves stay registered as `ui://` resources but
   no tool references them, so a host that ignores the `resources/list`
   output never loads them.
-- Tool responses still pass through `wrapAsData` (`src/mcp-server/apps/sanitize.ts`).
+- Tool responses still pass through `wrapAsData` (`src/lib/channels/mcp/apps/sanitize.ts`).
   The indirect-prompt-injection defense is independent of the iframe
   surface; even without MCP Apps, the BEGIN/END delimiters keep the
   model framed correctly.

@@ -96,14 +96,14 @@ export const ResetPasswordForm: FC<ResetPasswordFormProps> = ({ onSuccess, onBac
 				<p className="mt-1 text-sm text-muted-foreground">Enter a new password for your account</p>
 			</div>
 
-			{error && <div className="bg-destructive/10 rounded-md p-3 text-sm text-destructive">{error}</div>}
+			{error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
 
 			<div className="space-y-1.5">
 				<Label htmlFor="new-password" className="text-sm font-medium">
 					New password
 				</Label>
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						id="new-password"
 						type={showPassword ? "text" : "password"}
@@ -111,14 +111,14 @@ export const ResetPasswordForm: FC<ResetPasswordFormProps> = ({ onSuccess, onBac
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
 						autoComplete="new-password"
-						className="h-12 pl-10 pr-10"
+						className="h-12 pr-10 pl-10"
 						required
 						minLength={8}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowPassword(!showPassword)}
-						className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+						className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 					>
 						{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 					</button>
@@ -130,7 +130,7 @@ export const ResetPasswordForm: FC<ResetPasswordFormProps> = ({ onSuccess, onBac
 					Confirm password
 				</Label>
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						id="confirm-password"
 						type={showPassword ? "text" : "password"}

@@ -28,6 +28,8 @@ export interface StoredAuthorizationCode {
 	saleorRefreshToken: string;
 	userId: string;
 	userEmail: string;
+	/** RFC 8707 resource the code was requested for; becomes the token's `aud`. */
+	resource?: string;
 	createdAt: number;
 }
 
@@ -45,6 +47,7 @@ export async function createAuthorizationCode(params: {
 	saleorRefreshToken: string;
 	userId: string;
 	userEmail: string;
+	resource?: string;
 }): Promise<string> {
 	const code = randomBytes(32).toString("hex");
 	const record: StoredAuthorizationCode = { code, ...params, createdAt: Date.now() };

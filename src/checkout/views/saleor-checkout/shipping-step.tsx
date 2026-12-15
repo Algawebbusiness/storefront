@@ -138,8 +138,8 @@ export const ShippingStep: FC<ShippingStepProps> = ({ checkout: initialCheckout,
 										"flex cursor-pointer items-center gap-4 rounded-lg border p-4 transition-colors",
 										"focus-within:ring-2 focus-within:ring-foreground focus-within:ring-offset-2",
 										isSelected
-											? "bg-secondary/50 border-foreground"
-											: "hover:border-muted-foreground/50 border-border",
+											? "border-foreground bg-secondary/50"
+											: "border-border hover:border-muted-foreground/50",
 									)}
 								>
 									<input

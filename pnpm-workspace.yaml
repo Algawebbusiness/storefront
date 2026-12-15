@@ -1,3 +1,30 @@
+# pnpm 11+ reads project settings only from this file (not from .npmrc or the
+# "pnpm" field in package.json).
+
+# Supply-chain hardening
 blockExoticSubdeps: true
 minimumReleaseAge: 1440 # 24h
 trustPolicy: no-downgrade
+
+# Former .npmrc settings
+autoInstallPeers: true
+strictPeerDependencies: false
+saveExact: true
+enablePrePostScripts: true
+
+# Lifecycle scripts of dependencies stay disabled; every package below ships
+# prebuilt binaries through optional dependencies.
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
+
+overrides:
+  graphql: 16.8.1
+  dset: ">=3.1.4"
+  micromatch: ">=4.0.8"
+  "@babel/runtime": ">=7.26.10"
+  "@babel/helpers": ">=7.26.10"
+  "brace-expansion@>=2": ">=2.0.2"

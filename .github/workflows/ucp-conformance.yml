@@ -1,0 +1,103 @@
+# Runs the upstream UCP conformance suite against this storefront for both
+# served UCP releases, plus the Google platform profile as an informational
+# job. No real Saleor: scripts/ucp-conformance/run.sh starts an in-memory fake
+# (checkout, order, catalog) and refuses every other mutation; queries the
+# build prerenders are forwarded read-only to the public demo API below.
+# A failure that scripts/ucp-conformance/expected-failures.json does not list
+# fails the job.
+name: UCP conformance
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+  pull_request:
+    paths:
+      - "src/lib/channels/ucp/**"
+      - "src/lib/commerce/**"
+      - "src/app/api/ucp/**"
+      - "src/app/.well-known/ucp/**"
+      - "scripts/ucp-conformance/**"
+
+concurrency:
+  group: ucp-conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Pinned upstream suite and its SDK sibling; bump together, deliberately.
+  CONFORMANCE_REPO: Universal-Commerce-Protocol/conformance
+  CONFORMANCE_REF: a159819034821d7e6d393f3e86820eb7fa550c01
+  PYTHON_SDK_REPO: Universal-Commerce-Protocol/python-sdk
+  PYTHON_SDK_REF: ff672a3682b59158244d1085dfdf5505198e9cc2
+  # Read-only forwarding target for prerendered pages (public demo API).
+  SALEOR_UPSTREAM_URL: https://storefront1.saleor.cloud/graphql/
+
+jobs:
+  conformance:
+    name: UCP ${{ matrix.version }}${{ matrix.platform && format(' ({0})', matrix.platform) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "2026-08-25"
+          - version: "2026-04-08"
+          # Google's platform profile: informational, allowed to fail.
+          - version: "2026-08-25"
+            platform: google
+    continue-on-error: ${{ matrix.platform != '' && matrix.platform != null }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the conformance suite
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CONFORMANCE_REPO }}
+          ref: ${{ env.CONFORMANCE_REF }}
+          path: ucp/conformance
+          persist-credentials: false
+
+      - name: Check out the python SDK (suite dependency, ../python-sdk)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.PYTHON_SDK_REPO }}
+          ref: ${{ env.PYTHON_SDK_REF }}
+          path: ucp/python-sdk
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          (cd ucp/conformance && uv sync)
+
+      - name: Generate GraphQL types
+        env:
+          NEXT_PUBLIC_SALEOR_API_URL: ${{ env.SALEOR_UPSTREAM_URL }}
+        run: pnpm run generate:all
+
+      - name: Run the suite
+        env:
+          UCP_CONFORMANCE_DIR: ${{ github.workspace }}/ucp/conformance
+          UCP_CONFORMANCE_OUT: ${{ github.workspace }}/ucp-conformance-results
+          UCP_VERSIONS: ${{ matrix.platform && '' || matrix.version }}
+          UCP_PLATFORM: ${{ matrix.platform }}
+        run: scripts/ucp-conformance/run.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ucp-conformance-${{ matrix.version }}${{ matrix.platform && format('-{0}', matrix.platform) || '' }}
+          path: ucp-conformance-results/
+          retention-days: 30

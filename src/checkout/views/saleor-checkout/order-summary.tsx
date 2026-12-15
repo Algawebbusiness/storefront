@@ -166,8 +166,8 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 									key={line.id}
 									className={cn(
 										"relative h-8 w-8 shrink-0 overflow-hidden rounded-md border-2 border-card bg-secondary",
-										idx === 0 && "z-[1]",
-										idx === 1 && "z-[2] -ml-3",
+										idx === 0 && "z-1",
+										idx === 1 && "z-2 -ml-3",
 									)}
 								>
 									{line.imageUrl ? (
@@ -191,7 +191,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 							</div>
 						)}
 						{remainingCount > 0 && (
-							<div className="z-[3] -ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-card bg-muted text-[10px] font-semibold text-muted-foreground">
+							<div className="z-3 -ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-card bg-muted text-[10px] font-semibold text-muted-foreground">
 								+{remainingCount}
 							</div>
 						)}
@@ -216,7 +216,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 			</button>
 
 			{/* Desktop Header - Only visible on desktop */}
-			<header className="bg-secondary/30 hidden items-center gap-2 px-5 py-4 md:flex">
+			<header className="hidden items-center gap-2 bg-secondary/30 px-5 py-4 md:flex">
 				<h2 className="text-base font-semibold">Order Summary</h2>
 				<span className="text-sm text-muted-foreground">
 					({itemCount} {itemCount === 1 ? "item" : "items"})
@@ -228,12 +228,12 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 				<div className="order-summary-inner">
 					{/* Products */}
 					<section className="border-t border-border">
-						<ul className="max-h-[280px] space-y-1 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
+						<ul className="max-h-[280px] scrollbar-gutter-stable space-y-1 overflow-y-auto px-5 py-4">
 							{lines.map((line) => (
 								<li key={line.id} className="flex gap-4 py-2">
 									{/* Product image with quantity badge */}
 									<figure className="relative shrink-0">
-										<span className="shadow-xs absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background">
+										<span className="absolute -top-2 -right-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background shadow-2xs">
 											{line.quantity}
 										</span>
 										<div className="h-14 w-14 overflow-hidden rounded-lg border border-border bg-secondary">
@@ -255,7 +255,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 
 									{/* Product details */}
 									<div className="flex min-w-0 flex-1 flex-col justify-center">
-										<p className="truncate text-sm font-medium leading-tight">{line.name}</p>
+										<p className="truncate text-sm leading-tight font-medium">{line.name}</p>
 										{line.attributes.length > 0 && (
 											<p className="mt-0.5 truncate text-xs text-muted-foreground">
 												{line.attributes.join(" / ")}
@@ -286,7 +286,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 								}}
 							>
 								<div className="relative flex-1">
-									<Tag className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+									<Tag className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 									<Input
 										placeholder="Discount code"
 										value={promoCode}
@@ -338,7 +338,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 						</dl>
 
 						{/* Total */}
-						<div className="border-border/50 mt-4 flex items-baseline justify-between border-t pt-4">
+						<div className="mt-4 flex items-baseline justify-between border-t border-border/50 pt-4">
 							<div className="flex flex-col">
 								<span className="text-base font-semibold">Total</span>
 								{tax > 0 && <span className="text-xs text-muted-foreground">Including VAT</span>}
@@ -350,7 +350,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({ checkout, order, editable 
 					</section>
 
 					{/* Trust/Social proof */}
-					<footer className="bg-secondary/30 grid grid-cols-3 gap-2 border-t border-border px-5 py-4">
+					<footer className="grid grid-cols-3 gap-2 border-t border-border bg-secondary/30 px-5 py-4">
 						<div className="flex flex-col items-center rounded-lg bg-secondary p-2.5 text-center">
 							<ShieldCheck className="mb-1 h-4 w-4 text-muted-foreground" />
 							<span className="text-[10px] leading-tight text-muted-foreground">

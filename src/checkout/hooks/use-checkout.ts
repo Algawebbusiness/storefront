@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { type Checkout, useCheckoutQuery } from "@/checkout/graphql";
+import { type CheckoutFragment, useCheckoutQuery } from "@/checkout/graphql";
 import { extractCheckoutIdFromParams, getQueryParams } from "@/checkout/lib/utils/url";
 import { localeConfig } from "@/config/locale";
 
@@ -20,7 +20,7 @@ export const useCheckout = ({ pause = false } = {}) => {
 
 	return useMemo(
 		() => ({
-			checkout: data?.checkout as Checkout,
+			checkout: data?.checkout as CheckoutFragment,
 			fetching: fetching || stale,
 			refetch,
 			hasCheckoutId: !!id,

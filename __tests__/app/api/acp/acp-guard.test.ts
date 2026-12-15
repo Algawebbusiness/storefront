@@ -6,23 +6,23 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const mockSaleorQuery = vi.fn();
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	saleorQuery: (...args: unknown[]) => mockSaleorQuery(...args),
 	getDefaultChannel: () => "default-channel",
 }));
 
 const mockVerifyAgentRequest = vi.fn();
-vi.mock("@/lib/protocols/shared/auth", () => ({
+vi.mock("@/lib/commerce/identity/authenticate", () => ({
 	verifyAgentRequest: (...args: unknown[]) => mockVerifyAgentRequest(...args),
 }));
 
 import { POST as completeAcp } from "@/app/api/acp/checkout/[id]/complete/route";
 import { GET as getAcpOrder } from "@/app/api/acp/orders/[id]/route";
 import { GET as getAcpCheckout } from "@/app/api/acp/checkout/[id]/route";
-import { _resetLimitBuckets } from "@/lib/protocols/shared/limits";
+import { _resetLimitBuckets } from "@/lib/commerce/identity/limits";
 
 function agent(scopes: AgentIdentity["scope"]): AgentIdentity {
 	return {

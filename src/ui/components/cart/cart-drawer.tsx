@@ -124,14 +124,14 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 	const handleRemove = (lineId: string) => {
 		if (!checkoutId) return;
 		startTransition(() => {
-			deleteCartLine(checkoutId, lineId);
+			deleteCartLine(channel, lineId);
 		});
 	};
 
 	const handleUpdateQuantity = (lineId: string, newQuantity: number) => {
 		if (!checkoutId || newQuantity < 1) return;
 		startTransition(() => {
-			updateCartLineQuantity(checkoutId, lineId, newQuantity);
+			updateCartLineQuantity(channel, lineId, newQuantity);
 		});
 	};
 
@@ -154,7 +154,7 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 
 				{/* Free Shipping Progress */}
 				{lines.length > 0 && (
-					<div className="bg-secondary/50 border-b border-border px-6 py-4">
+					<div className="border-b border-border bg-secondary/50 px-6 py-4">
 						<div className="mb-2 flex items-center gap-2 text-sm">
 							<Truck className={cn("h-4 w-4", amountToFreeShipping <= 0 && "text-success")} />
 							{amountToFreeShipping > 0 ? (
@@ -185,13 +185,11 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 								<ShoppingBag className="h-8 w-8 text-muted-foreground" />
 							</div>
 							<h3 className="mb-2 text-lg font-medium">{t("empty")}</h3>
-							<p className="mb-6 text-sm text-muted-foreground">
-								{t("emptyDescription")}
-							</p>
+							<p className="mb-6 text-sm text-muted-foreground">{t("emptyDescription")}</p>
 							<Link
 								href={`/${channel}/products`}
 								onClick={closeCart}
-								className="hover:bg-primary/90 inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors"
+								className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 							>
 								{t("startShopping")}
 							</Link>
@@ -219,6 +217,7 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 														src={line.variant.product.thumbnail.url}
 														alt={line.variant.product.thumbnail.alt ?? line.variant.product.name}
 														fill
+														sizes="80px"
 														className="object-cover transition-transform duration-300 group-hover:scale-105"
 													/>
 												)}
@@ -259,12 +258,14 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 													<Button
 														variant="ghost"
 														size="icon"
-														className="-mr-2 -mt-1 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+														className="-mt-1 -mr-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
 														onClick={() => handleRemove(line.id)}
 														disabled={isPending}
 													>
 														<Trash2 className="h-4 w-4" />
-														<span className="sr-only">{t("remove", { name: line.variant.product.name })}</span>
+														<span className="sr-only">
+															{t("remove", { name: line.variant.product.name })}
+														</span>
 													</Button>
 												</div>
 
@@ -341,7 +342,7 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 							<Link
 								href={`/checkout?checkout=${checkoutId}`}
 								onClick={closeCart}
-								className="hover:bg-primary/90 group inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary text-base font-medium text-primary-foreground transition-colors"
+								className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 							>
 								<span>{t("checkout")}</span>
 								<ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
@@ -356,7 +357,7 @@ export function CartDrawer({ checkoutId, lines, totalPrice, channel }: CartDrawe
 						</div>
 
 						{/* Trust Signals */}
-						<div className="flex items-center justify-center gap-6 border-t border-border px-6 pb-4 pt-4 text-xs text-muted-foreground">
+						<div className="flex items-center justify-center gap-6 border-t border-border px-6 pt-4 pb-4 text-xs text-muted-foreground">
 							<span className="flex items-center gap-1.5">
 								<Truck className="h-4 w-4" />
 								{t("freeDeliveryOver", { amount: formatMoney(freeShippingThreshold, currency) })}

@@ -25,107 +25,105 @@ export async function GET(request: NextRequest) {
 	const price = clamp(searchParams.get("price") || "", 40);
 
 	return new ImageResponse(
-		(
+		<div
+			style={{
+				height: "100%",
+				width: "100%",
+				display: "flex",
+				flexDirection: "column",
+				alignItems: "center",
+				justifyContent: "center",
+				backgroundColor: "#FAF9F7", // --background
+				fontFamily: "system-ui, sans-serif",
+			}}
+		>
+			{/* Background pattern */}
 			<div
 				style={{
-					height: "100%",
-					width: "100%",
+					position: "absolute",
+					inset: 0,
+					backgroundImage: "radial-gradient(circle at 25px 25px, #E5E4DF 2px, transparent 0)",
+					backgroundSize: "50px 50px",
+					opacity: 0.5,
+				}}
+			/>
+
+			{/* Content container */}
+			<div
+				style={{
 					display: "flex",
 					flexDirection: "column",
 					alignItems: "center",
 					justifyContent: "center",
-					backgroundColor: "#FAF9F7", // --background
-					fontFamily: "system-ui, sans-serif",
+					padding: "60px",
+					maxWidth: "80%",
+					textAlign: "center",
 				}}
 			>
-				{/* Background pattern */}
-				<div
-					style={{
-						position: "absolute",
-						inset: 0,
-						backgroundImage: "radial-gradient(circle at 25px 25px, #E5E4DF 2px, transparent 0)",
-						backgroundSize: "50px 50px",
-						opacity: 0.5,
-					}}
-				/>
-
-				{/* Content container */}
+				{/* Logo/Brand */}
 				<div
 					style={{
 						display: "flex",
-						flexDirection: "column",
 						alignItems: "center",
-						justifyContent: "center",
-						padding: "60px",
-						maxWidth: "80%",
-						textAlign: "center",
+						marginBottom: "40px",
+						fontSize: "24px",
+						fontWeight: "600",
+						color: "#1A1A1A",
+						letterSpacing: "-0.02em",
 					}}
 				>
-					{/* Logo/Brand */}
+					{/* Simple sparkle icon */}
+					<svg width="32" height="32" viewBox="0 0 24 24" fill="none" style={{ marginRight: "12px" }}>
+						<path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="#1A1A1A" />
+					</svg>
+					saleor
+				</div>
+
+				{/* Title */}
+				<div
+					style={{
+						fontSize: "64px",
+						fontWeight: "700",
+						color: "#1A1A1A",
+						lineHeight: 1.1,
+						letterSpacing: "-0.03em",
+						marginBottom: subtitle || price ? "20px" : "0",
+					}}
+				>
+					{title}
+				</div>
+
+				{/* Subtitle */}
+				{subtitle && (
 					<div
 						style={{
-							display: "flex",
-							alignItems: "center",
-							marginBottom: "40px",
-							fontSize: "24px",
+							fontSize: "28px",
+							color: "#737373", // --muted-foreground
+							marginBottom: price ? "20px" : "0",
+						}}
+					>
+						{subtitle}
+					</div>
+				)}
+
+				{/* Price */}
+				{price && (
+					<div
+						style={{
+							fontSize: "36px",
 							fontWeight: "600",
 							color: "#1A1A1A",
-							letterSpacing: "-0.02em",
+							backgroundColor: "#FFFFFF",
+							padding: "12px 32px",
+							borderRadius: "8px",
+							border: "2px solid #E5E4DF",
 						}}
 					>
-						{/* Simple sparkle icon */}
-						<svg width="32" height="32" viewBox="0 0 24 24" fill="none" style={{ marginRight: "12px" }}>
-							<path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="#1A1A1A" />
-						</svg>
-						saleor
+						{price}
 					</div>
-
-					{/* Title */}
-					<div
-						style={{
-							fontSize: "64px",
-							fontWeight: "700",
-							color: "#1A1A1A",
-							lineHeight: 1.1,
-							letterSpacing: "-0.03em",
-							marginBottom: subtitle || price ? "20px" : "0",
-						}}
-					>
-						{title}
-					</div>
-
-					{/* Subtitle */}
-					{subtitle && (
-						<div
-							style={{
-								fontSize: "28px",
-								color: "#737373", // --muted-foreground
-								marginBottom: price ? "20px" : "0",
-							}}
-						>
-							{subtitle}
-						</div>
-					)}
-
-					{/* Price */}
-					{price && (
-						<div
-							style={{
-								fontSize: "36px",
-								fontWeight: "600",
-								color: "#1A1A1A",
-								backgroundColor: "#FFFFFF",
-								padding: "12px 32px",
-								borderRadius: "8px",
-								border: "2px solid #E5E4DF",
-							}}
-						>
-							{price}
-						</div>
-					)}
-				</div>
+				)}
 			</div>
-		),
+		</div>,
 		{
 			width: 1200,
 			height: 630,

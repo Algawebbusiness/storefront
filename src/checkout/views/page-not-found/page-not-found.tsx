@@ -28,7 +28,7 @@ export const PageNotFound = ({
 			{/* Main content */}
 			<main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
 				<div className="mx-auto max-w-md">
-					<div className="rounded-lg border border-border bg-card p-8 text-center shadow-sm">
+					<div className="rounded-lg border border-border bg-card p-8 text-center shadow-xs">
 						{/* Icon */}
 						<div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
 							<AlertCircle className="h-8 w-8 text-muted-foreground" />
@@ -44,7 +44,7 @@ export const PageNotFound = ({
 						<div className="flex flex-col gap-3">
 							<Link
 								href="/"
-								className="shadow-xs hover:bg-primary/90 focus-visible:outline-hidden inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary font-medium text-primary-foreground transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+								className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-primary font-medium text-primary-foreground shadow-2xs transition-all duration-200 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
 							>
 								<ShoppingBag className="h-4 w-4" />
 								Continue Shopping

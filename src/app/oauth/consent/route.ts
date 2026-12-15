@@ -10,16 +10,19 @@
  * - Authenticates customer with Saleor (tokenCreate)
  * - Generic error messages (don't leak user existence)
  * - Redirect only to registered redirect_uris (exact match)
- * - Authorization code bound to client + redirect_uri + PKCE
+ * - Authorization code bound to client + redirect_uri + PKCE (+ RFC 8707 resource)
+ * - RFC 9207 `iss` added to the authorization response
  */
 
 import { NextResponse } from "next/server";
-import { getClient, validateRedirectUri } from "@/lib/oauth/config";
+import { validateRedirectUri } from "@/lib/oauth/config";
+import { resolveClient } from "@/lib/oauth/clients";
 import { parseScopes, validateScopes } from "@/lib/oauth/scopes";
 import { validateCodeChallenge } from "@/lib/oauth/pkce";
 import { createAuthorizationCode } from "@/lib/oauth/codes";
 import { saleorLogin } from "@/lib/oauth/saleor-auth";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { defaultAudience, publicOrigin, validateResource } from "@/lib/oauth/discovery";
 
 export async function POST(request: Request) {
 	const formData = await request.formData();
@@ -32,6 +35,8 @@ export async function POST(request: Request) {
 	const state = formData.get("state") as string | null;
 	const codeChallenge = formData.get("code_challenge") as string | null;
 	const codeChallengeMethod = formData.get("code_challenge_method") as string | null;
+	const requestedResource = formData.get("resource") as string | null;
+	const issuer = publicOrigin(request);
 
 	// ── Re-validate all parameters ──
 
@@ -55,10 +60,15 @@ export async function POST(request: Request) {
 		return errorResponse("Invalid scope");
 	}
 
-	const client = getClient(clientId);
-	if (!client) {
-		return errorResponse("Unknown client");
+	const resolved = await resolveClient(clientId, { ip: clientIp(request) });
+	if (!resolved.ok) {
+		return errorResponse(
+			resolved.error === "temporarily_unavailable"
+				? "Client could not be verified, try again"
+				: "Unknown client",
+		);
 	}
+	const client = resolved.client;
 
 	// Narrow the requested scope to what THIS client is allowed (CWE-863). The
 	// granted (intersected) scope is what gets bound to the code/token.
@@ -71,6 +81,23 @@ export async function POST(request: Request) {
 
 	if (!validateRedirectUri(client, redirectUri)) {
 		return errorResponse("Invalid redirect_uri");
+	}
+
+	// RFC 8707: a requested resource must be one we protect; the code (and the
+	// token issued for it) is then bound to it. Without one, UCP scope tokens
+	// bind the code to the UCP REST endpoint (UCP platforms send no resource).
+	let resource: string | undefined;
+	if (requestedResource) {
+		const validated = validateResource(requestedResource, issuer);
+		if (!validated) {
+			return NextResponse.json(
+				{ error: "invalid_target", error_description: "Unknown resource" },
+				{ status: 400 },
+			);
+		}
+		resource = validated;
+	} else {
+		resource = defaultAudience(grantedScope, issuer);
 	}
 
 	// ── Brute-force / credential-stuffing protection (CWE-307) ──
@@ -101,6 +128,7 @@ export async function POST(request: Request) {
 		authorizeUrl.searchParams.set("state", state);
 		authorizeUrl.searchParams.set("code_challenge", codeChallenge);
 		authorizeUrl.searchParams.set("code_challenge_method", codeChallengeMethod);
+		if (resource) authorizeUrl.searchParams.set("resource", resource);
 		authorizeUrl.searchParams.set("error", "login_failed");
 
 		console.log(`[OAuth] Login failed for client=${clientId} (generic message shown to user)`);
@@ -122,6 +150,7 @@ export async function POST(request: Request) {
 		saleorRefreshToken: data.refreshToken,
 		userId: data.user.id,
 		userEmail: data.user.email,
+		...(resource ? { resource } : {}),
 	});
 
 	console.log(`[OAuth] Authorization granted: client=${clientId} user=${data.user.id} scope=${grantedScope}`);
@@ -131,6 +160,7 @@ export async function POST(request: Request) {
 	const callbackUrl = new URL(redirectUri);
 	callbackUrl.searchParams.set("code", code);
 	callbackUrl.searchParams.set("state", state);
+	callbackUrl.searchParams.set("iss", issuer);
 
 	return NextResponse.redirect(callbackUrl);
 }

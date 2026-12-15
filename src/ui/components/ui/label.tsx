@@ -12,7 +12,9 @@ export const Label = forwardRef<HTMLLabelElement, LabelProps>(({ className, ...p
 		<label
 			ref={ref}
 			className={cn(
-				"text-sm font-medium leading-none",
+				// `block`: Tailwind v4 `space-y-*` puts the margin on the previous sibling, which
+				// has no effect on an inline <label>. py-0.5 keeps the v3 line-box height (24px).
+				"block py-0.5 text-sm font-medium",
 				"peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
 				className,
 			)}

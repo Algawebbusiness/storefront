@@ -1,7 +1,7 @@
 # MCP Apps — developer guide
 
 > Single source of truth for the MCP Apps surface in this storefront.
-> Read this before touching anything under `src/mcp-server/apps/`,
+> Read this before touching anything under `src/lib/channels/mcp/apps/`,
 > `src/mcp-apps/`, or wiring a new `_meta.ui.resourceUri` on a tool.
 >
 > See also: [`mcp-apps-threat-model.md`](./mcp-apps-threat-model.md),
@@ -42,7 +42,7 @@ Six views ship today (one bundle per view, all themed per tenant via
 ## 2. Source layout
 
 ```
-src/mcp-server/apps/             — server side
+src/lib/channels/mcp/apps/             — server side
   registry.ts                    — APP_RESOURCES map
   csp.ts                         — env-driven CSP for sandboxed iframes
   serve-html.ts                  — read bundle + inject brand.css + window.__BRAND__
@@ -79,7 +79,7 @@ feature-flag fallback is wired in automatically.
 
 ## 3. Adding a new view
 
-1. Add an entry to `APP_RESOURCES` in `src/mcp-server/apps/registry.ts`
+1. Add an entry to `APP_RESOURCES` in `src/lib/channels/mcp/apps/registry.ts`
    with a stable key, URI, bundle path, and human-readable name.
 2. Drop `src/mcp-apps/views/<name>.html` (copy an existing one, change
    the title + entry path) and `src/mcp-apps/src/entries/<name>.tsx`
@@ -158,6 +158,47 @@ specifically there so a partial failure doesn't take the chat surface
 down: the wrapped JSON in the chat itself is always the authoritative
 payload.
 
+### 5.1 Protocol smoke test (curl, both revisions)
+
+`/mcp` serves MCP 2026-07-28 and 2025-11-25 from the same URL
+(`createMcpHandler`). Run against `next start` (or the deployed store):
+
+```bash
+BASE=http://localhost:3000
+H='-H content-type:application/json -H accept:application/json,text/event-stream'
+META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1"}}'
+
+# 2026-07-28: no handshake; every request carries the envelope + headers.
+curl -s $BASE/mcp $H -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: server/discover' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{$META}}"
+curl -s $BASE/mcp $H -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/list' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{$META}}"
+curl -s $BASE/mcp $H -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/call' -H 'mcp-name: get_store_info' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get_store_info\",\"arguments\":{},$META}}"
+
+# 2025-11-25: initialize, then plain requests (answers are SSE framed).
+curl -s $BASE/mcp $H \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+curl -s $BASE/mcp $H -H 'mcp-protocol-version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_store_info","arguments":{}}}'
+
+# /mcp/shop (carts, checkout, orders) needs credentials at the HTTP layer:
+# without them → 401 + WWW-Authenticate: Bearer … resource_metadata="…/mcp/shop".
+curl -si $BASE/mcp/shop $H -H 'mcp-protocol-version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_cart","arguments":{"checkout_id":"x"}}}' | head -5
+# With an agent key (AGENT_API_KEYS) or OAuth access token:
+curl -s $BASE/mcp/shop $H -H "authorization: Bearer $AGENT_KEY" -H 'mcp-protocol-version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/list"}'
+```
+
+`/mcp` lists only the catalog tools and the product views; the cart,
+checkout-summary and order-receipt views and their tools are served on
+`/mcp/shop` (`docs/specs/mcp-2026-07-28.md` §4.3).
+
+Each request also writes one `[mcp-telemetry]` log line with the era
+(`modern` / `legacy`), method and tool — that is the data for deciding when
+the 2025 revision can be switched off (`docs/specs/README.md`, R6).
+
 ---
 
 ## 6. Operational toggles
@@ -168,6 +209,7 @@ payload.
 | `MCP_APPS_EXTRA_RESOURCE_DOMAINS` | (empty)    | Comma-separated extra origins for iframe img/script CSP.                               |
 | `MCP_APPS_EXTRA_CONNECT_DOMAINS`  | (empty)    | Comma-separated extra origins for iframe fetch/XHR CSP.                                |
 | `MCP_APPS_BUNDLE_BUDGET_KB`       | `250`      | Override the per-view gzipped bundle budget in `build-mcp-apps.mjs`.                   |
+| `MCP_TELEMETRY`                   | (on)       | `off` → no `[mcp-telemetry]` line per MCP request.                                     |
 | `NEXT_PUBLIC_SALEOR_API_URL`      | (required) | Origin derived → primary entry in `csp.resourceDomains`.                               |
 | `NEXT_PUBLIC_MEDIA_CDN_ORIGIN`    | (optional) | Additional resource origin for separated CDN deployments.                              |
 
@@ -175,7 +217,7 @@ payload.
 
 ## 7. Telemetry
 
-Phase F9 added `logAppView()` in `src/mcp-server/apps/telemetry.ts`.
+Phase F9 added `logAppView()` in `src/lib/channels/mcp/apps/telemetry.ts`.
 Every `resources/read` on a `ui://saleor/*` resource fires
 `app.view.<resourceKey>` through the existing Phase B
 `logAgentAction()` pipeline:

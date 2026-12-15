@@ -48,6 +48,8 @@ const config: CodegenConfig = {
 			config: {
 				documentMode: "string",
 				useTypeImports: true,
+				// codegen 6+ defaults to string-literal unions; the app uses enums as values.
+				enumType: "native",
 				strictScalars: true,
 				scalars: {
 					Date: "string",

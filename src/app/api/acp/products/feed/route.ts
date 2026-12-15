@@ -1,6 +1,7 @@
 import { getBaseUrl } from "@/lib/seo";
-import { mapProductToAcp, type SaleorProductNode } from "@/lib/protocols/acp/product-mapper";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
+import { mapProductToAcp, type SaleorProductNode } from "@/lib/channels/acp/product-mapper";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -103,26 +104,12 @@ export const GET = withAcpRoute({ action: "catalog.feed", scope: "catalog.read" 
 	const channel = DEFAULT_CHANNEL;
 
 	// Fetch all products with pagination
-	const allProducts: SaleorProductNode[] = [];
-	let after: string | null = null;
-	let hasNextPage = true;
-
-	while (hasNextPage) {
-		const data: FeedQueryData | null = await fetchSaleorQuery<FeedQueryData>(PRODUCTS_QUERY, {
-			channel,
-			first: 100,
-			after,
-		});
-
-		if (!data) break;
-
-		for (const edge of data.products.edges) {
-			allProducts.push(edge.node);
-		}
-
-		hasNextPage = data.products.pageInfo.hasNextPage;
-		after = data.products.pageInfo.endCursor;
-	}
+	const allProducts: SaleorProductNode[] = await collectCatalog(
+		async (after) =>
+			(await fetchSaleorQuery<FeedQueryData>(PRODUCTS_QUERY, { channel, first: 100, after }))?.products ??
+			null,
+		{ label: "acp/products/feed" },
+	);
 
 	const feed = allProducts.map((p) => mapProductToAcp(p, baseUrl, channel));
 

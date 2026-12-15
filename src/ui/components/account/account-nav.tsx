@@ -65,7 +65,7 @@ export function AccountNav() {
 						{initials}
 					</div>
 				)}
-				<p className="font-semibold leading-tight">
+				<p className="leading-tight font-semibold">
 					{user.firstName} {user.lastName}
 				</p>
 				<p className="mt-0.5 text-sm text-muted-foreground">{user.email}</p>

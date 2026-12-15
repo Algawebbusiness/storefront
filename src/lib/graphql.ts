@@ -1,3 +1,4 @@
+import { classifyLogKey, redactForLog, redactionFor, stripUrlSecrets } from "@/lib/log-redaction";
 import { type TypedDocumentString } from "../gql/graphql";
 
 // ============================================================================
@@ -171,11 +172,26 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function formatVariablesForLog(variables: Record<string, unknown>): string {
+/** Mask e-mail addresses that appear in free-text variable values. */
+function scrubLogText(s: string): string {
+	return stripUrlSecrets(s).replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "***@***");
+}
+
+/**
+ * Short, log-safe rendering of GraphQL variables for retry warnings. Values
+ * under credential / personal-data keys (passwords on PasswordChange, refresh
+ * tokens, e-mail, nested `input.password`, …) are masked (SEC-09).
+ */
+export function formatVariablesForLog(variables: Record<string, unknown>): string {
 	const parts: string[] = [];
 	for (const [key, value] of Object.entries(variables)) {
 		if (value === undefined || value === null) continue;
-		const strValue = typeof value === "string" ? value : JSON.stringify(value);
+		const cls = classifyLogKey(key);
+		if (cls) {
+			parts.push(`${key}=${redactionFor(cls)}`);
+			continue;
+		}
+		const strValue = typeof value === "string" ? scrubLogText(value) : JSON.stringify(redactForLog(value));
 		const truncated = strValue.length > 30 ? strValue.slice(0, 30) + "…" : strValue;
 		parts.push(`${key}=${truncated}`);
 	}
@@ -208,17 +224,56 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
 	}
 }
 
+/**
+ * QUAL-03: the kind of the first executable definition in a GraphQL document
+ * (fragments may come first; `#` comments are ignored; a bare `{ … }` is a
+ * query). Used to decide whether a failed request is safe to re-send.
+ */
+export function operationKind(document: string): "query" | "mutation" | "subscription" {
+	const source = document.replace(/#[^\n\r]*/g, "");
+	const token = /[{}]|[_A-Za-z][_0-9A-Za-z]*/g;
+	let depth = 0;
+	let inFragmentHeader = false;
+	for (let m = token.exec(source); m; m = token.exec(source)) {
+		const t = m[0];
+		if (t === "{") {
+			if (depth === 0 && !inFragmentHeader) return "query";
+			inFragmentHeader = false;
+			depth++;
+		} else if (t === "}") {
+			depth = Math.max(0, depth - 1);
+		} else if (depth === 0 && !inFragmentHeader) {
+			if (t === "query" || t === "mutation" || t === "subscription") return t;
+			if (t === "fragment") inFragmentHeader = true;
+		}
+	}
+	return "query";
+}
+
+/** The request provably never reached Saleor (safe to re-send even a mutation). */
+function neverReachedServer(error: unknown): boolean {
+	const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+	return code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EAI_AGAIN";
+}
+
 // ============================================================================
 // Core Fetch with Retry
 // ============================================================================
 
 type FetchResult = GraphQLSuccess<Response> | GraphQLFailure;
 
+/**
+ * Fetch with retries. Queries are retried on 429, 5xx, timeouts and network
+ * errors. Mutations (QUAL-03) only on 429 and on a refused / unresolvable
+ * connection: after a 5xx, timeout or reset the mutation may already have been
+ * applied, and re-sending it could e.g. add a cart line twice.
+ */
 async function fetchWithRetry(
 	input: RequestInit,
 	withAuth: boolean,
 	operationName: string,
 	variablesForLog?: string,
+	isMutation = false,
 ): Promise<FetchResult> {
 	const url = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 	if (!url) {
@@ -234,7 +289,10 @@ async function fetchWithRetry(
 			if (withAuth) {
 				try {
 					const { getServerAuthClient } = await import("@/lib/auth/server");
-					response = await (await getServerAuthClient()).fetchWithAuth(url, input);
+					// The authenticated path gets the same request timeout (QUAL-03).
+					response = await (
+						await getServerAuthClient()
+					).fetchWithAuth(url, { ...input, signal: AbortSignal.timeout(timeoutMs) });
 				} catch (authError) {
 					const isDynamicServerError =
 						authError instanceof Error &&
@@ -251,8 +309,9 @@ async function fetchWithRetry(
 				response = await fetchWithTimeout(url, input, timeoutMs);
 			}
 
-			// Retry on 429 (rate limit) or 5xx (server errors)
-			if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+			// Retry on 429 (rate limit: not processed) or, for queries only, 5xx
+			const retryable = response.status === 429 || (response.status >= 500 && !isMutation);
+			if (retryable && attempt < maxRetries) {
 				const retryAfter = response.headers.get("Retry-After");
 				const retryDelayMs = retryAfter ? parseInt(retryAfter, 10) * 1000 : delayMs * Math.pow(2, attempt);
 				console.warn(
@@ -266,8 +325,10 @@ async function fetchWithRetry(
 
 			return success(response);
 		} catch (error) {
-			const isTimeout = error instanceof Error && error.name === "AbortError";
-			if (attempt < maxRetries) {
+			const isTimeout =
+				error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
+			const retryable = !isMutation || neverReachedServer(error);
+			if (retryable && attempt < maxRetries) {
 				const errorType = isTimeout ? `Timeout (>${timeoutMs}ms)` : "Network error";
 				console.warn(
 					`[GraphQL] ${operationName}${
@@ -328,8 +389,9 @@ async function executeGraphQL<Result, Variables>(
 		next: { revalidate },
 	};
 
+	const isMutation = operationKind(operation.toString()) === "mutation";
 	const fetchResult = await requestQueue.enqueue(() =>
-		fetchWithRetry(input, withAuth, operationName, variablesForLog),
+		fetchWithRetry(input, withAuth, operationName, variablesForLog, isMutation),
 	);
 
 	if (!fetchResult.ok) {

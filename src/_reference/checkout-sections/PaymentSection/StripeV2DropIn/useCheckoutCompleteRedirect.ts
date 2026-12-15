@@ -65,8 +65,7 @@ export const useCheckoutCompleteRedirect = () => {
 				};
 
 				const processData = processResult.data?.transactionProcess?.data as
-					| TransactionProcessData
-					| undefined;
+					TransactionProcessData | undefined;
 
 				const serverClientSecret = processData?.paymentIntent?.stripeClientSecret;
 

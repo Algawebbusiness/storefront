@@ -1,5 +1,6 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
-import { CheckoutCreateDocument, CheckoutFindDocument } from "@/gql/graphql";
+import { CheckoutFindDocument } from "@/gql/graphql";
 import { executeAuthenticatedGraphQL } from "@/lib/graphql";
 
 export async function getIdFromCookies(channel: string) {
@@ -42,20 +43,11 @@ export async function find(checkoutId: string) {
 	return result.ok ? result.data.checkout : null;
 }
 
-export async function findOrCreate({ channel, checkoutId }: { checkoutId?: string; channel: string }) {
-	if (!checkoutId) {
-		const result = await create({ channel });
-		return result.ok ? result.data.checkoutCreate?.checkout : null;
-	}
-
-	const checkout = await find(checkoutId);
-	if (checkout) {
-		return checkout;
-	}
-
-	const result = await create({ channel });
-	return result.ok ? result.data.checkoutCreate?.checkout : null;
-}
-
-export const create = ({ channel }: { channel: string }) =>
-	executeAuthenticatedGraphQL(CheckoutCreateDocument, { cache: "no-cache", variables: { channel } });
+/**
+ * PERF-03: request-scoped, deduplicated checkout read for RENDER-ONLY callers
+ * (header cart badge, cart drawer, cart page all read the same checkout in one
+ * request). Deliberately a separate export: `find` itself stays uncached.
+ * Cart mutations (Server Actions, storefront BFF) go through the
+ * visitor-cart service in `@/lib/channels/storefront/session`.
+ */
+export const findForRender = cache(find);

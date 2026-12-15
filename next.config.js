@@ -1,4 +1,5 @@
 import createNextIntlPlugin from "next-intl/plugin";
+import { buildImageRemotePatterns } from "./image-remote-patterns.mjs";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -21,22 +22,10 @@ const config = {
 		// SALEOR_MIN_REQUEST_DELAY_MS is set).
 	},
 	images: {
-		remotePatterns: [
-			{
-				// Saleor Cloud CDN
-				protocol: "https",
-				hostname: "*.saleor.cloud",
-			},
-			{
-				// Saleor Media (common pattern)
-				protocol: "https",
-				hostname: "*.media.saleor.cloud",
-			},
-			// SECURITY: never allow arbitrary remote hosts in production — the
-			// Next image optimizer would become an open image proxy / SSRF vector
-			// (server-side fetch of any URL). The wildcard is dev-only.
-			...(process.env.NODE_ENV === "development" ? [{ hostname: "*" }] : []),
-		],
+		// QUAL-02: Saleor Cloud + the exact self-hosted Saleor / media CDN /
+		// Payload hosts from the env (never a wildcard in production — the
+		// optimiser would become an open image proxy). See image-remote-patterns.mjs.
+		remotePatterns: buildImageRemotePatterns(process.env),
 	},
 	typedRoutes: false,
 
@@ -46,6 +35,7 @@ const config = {
 	// to plain text responses on production.
 	outputFileTracingIncludes: {
 		"/mcp": ["./src/mcp-apps/dist/**/*"],
+		"/mcp/shop": ["./src/mcp-apps/dist/**/*"],
 		"/api/mcp/**": ["./src/mcp-apps/dist/**/*"],
 	},
 
@@ -62,10 +52,17 @@ const config = {
 		const isDev = process.env.NODE_ENV === "development";
 		// SECURITY: baseline hardening headers on every response.
 		// X-Frame-Options: DENY also covers OAuth consent/login (must never be
-		// framable -> clickjacking). A full Content-Security-Policy is deferred
-		// to Block 1 (needs a per-request nonce for the inline JSON-LD <script>
-		// blocks); see the remediation tracker in CLAUDE.md.
+		// framable -> clickjacking).
+		// CSP (code review SEC-10): only the directives that need no per-request
+		// nonce, so they can't break cached (cacheComponents/PPR) pages. A
+		// script-src policy is an open decision (nonce forces dynamic rendering;
+		// hashes or 'strict-dynamic' need a build-time inventory) — see
+		// docs/CODE_REVIEW_2026-12-13.md status table.
 		const securityHeaders = [
+			{
+				key: "Content-Security-Policy",
+				value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+			},
 			{ key: "X-Frame-Options", value: "DENY" },
 			{ key: "X-Content-Type-Options", value: "nosniff" },
 			{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

@@ -15,8 +15,8 @@ export default function ProductsLoading() {
 			<div className="grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-6">
 				{[...Array(6)].map((_, i) => (
 					<div key={i} className="space-y-3">
-						{/* Matches ProductCard: aspect-[3/4] rounded-xl */}
-						<div className="aspect-[3/4] w-full animate-pulse rounded-xl bg-muted" />
+						{/* Matches ProductCard: aspect-3/4 rounded-xl */}
+						<div className="aspect-3/4 w-full animate-pulse rounded-xl bg-muted" />
 						<div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
 						<div className="h-4 w-16 animate-pulse rounded bg-muted" />
 					</div>

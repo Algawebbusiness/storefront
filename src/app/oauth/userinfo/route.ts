@@ -8,7 +8,9 @@
  * Authorization: Bearer <access_token>
  */
 
-import { verifyJwt, getSaleorAccessToken } from "@/lib/oauth/tokens";
+import { checkOAuthAgentStatus } from "@/lib/oauth/agent-status";
+import { getAgentForOauthClient } from "@/lib/oauth/config";
+import { verifyJwt, getSaleorAccessToken, isGrantRevoked } from "@/lib/oauth/tokens";
 import { hasScope } from "@/lib/oauth/scopes";
 import { saleorUserInfo } from "@/lib/oauth/saleor-auth";
 
@@ -29,6 +31,38 @@ export async function GET(request: Request) {
 		return Response.json(
 			{ error: "invalid_token", error_description: "Token is invalid or expired" },
 			{ status: 401, headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' } },
+		);
+	}
+
+	// A revoked grant's access tokens die with it (fail closed if the store is down).
+	let revoked: boolean;
+	try {
+		revoked = await isGrantRevoked(payload);
+	} catch {
+		return Response.json(
+			{ error: "temporarily_unavailable" },
+			{ status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } },
+		);
+	}
+	if (revoked) {
+		return Response.json(
+			{ error: "invalid_token", error_description: "Token has been revoked" },
+			{ status: 401, headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' } },
+		);
+	}
+
+	// SEC-08: the customer delegated to an agent; once it is suspended or
+	// revoked its tokens stop reading the customer's profile too.
+	const agentStatus = await checkOAuthAgentStatus(
+		payload.agent_id ?? (payload.client_id ? getAgentForOauthClient(payload.client_id) : null) ?? undefined,
+	);
+	if (!agentStatus.ok) {
+		return Response.json(
+			{ error: "invalid_token", error_description: agentStatus.reason },
+			{
+				status: agentStatus.status,
+				headers: { "WWW-Authenticate": 'Bearer error="invalid_token"', "Cache-Control": "no-store" },
+			},
 		);
 	}
 

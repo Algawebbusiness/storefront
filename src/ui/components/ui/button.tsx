@@ -13,21 +13,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 				ref={ref}
 				className={cn(
 					// Base styles
-					"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium",
+					"inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap",
 					// Transitions
 					"transition-all duration-200",
 					// Focus states
-					"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+					"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden",
 					// Disabled states
 					"disabled:pointer-events-none disabled:opacity-50",
 					// Variants
 					{
-						"hover:bg-primary/90 shadow-xs bg-primary text-primary-foreground": variant === "default",
-						"hover:bg-secondary/80 bg-secondary text-secondary-foreground": variant === "secondary",
-						"shadow-xs border border-input bg-background hover:bg-accent hover:text-accent-foreground":
+						"bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90": variant === "default",
+						"bg-secondary text-secondary-foreground hover:bg-secondary/80": variant === "secondary",
+						"border border-input bg-background shadow-2xs hover:bg-accent hover:text-accent-foreground":
 							variant === "outline-solid",
 						"hover:bg-accent hover:text-accent-foreground": variant === "ghost",
-						"hover:bg-destructive/90 shadow-xs bg-destructive text-destructive-foreground":
+						"bg-destructive text-destructive-foreground shadow-2xs hover:bg-destructive/90":
 							variant === "destructive",
 					},
 					// Sizes

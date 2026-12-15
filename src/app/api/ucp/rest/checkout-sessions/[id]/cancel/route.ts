@@ -1,54 +1,12 @@
 /**
- * UCP REST — Cancel checkout session
+ * UCP REST — Cancel Checkout (`POST /checkout-sessions/{id}/cancel`), both
+ * releases. `Idempotency-Key` is required.
  *
- * POST /api/ucp/rest/checkout-sessions/[id]/cancel
- *
- * Marks a checkout as cancelled. Saleor does not have a native cancel mutation,
- * so we return the cancelled status without modifying server state.
- * The checkout will expire naturally via Saleor's TTL.
+ * The operation (settings + handler) lives in `@/lib/channels/ucp/operations`,
+ * shared with the MCP binding; `withUcpOperation` adds the REST transport,
+ * negotiation, authentication, idempotency and the guard chain.
  */
+import { CANCEL_CHECKOUT } from "@/lib/channels/ucp/operations";
+import { withUcpOperation } from "@/lib/channels/ucp/route";
 
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { CHECKOUT_BY_ID_QUERY, type CheckoutByIdData } from "@/lib/protocols/shared/checkout-queries";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
-import { signedJsonResponse } from "@/lib/protocols/shared/response";
-import { withUcpRoute } from "@/lib/protocols/shared/route-handler";
-import { buildUcpMeta } from "@/lib/protocols/ucp/capabilities";
-import { saleorQuery } from "@/mcp-server/saleor-client";
-
-interface CheckoutParams {
-	id: string;
-}
-
-export const POST = withUcpRoute<CheckoutParams>(
-	{
-		action: "checkout.cancel",
-		scope: "checkout.create",
-		resourceId: (p) => p.id,
-	},
-	async (_request, auth, { id }) => {
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
-			return signedJsonResponse(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			return signedJsonResponse(
-				{ error: { code: "not_found", message: "Checkout session not found" } },
-				{ status: 404 },
-			);
-		}
-
-		const ucpMeta = await buildUcpMeta(auth.profileUrl);
-
-		return signedJsonResponse({
-			ucp: ucpMeta,
-			checkout_session: {
-				...mapCheckoutToProtocol(fetchResult.data.checkout),
-				status: "cancelled" as const,
-			},
-		});
-	},
-);
+export const POST = withUcpOperation(CANCEL_CHECKOUT);

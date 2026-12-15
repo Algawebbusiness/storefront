@@ -5,7 +5,7 @@ import {
 	getApprovalStatus,
 	requiresApproval,
 	_resetApprovalsState,
-} from "@/lib/protocols/shared/approvals";
+} from "@/lib/commerce/identity/approvals";
 
 describe("requiresApproval", () => {
 	afterEach(() => {
@@ -117,16 +117,12 @@ describe("buildApprovalUrl", () => {
 
 	it("builds an absolute URL using NEXT_PUBLIC_STOREFRONT_URL", () => {
 		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "https://store.example");
-		expect(buildApprovalUrl("appr_xyz")).toBe(
-			"https://store.example/api/ucp/rest/approvals/appr_xyz",
-		);
+		expect(buildApprovalUrl("appr_xyz")).toBe("https://store.example/api/ucp/rest/approvals/appr_xyz");
 	});
 
 	it("falls back to localhost when STOREFRONT_URL is not set", () => {
 		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "");
-		expect(buildApprovalUrl("appr_xyz")).toBe(
-			"http://localhost:3000/api/ucp/rest/approvals/appr_xyz",
-		);
+		expect(buildApprovalUrl("appr_xyz")).toBe("http://localhost:3000/api/ucp/rest/approvals/appr_xyz");
 	});
 
 	it("URL-encodes the id (defense against path injection)", () => {

@@ -72,7 +72,7 @@ export const OrderConfirmation = () => {
 
 								{/* Order Confirmation Card */}
 								<div className="overflow-hidden rounded-lg border border-border">
-									<div className="bg-secondary/50 border-b border-border p-4">
+									<div className="border-b border-border bg-secondary/50 p-4">
 										<h2 className="font-semibold">Your order is confirmed</h2>
 										<p className="mt-1 text-sm text-muted-foreground">
 											You&apos;ll receive a confirmation email at {email}

@@ -32,14 +32,12 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 	const params = await paramsPromise;
 	const t = await getTranslations("cart");
 	const checkoutId = await Checkout.getIdFromCookies(params.channel);
-	const checkout = await Checkout.find(checkoutId);
+	const checkout = await Checkout.findForRender(checkoutId);
 
 	if (!checkout || checkout.lines.length < 1) {
 		return (
 			<div className="mt-12">
-				<p className="my-12 text-sm text-neutral-500">
-					{t("emptyDescription")}
-				</p>
+				<p className="my-12 text-sm text-neutral-500">{t("emptyDescription")}</p>
 				<LinkWithChannel
 					href="/products"
 					className="inline-block max-w-full rounded border border-transparent bg-neutral-900 px-6 py-3 text-center font-medium text-neutral-50 hover:bg-neutral-800 aria-disabled:cursor-not-allowed aria-disabled:bg-neutral-500 sm:px-16"
@@ -55,7 +53,7 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 			<ul
 				data-testid="CartProductList"
 				role="list"
-				className="divide-y divide-neutral-200 border-b border-t border-neutral-200"
+				className="divide-y divide-neutral-200 border-t border-b border-neutral-200"
 			>
 				{checkout.lines.map((item) => (
 					<li key={item.id} className="flex py-4">
@@ -91,8 +89,10 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 								</p>
 							</div>
 							<div className="flex justify-between">
-								<div className="text-sm font-bold">{t("quantity")}: {item.quantity}</div>
-								<DeleteLineButton checkoutId={checkoutId} lineId={item.id} />
+								<div className="text-sm font-bold">
+									{t("quantity")}: {item.quantity}
+								</div>
+								<DeleteLineButton channel={params.channel} lineId={item.id} />
 							</div>
 						</div>
 					</li>
@@ -129,7 +129,7 @@ async function CartContent({ params: paramsPromise }: { params: Promise<{ channe
 function CartSkeleton() {
 	return (
 		<div className="mt-12 animate-pulse">
-			<div className="divide-y divide-neutral-200 border-b border-t border-neutral-200">
+			<div className="divide-y divide-neutral-200 border-t border-b border-neutral-200">
 				{[1, 2].map((i) => (
 					<div key={i} className="flex py-4">
 						<div className="h-24 w-24 rounded-md bg-neutral-200 sm:h-32 sm:w-32" />

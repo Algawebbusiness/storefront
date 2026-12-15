@@ -86,14 +86,16 @@ src/
 ├── lib/                    # Utilities
 │   ├── seo/                # SEO helpers (JSON-LD, metadata)
 │   ├── oauth/              # OAuth2 library (JWT, PKCE, codes, client registry)
-│   ├── protocols/          # ACP + UCP agentic commerce protocols
-│   │   ├── shared/         # Money, address, auth, checkout mapper, order mapper
+│   ├── commerce/           # Shared commerce core: model, identity, guard, services, Saleor client
+│   ├── channels/           # Channel adapters (import the core, never the reverse)
+│   │   ├── shared/         # Payment handler registry + charge, agent webhooks, signing keys, ACP/MCP mappers
+│   │   ├── handlers/       # Payment handlers (Stripe SPT/Link/stablecoin/MPP, conformance mock)
 │   │   ├── acp/            # ACP types + product mapper
-│   │   └── ucp/            # UCP types + profile builder + capabilities
+│   │   ├── ucp/            # UCP 2026-08-25 + 2026-04-08: profile, negotiation, REST + MCP binding, wire formats, vendored schemas
+│   │   └── mcp/            # MCP server (public /mcp + authenticated /mcp/shop tools)
+│   │       └── apps/       # MCP Apps surface (Phase F): visual ui:// resources + paired-tool helpers
 │   ├── payload/            # Payload CMS client (REST API, graceful degradation)
 │   └── search/             # Search abstraction
-├── mcp-server/             # MCP server (12+ tools incl. 4 paired tools w/ _full PII siblings)
-│   └── apps/               # MCP Apps surface (Phase F): visual ui:// resources + paired-tool helpers
 ├── mcp-apps/               # Iframe bundles served as ui:// resources (Vite single-file per view)
 ├── i18n/                   # next-intl config (cs/en)
 ├── messages/               # Translation files (cs.json, en.json)
@@ -101,6 +103,16 @@ src/
 ```
 
 ---
+
+## UCP — Universal Commerce Protocol
+
+Spec-conformant UCP `2026-08-25`, with `2026-04-08` served side by side (plan, decisions and status: [`docs/specs/ucp-2026-08-25.md`](docs/specs/ucp-2026-08-25.md)). Behind `UCP_ENABLED=true`.
+
+- **Discovery:** `/.well-known/ucp` (current release, `supported_versions` → `/.well-known/ucp/2026-04-08`), rendered per request. Services: `rest` (`/api/ucp/rest`) and `mcp` (`/api/ucp/mcp`).
+- **Operations:** exactly the 13 of the spec, defined once in `src/lib/channels/ucp/operations.ts`. REST routes are one line over `withUcpOperation(DEF)`; the MCP binding (`ucp/mcp.ts`) dispatches `tools/call` through the same pipeline.
+- **Pipeline** (`ucp/route.ts`): body limits + `Content-Digest` → auth (RFC 9421 signature bound to the platform profile origin, OAuth with the UCP resource as audience, registry API key) → negotiation (`negotiate.ts`: `UCP-Agent` / `meta["ucp-agent"]`, SSRF-safe profile fetch, version + capability intersection) → idempotency (per agent + operation) → `runGuarded` (scope, spend cap, rate limit, activity log) → commerce core → wire format (`checkout/`, `cart/`, `catalog/`, `order/`, per-version `v*/fulfillment.ts`).
+- **Never** add a route under `/api/ucp` outside `operations.ts`, and never return a top-level `error` key from one — protocol errors are `errors.ts` transport errors, business outcomes `messages[]`.
+- **Tests:** every response is validated against the vendored schemas (`validateUcp(version, schema, body)`). Conformance: `scripts/ucp-conformance/run.sh` + `expected-failures.json`.
 
 ## MCP Apps — UI hint on tool calls
 
@@ -141,22 +153,22 @@ NEXT_PUBLIC_DEFAULT_CHANNEL=       # Your Saleor channel slug (e.g., "default-ch
 
 # Note: Product pages are NOT pre-rendered (all on-demand via ISR) due to Cache Components limitations
 
-# Agentic Commerce Protocols (optional) — UCP 2026-04-08 since Phase A2
-ACP_ENABLED=false                    # Enable ACP endpoints (OpenAI/ChatGPT)
+# Agentic Commerce Protocols (optional) — UCP 2026-08-25 + 2026-04-08
+ACP_ENABLED=false                    # Experimental, frozen ACP endpoints (OpenAI/ChatGPT)
 # ACP_API_KEY=                       # API key for ACP requests
-UCP_ENABLED=false                    # Enable UCP endpoints (Google/Gemini)
-# UCP_VERSION=2026-04-08             # UCP spec version (default 2026-04-08)
+UCP_ENABLED=false                    # Enable UCP (REST /api/ucp/rest + MCP /api/ucp/mcp)
 # STRIPE_PUBLISHABLE_KEY=            # For UCP payment handler
 # STRIPE_AVAILABLE_INSTRUMENTS=card,apple_pay,...   # available_payment_instruments (default ["card"]; A6)
 # AGENT_API_KEYS=                    # Comma-separated API keys for agent access
 # SALEOR_WEBHOOK_SECRET=             # HMAC secret for Saleor webhook verification
 
-# UCP/ACP response signing (ed25519) — Phases A1+A3
+# UCP signing (RFC 9421, ES256) — responses and order webhooks
 # Generate values:  node scripts/generate-signing-keys.mjs
 # Required in production; ephemeral keypair (with warning) in dev.
-# UCP_SIGNING_PRIVATE_KEY=           # 32B private seed, base64
-# UCP_SIGNING_PUBLIC_KEY=            # 32B public key, base64
-# UCP_SIGNING_KEY_ID=                # Opaque kid published in /.well-known/ucp
+# UCP_SIGNING_KEY_ES256=             # Private P-256 JWK; public half published in keys[]
+# UCP_SIGNING_PRIVATE_KEY=           # Optional Ed25519 key (base64 seed), only published in keys[]
+# UCP_SIGNING_PUBLIC_KEY=            #   its public key, base64
+# UCP_SIGNING_KEY_ID=                #   its kid
 
 # Payload CMS (content layer — blog, pages, product enrichment)
 # PAYLOAD_API_URL=                    # Payload REST API (e.g., https://cms.example.com/api)

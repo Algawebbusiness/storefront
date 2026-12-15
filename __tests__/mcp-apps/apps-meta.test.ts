@@ -21,31 +21,34 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@/mcp-server/saleor-client", () => ({
+vi.mock("@/lib/commerce/saleor/client", () => ({
 	getDefaultChannel: () => "default-channel",
 	saleorQuery: vi.fn(),
 }));
 
-import { saleorQuery } from "@/mcp-server/saleor-client";
-import { registerSearchTools } from "@/mcp-server/tools/search";
-import { registerCategoryTools } from "@/mcp-server/tools/categories";
-import { registerCollectionTools } from "@/mcp-server/tools/collections";
-import { registerProductTools } from "@/mcp-server/tools/products";
-import { registerCartPreviewTools } from "@/mcp-server/tools/cart-preview";
-import { registerCheckoutTools } from "@/mcp-server/tools/checkout";
-import { registerCheckoutSummaryTools } from "@/mcp-server/tools/checkout-summary";
-import { registerOrderReceiptTools } from "@/mcp-server/tools/order-receipt";
+import { saleorQuery } from "@/lib/commerce/saleor/client";
+import { registerSearchTools } from "@/lib/channels/mcp/tools/search";
+import { registerCategoryTools } from "@/lib/channels/mcp/tools/categories";
+import { registerCollectionTools } from "@/lib/channels/mcp/tools/collections";
+import { registerProductTools } from "@/lib/channels/mcp/tools/products";
+import { registerCartPreviewTools } from "@/lib/channels/mcp/tools/cart-preview";
+import { registerCheckoutTools } from "@/lib/channels/mcp/tools/checkout";
+import { registerCheckoutSummaryTools } from "@/lib/channels/mcp/tools/checkout-summary";
+import { registerOrderReceiptTools } from "@/lib/channels/mcp/tools/order-receipt";
 import {
 	mapCheckoutToCartPreview,
 	mapCheckoutToCartPreviewFull,
-} from "@/mcp-server/apps/cart-preview-mapper";
+} from "@/lib/channels/mcp/apps/cart-preview-mapper";
 import {
 	mapCheckoutToCheckoutSummary,
 	mapCheckoutToCheckoutSummaryFull,
-} from "@/mcp-server/apps/checkout-summary-mapper";
-import { mapOrderToOrderReceipt, mapOrderToOrderReceiptFull } from "@/mcp-server/apps/order-receipt-mapper";
-import type { SaleorCheckout } from "@/lib/protocols/shared/checkout-queries";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+} from "@/lib/channels/mcp/apps/checkout-summary-mapper";
+import {
+	mapOrderToOrderReceipt,
+	mapOrderToOrderReceiptFull,
+} from "@/lib/channels/mcp/apps/order-receipt-mapper";
+import type { SaleorCheckout } from "@/lib/commerce/saleor/checkout.queries";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 interface CapturedCall {
 	method: "tool" | "registerTool";
@@ -115,7 +118,7 @@ describe("F4 catalog tools — _meta.ui wiring", () => {
 
 		const entry = calls.find((c) => c.name === "list_categories");
 		expect(entry).toBeDefined();
-		expect(entry!.method).toBe("tool");
+		expect(entry!.method).toBe("registerTool");
 		expect(entry!.config._meta?.ui).toBeUndefined();
 	});
 
@@ -125,7 +128,7 @@ describe("F4 catalog tools — _meta.ui wiring", () => {
 
 		const entry = calls.find((c) => c.name === "get_collections");
 		expect(entry).toBeDefined();
-		expect(entry!.method).toBe("tool");
+		expect(entry!.method).toBe("registerTool");
 		expect(entry!.config._meta?.ui).toBeUndefined();
 	});
 
@@ -321,8 +324,8 @@ describe("F6 cart-preview mapper — model vs full payload split (threat-model �
 		const entry = calls.find((c) => c.name === "update_cart_line")!;
 		const schema = entry.config.inputSchema as Record<string, unknown>;
 		const keys = Object.keys(schema);
-		// IDs + quantity + optional api_key only — no email/phone/address fields
-		expect(new Set(keys)).toEqual(new Set(["checkout_id", "line_id", "quantity", "api_key"]));
+		// IDs + quantity only — no credentials, no email/phone/address fields
+		expect(new Set(keys)).toEqual(new Set(["checkout_id", "line_id", "quantity"]));
 		expect(keys).not.toContain("email");
 		expect(keys).not.toContain("shipping_address");
 		expect(keys).not.toContain("billing_address");
@@ -627,6 +630,36 @@ describe("F4 catalog tools — wrapAsData delimiter on text content", () => {
 		};
 		expect(parsed.mode).toBe("single");
 		expect(parsed.product.slug).toBe("cosmic-mug");
+	});
+
+	it("get_product_detail on the public endpoint marks the cart unavailable (no create_checkout there)", async () => {
+		vi.mocked(saleorQuery).mockResolvedValueOnce({
+			ok: true,
+			data: {
+				product: {
+					id: "p1",
+					name: "Cosmic Mug",
+					slug: "cosmic-mug",
+					description: null,
+					isAvailable: true,
+					category: null,
+					productType: { name: "Drinkware" },
+					pricing: null,
+					media: [],
+					variants: [],
+					attributes: [],
+				},
+			},
+		});
+		const { server, calls } = createCapturingServer();
+		registerProductTools(server as never, { cartAvailable: false });
+		const entry = calls.find((c) => c.name === "get_product_detail")!;
+		const result = await entry.handler({ slug: "cosmic-mug", channel: "default-channel" });
+		const inner = result.content[0]!.text.replace(/^=== BEGIN PRODUCT-DETAIL [^\n]*\n/, "").replace(
+			/\n=== END PRODUCT-DETAIL ===$/,
+			"",
+		);
+		expect((JSON.parse(inner) as { cartAvailable?: boolean }).cartAvailable).toBe(false);
 	});
 
 	it("get_product_detail strips prompt-injection vectors from the description", async () => {

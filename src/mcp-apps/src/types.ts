@@ -4,7 +4,7 @@
  * F2 introduced the umbrella `AppPayload` constraint so the bridge stays
  * typed. F4 adds the first real payload shapes — `ProductCardPayload` +
  * `ProductListPayload` — shared verbatim between the server-side mappers
- * (`src/mcp-server/tools/search.ts`, `categories.ts`) and the client-side
+ * (`src/lib/channels/mcp/tools/search.ts`, `categories.ts`) and the client-side
  * components (`src/mcp-apps/src/components/ProductCard.tsx`, `ProductList.tsx`).
  *
  * F5–F7 will fill in `ProductDetailPayload`, `CartPreviewPayload`,
@@ -94,7 +94,15 @@ export interface ProductFull {
  * `mode` and picks the renderer.
  */
 export type ProductDetailPayload =
-	| { mode: "single"; product: ProductFull }
+	| {
+			mode: "single";
+			product: ProductFull;
+			/**
+			 * False on the public `/mcp` endpoint, which has no cart tools: the
+			 * view then hides the add-to-cart button. Absent means available.
+			 */
+			cartAvailable?: boolean;
+	  }
 	| { mode: "compare"; products: ProductFull[] };
 
 /**
@@ -249,13 +257,17 @@ export interface OrderReceiptPayload {
 	number: string;
 	status: string;
 	statusDisplay: string;
-	currency: string;
-	total: number;
+	/** null when the order was created but could not be re-read (complete_checkout fallback). */
+	currency: string | null;
+	/** null when the order was created but could not be re-read (complete_checkout fallback). */
+	total: number | null;
 	isPaid: boolean;
 }
 
 /** App-only — full lines + totals + addresses + buyer email. */
 export interface OrderReceiptFullPayload extends OrderReceiptPayload {
+	currency: string;
+	total: number;
 	created: string;
 	deliveryMethod: string | null;
 	lines: OrderLineSummary[];

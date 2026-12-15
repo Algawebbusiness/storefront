@@ -394,7 +394,15 @@
 		"email": "Email",
 		"password": "Password",
 		"signInAuthorize": "Sign in & Authorize",
-		"byAuthorizing": "By authorizing, you allow {client} to access the permissions listed above."
+		"byAuthorizing": "By authorizing, you allow {client} to access the permissions listed above.",
+		"unverifiedApp": "Unverified app",
+		"statedName": "It calls itself “{name}”. The store has not verified this name or logo.",
+		"publishedBy": "Its description is published on {host}. Only that domain is confirmed.",
+		"clientIdUrl": "Identifier (the address its description was read from):",
+		"redirectsTo": "After you approve, the access goes to",
+		"deviceApp": "an app on this computer ({target})",
+		"deviceWarning": "The domain above cannot confirm which app on this computer receives the access. Continue only if you started this sign-in yourself just now.",
+		"otherDomainWarning": "The access goes to {target}, not to {host} itself. Continue only if you expect that."
 	},
 	"pagination": {
 		"previous": "Previous",

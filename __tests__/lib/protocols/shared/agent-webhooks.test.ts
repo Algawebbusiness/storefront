@@ -1,7 +1,8 @@
 /**
  * Unit tests for notifyAgent (Phase C3).
  *
- * Stubs `fetch` and uses a no-op sleep so retries run instantly. Verifies:
+ * Stubs the SSRF-safe `safeFetch` transport (SEC-05) and uses a no-op sleep so
+ * retries run instantly. Verifies:
  *   - happy path: one attempt, signed headers, audit log.
  *   - retry until success.
  *   - exhaustion after max_attempts.
@@ -9,9 +10,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
+import { notifyAgent } from "@/lib/channels/shared/agent-webhooks";
+import { publishedSigningKeys } from "@/lib/channels/shared/signing";
+import { verifyMessage } from "@/lib/http/http-signatures";
 
-const fetchSpy = vi.spyOn(globalThis, "fetch");
+const fetchSpy = vi.fn<(url: string, init?: unknown) => Promise<Response>>();
+vi.mock("@/lib/commerce/identity/outbound-fetch", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/commerce/identity/outbound-fetch")>()),
+	safeFetch: (url: string, init?: unknown) => fetchSpy(url, init),
+}));
 
 describe("notifyAgent", () => {
 	let logSpy: ReturnType<typeof vi.spyOn>;
@@ -44,11 +51,22 @@ describe("notifyAgent", () => {
 		expect(out.attempts).toBe(1);
 		expect(fetchSpy).toHaveBeenCalledOnce();
 		const call = fetchSpy.mock.calls[0]!;
-		const init = call[1] as RequestInit;
-		const headers = init.headers as Record<string, string>;
-		expect(headers["UCP-Event-Type"]).toBe("return.refunded");
-		expect(headers["UCP-Signature"]).toMatch(/^keyid=".+",alg="ed25519",sig=".+"$/);
+		const init = call[1] as { method: string; headers: Record<string, string>; body: string };
+		const headers = init.headers;
+		expect(headers["ucp-event-type"]).toBe("return.refunded");
+		expect(headers["ucp-agent"]).toMatch(/^profile="https?:\/\/.+\/\.well-known\/ucp"$/);
+		expect(headers["ucp-signature"]).toBeUndefined();
 		expect(init.method).toBe("POST");
+		// RFC 9421: verifiable with the key from our published keys[].
+		const verified = await verifyMessage(
+			{ kind: "request", method: "POST", url: call[0], headers: new Headers(headers) },
+			{
+				keys: await publishedSigningKeys(),
+				body: init.body,
+				required: ["@method", "@authority", "@path", "ucp-agent", "content-digest", "content-type"],
+			},
+		);
+		expect(verified.ok).toBe(true);
 
 		// Audit log line emitted
 		const auditLine = logSpy.mock.calls.find(
@@ -97,5 +115,15 @@ describe("notifyAgent", () => {
 
 		expect(out.delivered).toBe(true);
 		expect(out.attempts).toBe(2);
+	});
+
+	it("does not retry (or connect) when the URL is blocked as internal", async () => {
+		const out = await notifyAgent("https://[::ffff:169.254.169.254]/hook", event, {
+			sleepMs: async () => {},
+		});
+		expect(out.delivered).toBe(false);
+		expect(out.attempts).toBe(0);
+		expect(out.last_error).toMatch(/blocked/);
+		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 });

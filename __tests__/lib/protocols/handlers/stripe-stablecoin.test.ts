@@ -3,8 +3,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPaymentHandlersForProfile } from "@/lib/protocols/shared/payment-handlers";
-import "@/lib/protocols/handlers/stripe-stablecoin";
+import { buildPaymentHandlersForProfile } from "@/lib/channels/shared/payment-handlers";
+import "@/lib/channels/handlers/stripe-stablecoin";
 
 describe("stripe-stablecoin handler", () => {
 	afterEach(() => {
@@ -24,10 +24,7 @@ describe("stripe-stablecoin handler", () => {
 		const out = buildPaymentHandlersForProfile();
 		expect(out["com.stripe.stablecoin"]).toHaveLength(1);
 		const entry = out["com.stripe.stablecoin"]![0]!;
-		expect(entry.config.available_payment_instruments).toEqual([
-			"stablecoin.usdc",
-			"stablecoin.usdg",
-		]);
+		expect(entry.config.available_payment_instruments).toEqual(["stablecoin.usdc", "stablecoin.usdg"]);
 		expect(entry.config.supported_chains).toEqual(["ethereum", "solana"]);
 		expect(entry.config.publishable_key).toBe("pk_test");
 	});

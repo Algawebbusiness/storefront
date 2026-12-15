@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { sanitizeAndWrap, sanitizeForLlm, unwrapAsData, wrapAsData } from "@/mcp-server/apps/sanitize";
+import { sanitizeAndWrap, sanitizeForLlm, unwrapAsData, wrapAsData } from "@/lib/channels/mcp/apps/sanitize";
 
 describe("sanitizeForLlm", () => {
 	it("returns empty for falsy / empty inputs", () => {

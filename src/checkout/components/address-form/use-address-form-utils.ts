@@ -38,13 +38,7 @@ export const addressFieldMessages: Record<AddressFieldLabel, string> = {
 };
 
 export type LocalizedAddressFieldLabel =
-	| "province"
-	| "district"
-	| "state"
-	| "zip"
-	| "postal"
-	| "postTown"
-	| "prefecture";
+	"province" | "district" | "state" | "zip" | "postal" | "postTown" | "prefecture";
 export const localizedAddressFieldMessages: Record<LocalizedAddressFieldLabel, string> = {
 	province: "Province",
 	district: "District",

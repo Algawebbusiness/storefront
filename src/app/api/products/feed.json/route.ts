@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/seo";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -166,9 +167,7 @@ function mapProduct(node: ProductNode, baseUrl: string, channel: string) {
 				{} as Record<string, string>,
 			),
 		})),
-		images: node.media
-			.filter((m) => m.type === "IMAGE")
-			.map((m) => ({ url: m.url, alt: m.alt })),
+		images: node.media.filter((m) => m.type === "IMAGE").map((m) => ({ url: m.url, alt: m.alt })),
 		attributes: node.attributes.reduce(
 			(acc, a) => {
 				acc[a.attribute.slug] = a.values.map((v) => v.name);
@@ -184,26 +183,11 @@ export async function GET() {
 	const baseUrl = getBaseUrl();
 	const channel = DEFAULT_CHANNEL;
 
-	const allProducts: ProductNode[] = [];
-	let after: string | null = null;
-	let hasNextPage = true;
-
-	while (hasNextPage) {
-		const data: FeedQueryData | null = await fetchQuery<FeedQueryData>(PRODUCTS_QUERY, {
-			channel,
-			first: 100,
-			after,
-		});
-
-		if (!data) break;
-
-		for (const edge of data.products.edges) {
-			allProducts.push(edge.node);
-		}
-
-		hasNextPage = data.products.pageInfo.hasNextPage;
-		after = data.products.pageInfo.endCursor;
-	}
+	const allProducts: ProductNode[] = await collectCatalog(
+		async (after) =>
+			(await fetchQuery<FeedQueryData>(PRODUCTS_QUERY, { channel, first: 100, after }))?.products ?? null,
+		{ label: "products/feed.json" },
+	);
 
 	const feed = allProducts.map((p) => mapProduct(p, baseUrl, channel));
 

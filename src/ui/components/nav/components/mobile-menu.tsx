@@ -51,7 +51,7 @@ export const MobileMenu = ({ children }: Props) => {
 				<nav className="flex-1 overflow-y-auto">
 					<MobileMenuContext.Provider value={{ close }}>
 						<ul
-							className="flex flex-col whitespace-nowrap p-4 [&>*:nth-child(n+2)]:border-t [&>*:nth-child(n+2)]:border-border [&>li]:py-3"
+							className="flex flex-col p-4 whitespace-nowrap [&>*:nth-child(n+2)]:border-t [&>*:nth-child(n+2)]:border-border [&>li]:py-3"
 							id="mobile-menu"
 							onClick={(e) => {
 								// Close menu when a link is clicked

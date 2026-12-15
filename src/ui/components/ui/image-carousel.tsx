@@ -64,8 +64,13 @@ export function ImageCarousel({
 
 	// Reset to first image when images array changes (e.g., variant switch)
 	const imagesKey = images.map((img) => img.url).join(",");
-	React.useEffect(() => {
+	const [prevImagesKey, setPrevImagesKey] = React.useState(imagesKey);
+	if (prevImagesKey !== imagesKey) {
+		// Adjust state during render (no extra effect pass / cascading render).
+		setPrevImagesKey(imagesKey);
 		setSelectedIndex(0);
+	}
+	React.useEffect(() => {
 		api?.scrollTo(0, true); // true = instant scroll (no animation)
 	}, [imagesKey, api]);
 
@@ -95,7 +100,7 @@ export function ImageCarousel({
 	// Handle empty images (after hooks to satisfy rules of hooks)
 	if (!images.length) {
 		return (
-			<div className="flex aspect-[4/5] w-full items-center justify-center rounded-lg bg-secondary">
+			<div className="flex aspect-4/5 w-full items-center justify-center rounded-lg bg-secondary">
 				<span className="text-muted-foreground">No image available</span>
 			</div>
 		);
@@ -112,12 +117,12 @@ export function ImageCarousel({
 				}}
 				className="group w-full"
 			>
-				<div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-secondary">
+				<div className="relative aspect-4/5 w-full overflow-hidden rounded-lg bg-secondary">
 					<CarouselContent className="ml-0">
 						{images.map((image, index) => (
 							<CarouselItem key={image.url} className="pl-0">
 								<div
-									className={cn("relative aspect-[4/5] w-full", onImageClick && "cursor-pointer")}
+									className={cn("relative aspect-4/5 w-full", onImageClick && "cursor-pointer")}
 									onClick={() => onImageClick?.(index)}
 								>
 									<Image
@@ -139,14 +144,14 @@ export function ImageCarousel({
 							<CarouselPrevious
 								variant="ghost"
 								className={cn(
-									"left-4 hidden border border-border bg-background opacity-0 shadow-md transition-opacity hover:bg-accent group-hover:opacity-100 md:flex",
+									"left-4 hidden border border-border bg-background opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:bg-accent md:flex",
 									"disabled:opacity-0",
 								)}
 							/>
 							<CarouselNext
 								variant="ghost"
 								className={cn(
-									"right-4 hidden border border-border bg-background opacity-0 shadow-md transition-opacity hover:bg-accent group-hover:opacity-100 md:flex",
+									"right-4 hidden border border-border bg-background opacity-0 shadow-md transition-opacity group-hover:opacity-100 hover:bg-accent md:flex",
 									"disabled:opacity-0",
 								)}
 							/>
@@ -167,7 +172,7 @@ export function ImageCarousel({
 							key={image.url}
 							onClick={() => scrollToImage(index)}
 							className={cn(
-								"relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-md transition-all",
+								"relative h-20 w-20 shrink-0 overflow-hidden rounded-md transition-all",
 								selectedIndex === index
 									? "ring-2 ring-foreground ring-offset-2 ring-offset-background"
 									: "opacity-60 hover:opacity-100",

@@ -1,13 +1,6 @@
 "use client";
 import { ErrorBoundary } from "react-error-boundary";
-import {
-	type Client,
-	Provider as UrqlProvider,
-	cacheExchange,
-	createClient,
-	dedupExchange,
-	fetchExchange,
-} from "urql";
+import { type Client, Provider as UrqlProvider, cacheExchange, createClient, fetchExchange } from "urql";
 
 import { useAuthChange, useSaleorAuthContext } from "@saleor/auth-sdk/react";
 import { useState } from "react";
@@ -25,7 +18,7 @@ export const Root = ({ saleorApiUrl }: { saleorApiUrl: string }) => {
 		// Build fetch chain: auth -> (monitor with chaos) -> retry -> actual fetch
 		// Chaos is inside retry so failures get retried (tests retry behavior)
 		const authFetch = (input: RequestInfo | URL, init?: RequestInit) =>
-			saleorAuthClient.fetchWithAuth(input as NodeJS.fetch.RequestInfo, init);
+			saleorAuthClient.fetchWithAuth(input as Parameters<typeof fetch>[0], init);
 
 		const monitoredFetch =
 			process.env.NODE_ENV === "development" ? createMonitoredFetch(authFetch, "checkout") : authFetch;
@@ -38,11 +31,12 @@ export const Root = ({ saleorApiUrl }: { saleorApiUrl: string }) => {
 			requestPolicy: "cache-first",
 			// Type assertion needed due to urql's overloaded fetch type
 			fetch: finalFetch as typeof fetch,
-			exchanges: [dedupExchange, cacheExchange, fetchExchange],
+			exchanges: [cacheExchange, fetchExchange],
 		});
 	};
 
-	const [urqlClient, setUrqlClient] = useState<Client>(makeUrqlClient());
+	// Lazy initialiser: build the client once, not on every render (PERF-04).
+	const [urqlClient, setUrqlClient] = useState<Client>(() => makeUrqlClient());
 	useAuthChange({
 		saleorApiUrl,
 		onSignedOut: () => setUrqlClient(makeUrqlClient()),

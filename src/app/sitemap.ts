@@ -1,5 +1,6 @@
 import { type MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/seo";
+import { collectCatalog } from "@/lib/commerce/services/catalog";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "default-channel";
@@ -98,28 +99,17 @@ const PAGES_QUERY = `
 `;
 
 async function getAllProducts(): Promise<Array<{ slug: string; updatedAt: string }>> {
-	const products: Array<{ slug: string; updatedAt: string }> = [];
-	let after: string | null = null;
-	let hasNextPage = true;
-
-	while (hasNextPage) {
-		const data: SitemapProductsData | null = await sitemapQuery<SitemapProductsData>(PRODUCTS_QUERY, {
-			channel: DEFAULT_CHANNEL,
-			first: 100,
-			after,
-		});
-
-		if (!data) break;
-
-		for (const edge of data.products.edges) {
-			products.push(edge.node);
-		}
-
-		hasNextPage = data.products.pageInfo.hasNextPage;
-		after = data.products.pageInfo.endCursor;
-	}
-
-	return products;
+	return collectCatalog(
+		async (after) =>
+			(
+				await sitemapQuery<SitemapProductsData>(PRODUCTS_QUERY, {
+					channel: DEFAULT_CHANNEL,
+					first: 100,
+					after,
+				})
+			)?.products ?? null,
+		{ label: "sitemap products" },
+	);
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

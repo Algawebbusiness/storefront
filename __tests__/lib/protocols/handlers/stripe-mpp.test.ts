@@ -3,8 +3,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPaymentHandlersForProfile } from "@/lib/protocols/shared/payment-handlers";
-import "@/lib/protocols/handlers/stripe-mpp";
+import { buildPaymentHandlersForProfile } from "@/lib/channels/shared/payment-handlers";
+import "@/lib/channels/handlers/stripe-mpp";
 
 describe("stripe-mpp handler", () => {
 	afterEach(() => {

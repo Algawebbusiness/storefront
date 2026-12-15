@@ -43,10 +43,10 @@ export function ColorSwatchOption({ option, isSelected, onSelect, isPending }: O
 				aria-disabled={isOutOfStock || isPending}
 				className={cn(
 					"relative h-12 w-12 rounded-full transition-all",
-					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+					"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
 					isSelected
 						? "ring-2 ring-foreground ring-offset-[3px] ring-offset-background"
-						: "hover:ring-foreground/50 ring-1 ring-border",
+						: "ring-1 ring-border hover:ring-foreground/50",
 					isIncompatible && "opacity-50",
 					isOutOfStock && "cursor-not-allowed",
 				)}
@@ -76,7 +76,7 @@ export function ColorSwatchOption({ option, isSelected, onSelect, isPending }: O
 			</button>
 			{hasDiscount && (
 				<span
-					className="pointer-events-none absolute -bottom-2 -right-1 rounded-full border border-destructive bg-background px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
+					className="pointer-events-none absolute -right-1 -bottom-2 rounded-full border border-destructive bg-background px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
 					aria-hidden="true"
 				>
 					-{option.discountPercent}%

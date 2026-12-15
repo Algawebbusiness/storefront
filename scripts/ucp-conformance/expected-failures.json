@@ -1,0 +1,17 @@
+{
+	"2026-08-25": {
+		"common.payments.card_credential_test.CardCredentialTest.test_card_credential_payment": "Deliberate: raw card credentials (FPAN) are refused; only tokenized credentials ($.payment.instruments[].credential.token) are accepted, so card data never touches the storefront (PCI scope).",
+		"common.payments.token_binding_test.TokenBindingTest.test_token_binding_completion": "Suite gap: completes a checkout that never set buyer.email; Saleor requires an email to place an order, so the reply is the spec-valid requires_buyer_input message missing $.buyer.email.",
+		"shopping.checkout.lifecycle_test.CheckoutLifecycleTest.test_update_checkout": "Saleor normalizes addresses (i18naddress): the city comes back upper-cased (\"BEVERLY HILLS\"), the suite compares it verbatim.",
+		"shopping.discount.discount_test.DiscountTest.test_multiple_discounts_accepted": "Saleor applies one voucher per checkout; extra codes are rejected with the spec's discount_code_combination_disallowed warning.",
+		"shopping.fulfillment.structure_test.FulfillmentStructureTest.test_default_config_single_group_per_method": "Partial destinations (country + postal code only) are rejected with invalid_input: Saleor needs a full shipping address (street, locality, postal code, country) to quote shipping methods. Open decision."
+	},
+	"2026-04-08": {
+		"common.payments.card_credential_test.CardCredentialTest.test_card_credential_payment": "Deliberate: raw card credentials (FPAN) are refused; only tokenized credentials ($.payment.instruments[].credential.token) are accepted, so card data never touches the storefront (PCI scope).",
+		"common.payments.token_binding_test.TokenBindingTest.test_token_binding_completion": "Suite gap: completes a checkout that never set buyer.email; Saleor requires an email to place an order, so the reply is the spec-valid requires_buyer_input message missing $.buyer.email.",
+		"core.protocol_test.ProtocolTest.test_discovery": "Suite gap: test_discovery always reads /.well-known/ucp (it ignores --discovery_url) and expects its version to equal ucp_version. The root profile is 2026-08-25 and lists 2026-04-08 in supported_versions, whose leaf profile is what a 2026-04-08 platform reads (overview, version discovery).",
+		"shopping.checkout.lifecycle_test.CheckoutLifecycleTest.test_update_checkout": "Saleor normalizes addresses (i18naddress): the city comes back upper-cased (\"BEVERLY HILLS\"), the suite compares it verbatim.",
+		"shopping.discount.discount_test.DiscountTest.test_multiple_discounts_accepted": "Saleor applies one voucher per checkout; extra codes are rejected with the spec's discount_code_combination_disallowed warning.",
+		"shopping.fulfillment.structure_test.FulfillmentStructureTest.test_default_config_single_group_per_method": "Partial destinations (country + postal code only) are rejected with invalid_input: Saleor needs a full shipping address (street, locality, postal code, country) to quote shipping methods. Open decision."
+	}
+}

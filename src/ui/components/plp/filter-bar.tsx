@@ -132,8 +132,8 @@ export function FilterBar({
 											{/* Mobile Category Filter */}
 											{categoryOptions.length > 0 && onCategoryToggle && (
 												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-											{t("category")}
+													<h3 className="mb-4 text-sm font-medium tracking-wide text-muted-foreground uppercase">
+														{t("category")}
 													</h3>
 													<div className="space-y-3">
 														{categoryOptions.map((category) => {
@@ -164,8 +164,8 @@ export function FilterBar({
 											{/* Mobile Color Filter */}
 											{colorOptions.length > 0 && onColorToggle && (
 												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-											{t("color")}
+													<h3 className="mb-4 text-sm font-medium tracking-wide text-muted-foreground uppercase">
+														{t("color")}
 													</h3>
 													<div className="space-y-3">
 														{colorOptions.map((color) => {
@@ -203,8 +203,8 @@ export function FilterBar({
 											{/* Mobile Size Filter */}
 											{sizeOptions.length > 0 && onSizeToggle && (
 												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-											{t("size")}
+													<h3 className="mb-4 text-sm font-medium tracking-wide text-muted-foreground uppercase">
+														{t("size")}
 													</h3>
 													<div className="flex flex-wrap gap-2">
 														{sizeOptions.map((size) => {
@@ -230,8 +230,8 @@ export function FilterBar({
 											{/* Mobile Price Filter */}
 											{priceRanges.length > 0 && onPriceRangeChange && (
 												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-											{t("price")}
+													<h3 className="mb-4 text-sm font-medium tracking-wide text-muted-foreground uppercase">
+														{t("price")}
 													</h3>
 													<div className="space-y-3">
 														{priceRanges.map((range) => {
@@ -466,7 +466,7 @@ export function FilterBar({
 								{filter.value}
 								<button
 									onClick={() => onRemoveFilter(filter.key, filter.value)}
-									className="hover:bg-background/50 ml-0.5 rounded-full p-0.5 transition-colors"
+									className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-background/50"
 								>
 									<X className="h-3 w-3" />
 									<span className="sr-only">{t("removeFilter", { value: filter.value })}</span>

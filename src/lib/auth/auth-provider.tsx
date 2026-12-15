@@ -4,14 +4,7 @@ import { SaleorAuthProvider, useAuthChange } from "@saleor/auth-sdk/react";
 import { invariant } from "ts-invariant";
 import { createSaleorAuthClient } from "@saleor/auth-sdk";
 import { useState, type ReactNode } from "react";
-import {
-	type Client,
-	Provider as UrqlProvider,
-	cacheExchange,
-	createClient,
-	dedupExchange,
-	fetchExchange,
-} from "urql";
+import { type Client, Provider as UrqlProvider, cacheExchange, createClient, fetchExchange } from "urql";
 import { withRetry } from "@/lib/fetch-retry";
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, encodeCookieName } from "./constants";
 
@@ -69,14 +62,14 @@ export const saleorAuthClient = createSaleorAuthClient({
 
 const makeUrqlClient = () => {
 	const authFetch = (input: RequestInfo | URL, init?: RequestInit) =>
-		saleorAuthClient.fetchWithAuth(input as NodeJS.fetch.RequestInfo, init);
+		saleorAuthClient.fetchWithAuth(input as Parameters<typeof fetch>[0], init);
 
 	return createClient({
 		url: saleorApiUrl,
 		suspense: true,
 		requestPolicy: "cache-first",
 		fetch: withRetry(authFetch) as typeof fetch,
-		exchanges: [dedupExchange, cacheExchange, fetchExchange],
+		exchanges: [cacheExchange, fetchExchange],
 	});
 };
 

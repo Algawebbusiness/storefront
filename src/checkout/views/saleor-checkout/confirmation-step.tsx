@@ -65,9 +65,9 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({ checkout }) => {
 
 			{/* Order Confirmation Card */}
 			<div className="overflow-hidden rounded-lg border border-border">
-				<div className="bg-secondary/50 border-b border-border p-4">
+				<div className="border-b border-border bg-secondary/50 p-4">
 					<h2 className="font-semibold">Your order is confirmed</h2>
-					<p className="mt-1 break-words text-sm text-muted-foreground">
+					<p className="mt-1 text-sm wrap-break-word text-muted-foreground">
 						You&apos;ll receive a confirmation email at {email}
 					</p>
 				</div>
@@ -78,7 +78,7 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({ checkout }) => {
 						<Mail className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
 						<div className="min-w-0 flex-1">
 							<p className="text-sm font-medium">Confirmation email sent</p>
-							<p className="break-words text-sm text-muted-foreground">{email}</p>
+							<p className="text-sm wrap-break-word text-muted-foreground">{email}</p>
 						</div>
 					</div>
 					{shippingAddress && (
@@ -86,7 +86,9 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({ checkout }) => {
 							<MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
 							<div className="min-w-0 flex-1">
 								<p className="text-sm font-medium">Shipping address</p>
-								<p className="break-words text-sm text-muted-foreground">{formatAddress(shippingAddress)}</p>
+								<p className="text-sm wrap-break-word text-muted-foreground">
+									{formatAddress(shippingAddress)}
+								</p>
 							</div>
 						</div>
 					)}
@@ -95,7 +97,9 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({ checkout }) => {
 							<CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
 							<div className="min-w-0 flex-1">
 								<p className="text-sm font-medium">Billing address</p>
-								<p className="break-words text-sm text-muted-foreground">{formatAddress(billingAddress)}</p>
+								<p className="text-sm wrap-break-word text-muted-foreground">
+									{formatAddress(billingAddress)}
+								</p>
 							</div>
 						</div>
 					)}

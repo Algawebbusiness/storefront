@@ -17,8 +17,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mcpAppsEnabled, registerAppTool } from "@/mcp-server/apps/feature-flag";
-import { registerToolPair } from "@/mcp-server/apps/paired-tools";
+import { mcpAppsEnabled, registerAppTool } from "@/lib/channels/mcp/apps/feature-flag";
+import { registerToolPair } from "@/lib/channels/mcp/apps/paired-tools";
 
 interface CapturedRegistration {
 	name: string;

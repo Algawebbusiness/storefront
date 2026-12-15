@@ -5,6 +5,8 @@
 	"trailingComma": "all",
 	"printWidth": 110,
 	"useTabs": true,
-	"plugins": ["prettier-plugin-tailwindcss"],
-	"tailwindConfig": "./tailwind.config.cjs"
+	"plugins": [
+		"prettier-plugin-tailwindcss"
+	],
+	"tailwindStylesheet": "./src/app/globals.css"
 }

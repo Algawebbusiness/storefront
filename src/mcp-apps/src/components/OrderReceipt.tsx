@@ -21,7 +21,10 @@ export interface OrderReceiptProps {
 	onViewOrder?: (orderId: string) => void;
 }
 
-function fmtCurrency(amount: number, currency: string): string {
+function fmtCurrency(amount: number | null, currency: string | null): string {
+	// Unknown amount (order re-read failed after payment): never invent "$0.00".
+	if (amount === null || !Number.isFinite(amount)) return "—";
+	currency = currency ?? "";
 	try {
 		return new Intl.NumberFormat(undefined, {
 			style: "currency",
@@ -71,14 +74,14 @@ export function OrderReceipt({ payload, fullPayload, onViewOrder }: OrderReceipt
 										{l.variantName} · ×{l.quantity}
 									</span>
 								</div>
-								<span className="cl-line-total">{fmtCurrency(l.lineTotal, payload.currency)}</span>
+								<span className="cl-line-total">{fmtCurrency(l.lineTotal, fullPayload.currency)}</span>
 							</div>
 						))}
 					</div>
 				</>
 			)}
 
-			{fullPayload?.totals && <TotalsBlock totals={fullPayload.totals} currency={payload.currency} />}
+			{fullPayload?.totals && <TotalsBlock totals={fullPayload.totals} currency={fullPayload.currency} />}
 
 			{(fullPayload?.shipping_address || fullPayload?.billing_address) && (
 				<>

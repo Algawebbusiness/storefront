@@ -1,31 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { executeAuthenticatedGraphQL } from "@/lib/graphql";
-import { CheckoutDeleteLinesDocument } from "@/gql/graphql";
-import * as Checkout from "@/lib/checkout";
+import { setCurrentCartLineQuantity } from "@/lib/channels/storefront/session";
+import { isValidChannelSlug } from "@/lib/channels/storefront/http";
 
 type deleteLineFromCheckoutArgs = {
 	lineId: string;
-	checkoutId: string;
+	channel: string;
 };
 
-export const deleteLineFromCheckout = async ({ lineId, checkoutId }: deleteLineFromCheckoutArgs) => {
-	const result = await executeAuthenticatedGraphQL(CheckoutDeleteLinesDocument, {
-		variables: {
-			checkoutId,
-			lineIds: [lineId],
-		},
-		cache: "no-cache",
-	});
+/**
+ * Remove a line from the visitor's own cart (read from the cart cookie, never
+ * taken from the client). An emptied cart drops the cookie so the next visit
+ * starts fresh.
+ */
+export const deleteLineFromCheckout = async ({ lineId, channel }: deleteLineFromCheckoutArgs) => {
+	if (!isValidChannelSlug(channel)) return;
+	const result = await setCurrentCartLineQuantity(channel, { lineId, quantity: 0 });
+	if (!result.ok) console.error("Cart line removal failed:", result.error.kind);
 
-	// If cart is now empty, clear the checkout cookie to start fresh next time
-	if (result.ok) {
-		const checkout = result.data.checkoutLinesDelete?.checkout;
-		if (checkout && checkout.lines.length === 0) {
-			await Checkout.clearCheckoutCookie(checkout.channel.slug);
-		}
-	}
-
-	revalidatePath("/cart");
+	revalidatePath("/[channel]/(main)/cart", "page");
 };

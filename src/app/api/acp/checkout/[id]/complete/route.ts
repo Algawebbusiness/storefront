@@ -7,26 +7,19 @@
  *   payment_token: string   // Stripe shared payment token
  * }
  *
- * Runs the full guard chain via `withAcpRoute` (scope `checkout.complete`,
- * spending cap, rate limit, activity log) plus the B6 high-value approval gate
- * — previously this route bypassed all of them (audit Block 4).
+ * Runs the guard chain via `withAcpRoute` (scope `checkout.complete`, rate
+ * limit, activity log), then the shared `completeCheckout` core
+ * (ownership, approval gate, atomic spending-cap reservation, amount-pinned
+ * charge, completion) — the same path UCP uses (SEC-06).
  */
 
 import { NextResponse } from "next/server";
-import { withAcpRoute } from "@/lib/protocols/acp/route-handler";
-import { buildApprovalUrl, createPendingApproval, requiresApproval } from "@/lib/protocols/shared/approvals";
-import { acquireLock, releaseLock } from "@/lib/protocols/shared/idempotency";
-import { recordSpend } from "@/lib/protocols/shared/limits";
-import { saleorQuery } from "@/mcp-server/saleor-client";
-import { processStripePayment } from "@/lib/protocols/shared/payment";
-import { mapCheckoutToProtocol } from "@/lib/protocols/shared/checkout-mapper";
-import { ownsCheckout } from "@/lib/protocols/shared/ownership";
-import {
-	CHECKOUT_BY_ID_QUERY,
-	CHECKOUT_COMPLETE_MUTATION,
-	type CheckoutByIdData,
-	type CheckoutCompleteData,
-} from "@/lib/protocols/shared/checkout-queries";
+import { withAcpRoute } from "@/lib/channels/acp/route-handler";
+import { buildApprovalUrl } from "@/lib/commerce/identity/approvals";
+import { mapCheckoutToProtocol } from "@/lib/channels/shared/checkout-mapper";
+import { completeCheckout } from "@/lib/commerce/services/checkout-completion";
+import { canonicalToLegacyProtocolCheckout } from "@/lib/commerce/services/checkout";
+import { processStripePayment } from "@/lib/channels/shared/payment";
 
 interface CompleteAcpCheckoutBody {
 	payment_token: string;
@@ -36,18 +29,12 @@ interface CheckoutParams {
 	id: string;
 }
 
-async function fetchCheckoutTotalCents(id: string): Promise<number | null> {
-	const result = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-	if (!result.ok || !result.data.checkout) return null;
-	return Math.round(result.data.checkout.totalPrice.gross.amount * 100);
-}
-
 export const POST = withAcpRoute<CheckoutParams>(
 	{
 		action: "checkout.complete",
 		scope: "checkout.complete",
 		resourceId: (p) => p.id,
-		computeAmountCents: async (_auth, { id }) => fetchCheckoutTotalCents(id),
+		logRequestBody: false, // body carries the payment token (SEC-09)
 	},
 	async (_request, auth, { id }) => {
 		let body: CompleteAcpCheckoutBody;
@@ -67,103 +54,47 @@ export const POST = withAcpRoute<CheckoutParams>(
 			);
 		}
 
-		// Verify checkout exists
-		const fetchResult = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-		if (!fetchResult.ok) {
+		const paymentToken = body.payment_token;
+		const outcome = await completeCheckout({
+			checkoutId: id,
+			auth,
+			charge: (checkoutId, amount) => processStripePayment(checkoutId, paymentToken, "spt", amount),
+			...(auth.reportAmountCents ? { onAmount: auth.reportAmountCents } : {}),
+		});
+
+		if (outcome.kind === "error") {
 			return NextResponse.json(
-				{ error: { code: "server_error", message: fetchResult.error } },
-				{ status: 500 },
-			);
-		}
-		if (!fetchResult.data.checkout || !ownsCheckout(fetchResult.data.checkout, auth)) {
-			// SECURITY (IDOR, CWE-639): only the owning agent/customer may complete
-			// (charge) this checkout. 404 to a non-owner so existence isn't leaked.
-			return NextResponse.json(
-				{ error: { code: "not_found", message: "Checkout session not found" } },
-				{ status: 404 },
+				{
+					error: {
+						code: outcome.code,
+						message: outcome.message,
+						...(outcome.transactionId ? { transaction_id: outcome.transactionId } : {}),
+					},
+				},
+				{ status: outcome.status },
 			);
 		}
 
-		// B6: high-value checkouts require merchant approval before paying.
-		const totalCents = Math.round(fetchResult.data.checkout.totalPrice.gross.amount * 100);
-		if (requiresApproval(totalCents)) {
-			const approval = await createPendingApproval({
-				agent_id: auth.agent.id,
-				action: "checkout.complete",
-				resource_id: id,
-				amount_cents: totalCents,
-				reason: `Cart total ${totalCents}¢ exceeds APPROVAL_THRESHOLD_CENTS`,
-			});
+		if (outcome.kind === "pending_approval") {
 			return NextResponse.json(
 				{
 					status: "pending_approval",
-					approval_id: approval.id,
-					approval_url: buildApprovalUrl(approval.id),
-					approval_expires_at: approval.expires_at,
+					approval_id: outcome.approval.id,
+					approval_url: buildApprovalUrl(outcome.approval.id),
+					approval_expires_at: outcome.approval.expires_at,
 				},
 				{ status: 202 },
 			);
 		}
 
-		// SECURITY (CWE-367): per-checkout lock so concurrent completes / retries
-		// can't double-charge. Released on failure (retryable), kept on success.
-		if (!(await acquireLock(`checkout-complete:${id}`))) {
-			return NextResponse.json(
-				{ error: { code: "conflict", message: "A completion for this checkout is already in progress" } },
-				{ status: 409 },
-			);
-		}
-
-		let completed = false;
-		try {
-			// Process Stripe payment
-			const paymentResult = await processStripePayment(id, body.payment_token);
-			if (!paymentResult.ok) {
-				return NextResponse.json(
-					{ error: { code: "payment_failed", message: paymentResult.error ?? "Payment processing failed" } },
-					{ status: 400 },
-				);
-			}
-
-			// Complete the checkout
-			const completeResult = await saleorQuery<CheckoutCompleteData>(CHECKOUT_COMPLETE_MUTATION, {
-				checkoutId: id,
-			});
-
-			if (!completeResult.ok) {
-				return NextResponse.json(
-					{ error: { code: "server_error", message: completeResult.error } },
-					{ status: 500 },
-				);
-			}
-
-			const completeData = completeResult.data.checkoutComplete;
-			if (completeData.errors.length > 0) {
-				return NextResponse.json(
-					{
-						error: { code: "checkout_error", message: completeData.errors.map((e) => e.message).join("; ") },
-					},
-					{ status: 400 },
-				);
-			}
-
-			completed = true;
-
-			// Record committed spend so per-day/month caps reflect real spend.
-			await recordSpend(auth.agent.id, totalCents);
-
-			// Re-fetch for final state
-			const finalFetch = await saleorQuery<CheckoutByIdData>(CHECKOUT_BY_ID_QUERY, { id });
-			const checkoutData = finalFetch.ok ? finalFetch.data.checkout : null;
-
-			return NextResponse.json({
-				checkout_session: checkoutData
-					? { ...mapCheckoutToProtocol(checkoutData), status: "completed" as const }
-					: { id, status: "completed" as const },
-				order: completeData.order ? { id: completeData.order.id, number: completeData.order.number } : null,
-			});
-		} finally {
-			if (!completed) await releaseLock(`checkout-complete:${id}`);
-		}
+		return NextResponse.json({
+			checkout_session: outcome.checkout
+				? {
+						...mapCheckoutToProtocol(canonicalToLegacyProtocolCheckout(outcome.checkout)),
+						status: "completed" as const,
+					}
+				: { id, status: "completed" as const },
+			order: outcome.order ? { id: outcome.order.id, number: outcome.order.number } : null,
+		});
 	},
 );

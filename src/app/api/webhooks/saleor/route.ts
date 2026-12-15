@@ -3,8 +3,15 @@
  *
  * POST /api/webhooks/saleor
  *
- * Handles ORDER_CREATED, ORDER_FULFILLED, ORDER_CANCELLED, ORDER_PAID events.
- * Verifies HMAC signature from Saleor-Signature header when SALEOR_WEBHOOK_SECRET is set.
+ * Handles ORDER_CREATED, ORDER_UPDATED, ORDER_FULFILLED, ORDER_CANCELLED,
+ * ORDER_EXPIRED, ORDER_PAID, ORDER_FULLY_PAID, ORDER_REFUNDED,
+ * ORDER_FULLY_REFUNDED and ORDER_RETURN_REQUESTED.
+ * Verifies the HMAC signature in the Saleor-Signature header (fails closed
+ * without SALEOR_WEBHOOK_SECRET).
+ *
+ * UCP order webhooks: every event but ORDER_CREATED sends the order's current
+ * snapshot to the platform subscribed at checkout completion (the completion
+ * itself sends "order created"), after this response.
  */
 
 import { createHmac, timingSafeEqual } from "crypto";
@@ -13,9 +20,11 @@ import {
 	contextToMetadataInput,
 	extractContextFromMetadata,
 	type SaleorMetadataItem,
-} from "@/lib/protocols/shared/context-mapper";
-import { notifyAgent } from "@/lib/protocols/shared/agent-webhooks";
-import { findPendingReturnForOrder, updateReturnStatus } from "@/lib/protocols/shared/return-mapper";
+} from "@/lib/channels/shared/context-mapper";
+import { runAfterResponse } from "@/lib/after-response";
+import { notifyAgent } from "@/lib/channels/shared/agent-webhooks";
+import { sendOrderEvent } from "@/lib/channels/ucp/order/webhooks";
+import { findPendingReturnForOrder, updateReturnStatus } from "@/lib/commerce/services/return-records";
 
 const SALEOR_API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL;
 const SALEOR_APP_TOKEN = process.env.SALEOR_APP_TOKEN;
@@ -119,13 +128,20 @@ function verifyWebhookSignature(body: string, signature: string, secret: string)
 }
 
 /** Known order event types */
-type OrderEvent =
-	| "ORDER_CREATED"
-	| "ORDER_FULFILLED"
-	| "ORDER_CANCELLED"
-	| "ORDER_PAID"
-	| "ORDER_REFUNDED"
-	| "ORDER_RETURN_REQUESTED";
+const ORDER_EVENTS = [
+	"ORDER_CREATED",
+	"ORDER_UPDATED",
+	"ORDER_FULFILLED",
+	"ORDER_CANCELLED",
+	"ORDER_EXPIRED",
+	"ORDER_PAID",
+	"ORDER_FULLY_PAID",
+	"ORDER_REFUNDED",
+	"ORDER_FULLY_REFUNDED",
+	"ORDER_RETURN_REQUESTED",
+] as const;
+
+type OrderEvent = (typeof ORDER_EVENTS)[number];
 
 interface WebhookPayload {
 	event?: string;
@@ -147,14 +163,7 @@ interface WebhookPayload {
 }
 
 function isKnownOrderEvent(event: string): event is OrderEvent {
-	return [
-		"ORDER_CREATED",
-		"ORDER_FULFILLED",
-		"ORDER_CANCELLED",
-		"ORDER_PAID",
-		"ORDER_REFUNDED",
-		"ORDER_RETURN_REQUESTED",
-	].includes(event);
+	return (ORDER_EVENTS as readonly string[]).includes(event);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -237,9 +246,9 @@ export async function POST(request: Request): Promise<Response> {
 		case "ORDER_REFUNDED":
 			console.log(`[Webhook/Saleor] ORDER_REFUNDED — order #${safeOrderNumber} (${safeOrderId})`);
 			if (orderData?.id) {
-				const pending = findPendingReturnForOrder(orderData.id);
+				const pending = await findPendingReturnForOrder(orderData.id);
 				if (pending) {
-					const updated = updateReturnStatus(pending.id, "refunded");
+					const updated = await updateReturnStatus(pending.id, "refunded");
 					console.log(`[Webhook/Saleor] return ${pending.id} → refunded (order ${safeOrderId})`);
 					// C3: push status to the agent's webhook if one was registered.
 					// Best-effort, fire-and-forget — we never block the Saleor
@@ -269,6 +278,18 @@ export async function POST(request: Request): Promise<Response> {
 			// but we log so the audit trail is complete.
 			console.log(`[Webhook/Saleor] ORDER_RETURN_REQUESTED — order #${safeOrderNumber} (${safeOrderId})`);
 			break;
+
+		default:
+			console.log(`[Webhook/Saleor] ${safeEvent} — order #${safeOrderNumber} (${safeOrderId})`);
+			break;
+	}
+
+	// UCP order webhooks (full snapshot). "Order created" is sent by the
+	// completion that placed the order, which also records the subscription.
+	if (eventType !== "ORDER_CREATED" && orderData?.id) {
+		const id = orderData.id;
+		const occurredAt = Math.floor(Date.now() / 1000);
+		runAfterResponse(`order webhook ${safeOrderId}`, () => sendOrderEvent(id, { occurredAt }));
 	}
 
 	return Response.json({

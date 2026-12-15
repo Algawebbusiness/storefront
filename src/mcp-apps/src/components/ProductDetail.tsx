@@ -47,9 +47,11 @@ function formatPrice(price: ProductFull["price"]): string {
 
 function SingleDetail({
 	product,
+	cartAvailable,
 	onAddToCart,
 }: {
 	product: ProductFull;
+	cartAvailable: boolean;
 	onAddToCart?: (variantId: string) => void;
 }) {
 	const firstAvailable = useMemo(
@@ -72,21 +74,23 @@ function SingleDetail({
 				</div>
 				<p className="pd-price">
 					{formatPrice(product.price)}
-					<span className={`pd-price__stock${product.inStock ? "" : " pd-price__stock--out"}`}>
+					<span className={`pd-price__stock${product.inStock ? "" : "pd-price__stock--out"}`}>
 						{product.inStock ? "In stock" : "Out of stock"}
 					</span>
 				</p>
 				{product.description && <div className="pd-description">{product.description}</div>}
 				<VariantSelector variants={product.variants} selectedId={selectedId} onChange={setSelectedId} />
 				<AttributeTable attributes={product.attributes} />
-				<button
-					type="button"
-					className="pd-cta"
-					disabled={!canAddToCart}
-					onClick={() => selectedId && onAddToCart?.(selectedId)}
-				>
-					{canAddToCart ? "Add to cart" : "Unavailable"}
-				</button>
+				{cartAvailable ? (
+					<button
+						type="button"
+						className="pd-cta"
+						disabled={!canAddToCart}
+						onClick={() => selectedId && onAddToCart?.(selectedId)}
+					>
+						{canAddToCart ? "Add to cart" : "Unavailable"}
+					</button>
+				) : null}
 			</div>
 		</div>
 	);
@@ -148,7 +152,13 @@ export function ProductDetail({ payload, onAddToCart, onSelectCompare }: Product
 		return <div className="pl-loading">Loading product…</div>;
 	}
 	if (payload.mode === "single") {
-		return <SingleDetail product={payload.product} onAddToCart={onAddToCart} />;
+		return (
+			<SingleDetail
+				product={payload.product}
+				cartAvailable={payload.cartAvailable !== false}
+				onAddToCart={onAddToCart}
+			/>
+		);
 	}
 	return <CompareGrid products={payload.products} onSelect={onSelectCompare} />;
 }

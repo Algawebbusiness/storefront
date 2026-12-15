@@ -16,10 +16,12 @@ export const useCustomerAttach = () => {
 	const [{ fetching }, customerAttach] = useCheckoutCustomerAttachMutation();
 
 	const checkoutId = checkout?.id;
-	const checkoutUserId = checkout?.user?.id;
 
-	// Skip if: already has user, not authenticated, still loading, or no checkout
-	const shouldSkip = !!checkoutUserId || !authenticated || fetchingCheckout || fetching || !checkoutId;
+	// CheckoutFragment does not select `checkout.user` (the field needs owner /
+	// staff permissions), so "already attached" is detected from Saleor's
+	// "cannot reassign" error below; useSafeMutationOnce keeps this to one call.
+	// Skip if: not authenticated, still loading, or no checkout
+	const shouldSkip = !authenticated || fetchingCheckout || fetching || !checkoutId;
 
 	useSafeMutationOnce(
 		customerAttach,

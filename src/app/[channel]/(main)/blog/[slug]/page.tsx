@@ -66,11 +66,12 @@ export default async function BlogPostPage(props: { params: Promise<{ slug: stri
 
 			{/* Cover image */}
 			{coverImage?.url && (
-				<div className="relative mb-8 aspect-[2/1] overflow-hidden rounded-xl bg-muted">
+				<div className="relative mb-8 aspect-2/1 overflow-hidden rounded-xl bg-muted">
 					<Image
 						src={getPayloadMediaUrl(coverImage.url)}
 						alt={coverImage.alt ?? post.title}
 						fill
+						sizes="(max-width: 768px) 100vw, 768px"
 						className="object-cover"
 						priority
 					/>

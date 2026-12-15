@@ -16,9 +16,9 @@ export default async function AccountOverviewPage() {
 		}),
 	]);
 
-	const orders = ordersResult.ok ? ordersResult.data.me?.orders?.edges ?? [] : [];
+	const orders = ordersResult.ok ? (ordersResult.data.me?.orders?.edges ?? []) : [];
 	const defaultAddress = user
-		? user.addresses.find((a) => a.id === user.defaultShippingAddress?.id) ?? user.addresses[0]
+		? (user.addresses.find((a) => a.id === user.defaultShippingAddress?.id) ?? user.addresses[0])
 		: null;
 
 	const displayName = user?.firstName || user?.email.split("@")[0] || "";

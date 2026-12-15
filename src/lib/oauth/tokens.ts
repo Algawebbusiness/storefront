@@ -44,6 +44,20 @@ export interface JwtPayload {
 	 * the agent platform behind them.
 	 */
 	agent_id?: string;
+	/**
+	 * RFC 8707 audience: the resource the token was issued for (e.g.
+	 * `https://shop.example/mcp/shop`). Absent on tokens requested without a
+	 * `resource` parameter; those are not accepted where an audience is required.
+	 */
+	aud?: string;
+	/**
+	 * Grant id: shared by every access and refresh token minted from one
+	 * authorization (kept across refresh rotation). Revoking any token of the
+	 * grant revokes all of them (UCP identity linking: revoking a refresh token
+	 * MUST invalidate the access tokens issued from it). Absent on tokens
+	 * minted before grants existed.
+	 */
+	gid?: string;
 	type: "access" | "refresh";
 	jti: string; // unique token ID (for refresh token rotation + server-side token lookup)
 	iat: number;
@@ -128,7 +142,7 @@ export function verifyJwt(token: string): JwtPayload | null {
 const SALEOR_AT_PREFIX = "oauth:saleor_at:";
 const SALEOR_RT_PREFIX = "oauth:saleor_rt:";
 
-export async function createTokenPair(params: {
+export interface TokenPairParams {
 	userId: string;
 	email: string;
 	scope: string;
@@ -137,21 +151,54 @@ export async function createTokenPair(params: {
 	saleorRefreshToken: string;
 	/** Phase B7: optional agent identity bound to this OAuth client. */
 	agentId?: string;
-}): Promise<{ access_token: string; refresh_token: string; expires_in: number }> {
+	/** RFC 8707 resource the token is bound to (`aud`). Kept across refreshes. */
+	audience?: string;
+	/** Grant the pair belongs to (`gid`); a refresh passes its token's grant. New grant when absent. */
+	grantId?: string;
+	/**
+	 * False for a client that did not register the refresh_token grant (a
+	 * metadata-document client may omit it): no refresh token is minted and
+	 * no Saleor refresh token is kept for it. Default true.
+	 */
+	issueRefreshToken?: boolean;
+}
+
+interface TokenPair {
+	access_token: string;
+	refresh_token: string;
+	expires_in: number;
+}
+
+export async function createTokenPair(
+	params: TokenPairParams & { issueRefreshToken?: true },
+): Promise<TokenPair>;
+export async function createTokenPair(
+	params: TokenPairParams,
+): Promise<Omit<TokenPair, "refresh_token"> & { refresh_token?: string }>;
+export async function createTokenPair(
+	params: TokenPairParams,
+): Promise<Omit<TokenPair, "refresh_token"> & { refresh_token?: string }> {
 	const basePayload = {
 		sub: params.userId,
 		email: params.email,
 		scope: params.scope,
 		client_id: params.clientId,
 		...(params.agentId ? { agent_id: params.agentId } : {}),
+		...(params.audience ? { aud: params.audience } : {}),
+		gid: params.grantId ?? randomBytes(16).toString("hex"),
 	};
 
 	const access = makeJwt({ ...basePayload, type: "access" as const }, ACCESS_TOKEN_TTL);
-	const refresh = makeJwt({ ...basePayload, type: "refresh" as const }, REFRESH_TOKEN_TTL);
 
 	// Bind the Saleor tokens to the OAuth tokens' jtis, server-side only.
 	const store = getStore();
 	await store.set(SALEOR_AT_PREFIX + access.jti, params.saleorToken, ACCESS_TOKEN_TTL);
+
+	if (params.issueRefreshToken === false) {
+		return { access_token: access.token, expires_in: ACCESS_TOKEN_TTL };
+	}
+
+	const refresh = makeJwt({ ...basePayload, type: "refresh" as const }, REFRESH_TOKEN_TTL);
 	await store.set(SALEOR_RT_PREFIX + refresh.jti, params.saleorRefreshToken, REFRESH_TOKEN_TTL);
 
 	return { access_token: access.token, refresh_token: refresh.token, expires_in: ACCESS_TOKEN_TTL };
@@ -192,4 +239,46 @@ export async function revokeRefreshToken(jti: string): Promise<void> {
 /** Check if a refresh token has been revoked. */
 export async function isRefreshTokenRevoked(jti: string): Promise<boolean> {
 	return (await getStore().get(REVOKED_PREFIX + jti)) !== null;
+}
+
+/**
+ * Revoked grants (`gid`). The marker gets the refresh-token TTL: every token
+ * of the grant that exists when it is revoked expires within that time, and
+ * the grant mints no new ones (the refresh grant checks the marker).
+ */
+const REVOKED_GRANT_PREFIX = "oauth:revoked-grant:";
+
+/** Revoke every token of a grant (RFC 7009 §2.1). */
+export async function revokeGrant(gid: string): Promise<void> {
+	await getStore().set(REVOKED_GRANT_PREFIX + gid, "1", REFRESH_TOKEN_TTL);
+}
+
+/**
+ * Whether a token's grant was revoked. Tokens without a grant id (minted
+ * before grants existed) only expire. Throws when the store is unavailable:
+ * callers fail closed.
+ */
+export async function isGrantRevoked(payload: Pick<JwtPayload, "gid">): Promise<boolean> {
+	if (!payload.gid) return false;
+	return (await getStore().get(REVOKED_GRANT_PREFIX + payload.gid)) !== null;
+}
+
+/**
+ * SEC-13: atomically redeem a single-use refresh token. Sets the revocation
+ * marker with SETNX, so of N concurrent refresh requests carrying the same
+ * token exactly one gets `true`; the rest (and any later replay, or a token
+ * already revoked via /oauth/revoke) get `false`.
+ */
+export async function claimRefreshToken(jti: string): Promise<boolean> {
+	return getStore().setnx(REVOKED_PREFIX + jti, "1", REFRESH_TOKEN_TTL);
+}
+
+/**
+ * Undo `claimRefreshToken` after a *transient* failure (Saleor unreachable),
+ * so the client can retry with the same refresh token. Safe against a
+ * concurrent /oauth/revoke: revocation also deletes the Saleor refresh-token
+ * binding, so a token whose marker was cleared here still cannot be redeemed.
+ */
+export async function releaseRefreshTokenClaim(jti: string): Promise<void> {
+	await getStore().del(REVOKED_PREFIX + jti);
 }

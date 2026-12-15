@@ -99,8 +99,8 @@ export function VariantNameSelector({
 								disabled={isOutOfStock}
 								aria-disabled={isOutOfStock}
 								className={cn(
-									"h-12 min-w-[4.5rem] rounded-lg border px-4 text-sm font-medium transition-all",
-									"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+									"h-12 min-w-18 rounded-lg border px-4 text-sm font-medium transition-all",
+									"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
 									isSelected
 										? "border-foreground bg-foreground text-background"
 										: "border-border bg-background text-foreground hover:border-foreground",
@@ -121,7 +121,7 @@ export function VariantNameSelector({
 							</button>
 							{discountPercent && !isOutOfStock && (
 								<span
-									className="pointer-events-none absolute -bottom-2 -right-1 rounded-full border border-destructive bg-background px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
+									className="pointer-events-none absolute -right-1 -bottom-2 rounded-full border border-destructive bg-background px-1.5 py-0.5 text-[10px] font-semibold text-destructive"
 									aria-hidden="true"
 								>
 									-{discountPercent}%

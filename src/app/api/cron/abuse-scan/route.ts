@@ -24,14 +24,12 @@
  * Output: JSON summary { scanned, flagged, suspended }.
  */
 
-import { detectAbuse, type AbuseFlag } from "@/lib/protocols/shared/abuse-detection";
-import type { AgentActivityEntry } from "@/lib/protocols/shared/agent-log";
+import { detectAbuse, type AbuseFlag } from "@/lib/commerce/identity/abuse-detection";
+import type { AgentActivityEntry } from "@/lib/commerce/identity/activity-log";
 import { timingSafeEqualStr } from "@/lib/timing-safe-equal";
 
 const CRON_SECRET = process.env.CRON_SECRET;
-const PAYLOAD_API_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL
-	? process.env.PAYLOAD_API_URL
-	: process.env.PAYLOAD_API_URL;
+const PAYLOAD_API_URL = process.env.PAYLOAD_API_URL;
 const PAYLOAD_API_KEY = process.env.PAYLOAD_API_KEY;
 const ABUSE_AUTO_SUSPEND_THRESHOLD = Number(process.env.ABUSE_AUTO_SUSPEND_THRESHOLD || 3);
 

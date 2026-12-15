@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:26-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -6,11 +6,10 @@ FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
-
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node 25+ no longer bundles corepack: install the pnpm version pinned in
+# package.json "packageManager".
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 RUN pnpm i --frozen-lockfile --prefer-offline
 
 # Rebuild the source code only when needed
@@ -31,11 +30,13 @@ ARG NEXT_PUBLIC_STOREFRONT_URL
 ENV NEXT_PUBLIC_STOREFRONT_URL=${NEXT_PUBLIC_STOREFRONT_URL}
 ARG NEXT_PUBLIC_DEFAULT_CHANNEL
 ENV NEXT_PUBLIC_DEFAULT_CHANNEL=${NEXT_PUBLIC_DEFAULT_CHANNEL}
+# next.config.js builds images.remotePatterns from these at BUILD time (QUAL-02)
+ARG NEXT_PUBLIC_MEDIA_CDN_ORIGIN
+ENV NEXT_PUBLIC_MEDIA_CDN_ORIGIN=${NEXT_PUBLIC_MEDIA_CDN_ORIGIN}
+ARG PAYLOAD_API_URL
+ENV PAYLOAD_API_URL=${PAYLOAD_API_URL}
 
-# Get PNPM version from package.json
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 
 RUN pnpm build
 
@@ -43,7 +44,7 @@ RUN pnpm build
 FROM base AS runner
 WORKDIR /app
 
-ENV NODE_ENV production
+ENV NODE_ENV=production
 # Uncomment the following line in case you want to disable telemetry during runtime.
 # ENV NEXT_TELEMETRY_DISABLED 1
 

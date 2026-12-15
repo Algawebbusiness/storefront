@@ -15,6 +15,8 @@ export const metadata = {
 
 type SearchParams = {
 	query?: string | string[];
+	/** Legacy alias (older SearchAction markup used `?q=`); redirected to `?query=`. */
+	q?: string | string[];
 	cursor?: string | string[];
 	direction?: string | string[];
 	sort?: string | string[];
@@ -48,6 +50,15 @@ async function SearchContent({
 	params: Promise<{ channel: string }>;
 }) {
 	const [searchParams, params] = await Promise.all([searchParamsPromise, paramsPromise]);
+
+	// `?q=` was the parameter older Sitelinks SearchAction markup advertised.
+	if (searchParams.query === undefined && searchParams.q !== undefined) {
+		const legacy = Array.isArray(searchParams.q) ? searchParams.q.find((v) => v.length > 0) : searchParams.q;
+		if (!legacy) {
+			notFound();
+		}
+		redirect(`/${params.channel}/search?query=${encodeURIComponent(legacy)}`);
+	}
 
 	// Extract and validate query
 	const queryParam = searchParams.query;
@@ -162,13 +173,11 @@ async function EmptyState({ query, channel }: { query: string; channel: string }
 				<SearchIcon className="h-8 w-8 text-muted-foreground" />
 			</div>
 			<h1 className="text-2xl font-semibold">{t("noResults", { query })}</h1>
-			<p className="mt-2 max-w-md text-muted-foreground">
-				{t("noResultsDescription")}
-			</p>
+			<p className="mt-2 max-w-md text-muted-foreground">{t("noResultsDescription")}</p>
 			<div className="mt-8 flex flex-col gap-3 sm:flex-row">
 				<Link
 					href={`/${channel}/products`}
-					className="hover:bg-primary/90 inline-flex items-center justify-center rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors"
+					className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 				>
 					{t("browseAll")}
 				</Link>

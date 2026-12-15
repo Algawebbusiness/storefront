@@ -66,7 +66,7 @@ export function StickyBar({ productName, price, show = false }: StickyBarProps) 
 	return (
 		<div
 			className={cn(
-				"fixed bottom-0 left-0 right-0 z-50 border-t bg-background transition-transform duration-300 md:hidden",
+				"fixed right-0 bottom-0 left-0 z-50 border-t bg-background transition-transform duration-300 md:hidden",
 				isVisible ? "translate-y-0" : "translate-y-full",
 			)}
 		>

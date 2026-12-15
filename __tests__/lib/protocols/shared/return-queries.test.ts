@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { triggerSaleorRefund } from "@/lib/protocols/shared/return-queries";
+import { triggerSaleorRefund } from "@/lib/commerce/saleor/return.queries";
 
 describe("triggerSaleorRefund", () => {
 	const fetchSpy = vi.spyOn(globalThis, "fetch");

@@ -96,7 +96,7 @@ export function OrderTimeline({ order }: Props) {
 					{events.map((event, i) => (
 						<li key={i} className="relative mb-6 ml-6 last:mb-0">
 							<span
-								className={`absolute -left-[calc(1.5rem+5px)] top-1 h-2.5 w-2.5 rounded-full border-2 border-background ${
+								className={`absolute top-1 -left-[calc(1.5rem+5px)] h-2.5 w-2.5 rounded-full border-2 border-background ${
 									event.isCurrent ? "bg-foreground" : "bg-muted-foreground/40"
 								}`}
 							/>

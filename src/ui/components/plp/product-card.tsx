@@ -59,7 +59,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 		<article className="group">
 			<Link href={product.href} className="block">
 				{/* Image Container */}
-				<div className="relative mb-4 aspect-[3/4] overflow-hidden rounded-xl bg-secondary">
+				<div className="relative mb-4 aspect-3/4 overflow-hidden rounded-xl bg-secondary">
 					{/* Primary Image */}
 					<Image
 						src={product.image}
@@ -73,14 +73,16 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 						priority={priority}
 					/>
 
-					{/* Hover Image - desktop only to avoid double-tap on touch */}
+					{/* Hover Image - desktop only to avoid double-tap on touch. PERF-04:
+					    `hidden md:block` (display:none below md) so the lazy image is not
+					    downloaded at all on mobile, not just made transparent. */}
 					{product.hoverImage && (
 						<Image
 							src={product.hoverImage}
 							alt={`${product.name} - alternate view`}
 							fill
 							sizes="(max-width: 1024px) 50vw, 33vw"
-							className="object-cover opacity-0 transition-all duration-500 ease-out md:group-hover:scale-105 md:group-hover:opacity-100"
+							className="hidden object-cover opacity-0 transition-all duration-500 ease-out md:block md:group-hover:scale-105 md:group-hover:opacity-100"
 						/>
 					)}
 
@@ -88,7 +90,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 					{product.badge && (
 						<Badge
 							variant={product.badge === "Sale" ? "destructive" : "default"}
-							className="absolute left-3 top-3"
+							className="absolute top-3 left-3"
 						>
 							{product.badge}
 						</Badge>
@@ -96,7 +98,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 
 					{/* Quick Add Overlay - desktop only to avoid double-tap on touch */}
 					{canQuickAdd && (
-						<div className="absolute bottom-0 left-0 right-0 hidden translate-y-2 p-3 opacity-0 transition-all duration-300 md:block md:group-hover:translate-y-0 md:group-hover:opacity-100">
+						<div className="absolute right-0 bottom-0 left-0 hidden translate-y-2 p-3 opacity-0 transition-all duration-300 md:block md:group-hover:translate-y-0 md:group-hover:opacity-100">
 							<Button className="w-full" size="sm" onClick={handleQuickAdd} type="button">
 								<Plus className="mr-1.5 h-4 w-4" />
 								Quick Add
@@ -108,7 +110,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 				{/* Product Info */}
 				<div className="space-y-1.5">
 					{product.brand && <p className="text-xs tracking-wide text-muted-foreground">{product.brand}</p>}
-					<h3 className="line-clamp-2 font-medium leading-snug underline-offset-2 md:group-hover:underline">
+					<h3 className="line-clamp-2 leading-snug font-medium underline-offset-2 md:group-hover:underline">
 						{product.name}
 					</h3>
 

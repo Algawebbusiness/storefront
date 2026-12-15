@@ -27,7 +27,6 @@ const config: KnipConfig = {
 		"sharp", // Used by Next.js image optimization at runtime
 		"graphql-tag", // Used by generated GraphQL code
 		"@graphql-typed-document-node/core", // Used by generated GraphQL code
-		"@graphql-codegen/typescript", // Used by codegen CLI
 		"@graphql-codegen/typescript-operations", // Used by codegen CLI
 		"@graphql-codegen/typescript-urql", // Used by codegen CLI
 	],

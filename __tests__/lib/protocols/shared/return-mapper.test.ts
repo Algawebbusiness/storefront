@@ -11,8 +11,8 @@ import {
 	estimateRefundCents,
 	listReturnsForOrder,
 	type OrderReturn,
-} from "@/lib/protocols/shared/return-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+} from "@/lib/commerce/services/return-records";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(overrides: Partial<SaleorOrder> = {}): SaleorOrder {
 	return {
@@ -94,11 +94,7 @@ describe("checkReturnEligibility", () => {
 	});
 
 	it("rejects unknown line IDs in partial returns", () => {
-		const result = checkReturnEligibility(
-			makeOrder(),
-			[{ line_id: "line_zzz", quantity: 1 }],
-			[],
-		);
+		const result = checkReturnEligibility(makeOrder(), [{ line_id: "line_zzz", quantity: 1 }], []);
 		expect(result.ok).toBe(false);
 		if (!result.ok) expect(result.code).toBe("unknown_line");
 	});
@@ -175,7 +171,7 @@ describe("createReturnRecord + getReturnRecord + listReturnsForOrder", () => {
 		expect(record.estimated_refund_cents).toBe(100_00);
 		expect(record.currency).toBe("USD");
 
-		const list = listReturnsForOrder(order.id);
+		const list = await listReturnsForOrder(order.id);
 		expect(list).toHaveLength(1);
 		expect(list[0]!.id).toBe(record.id);
 	});

@@ -183,17 +183,46 @@ interface SaleorTokenRefreshResult {
 }
 
 /**
- * Exchange a Saleor refresh token for a fresh Saleor access token.
- * Returns null if Saleor rejects it (expired/revoked) — caller should then
- * fail the OAuth refresh grant and force re-authentication.
+ * Outcome of a Saleor `tokenRefresh` call. `transient` separates "Saleor could
+ * not be reached / answered 5xx" (the refresh token is still good — retry
+ * later) from "Saleor rejected the refresh token" (expired/revoked — the
+ * OAuth refresh token must be burned and the customer must re-authenticate).
  */
-export async function saleorTokenRefresh(saleorRefreshToken: string): Promise<string | null> {
-	const result = await saleorGraphQL<SaleorTokenRefreshResult>(TOKEN_REFRESH_MUTATION, {
-		refreshToken: saleorRefreshToken,
-	});
-	const token = result?.tokenRefresh?.token;
-	if (!token || result?.tokenRefresh?.errors?.length) return null;
-	return token;
+export type SaleorTokenRefreshOutcome = { ok: true; token: string } | { ok: false; transient: boolean };
+
+/**
+ * Exchange a Saleor refresh token for a fresh Saleor access token.
+ */
+export async function saleorTokenRefresh(saleorRefreshToken: string): Promise<SaleorTokenRefreshOutcome> {
+	if (!SALEOR_API_URL) return { ok: false, transient: true };
+
+	let res: Response;
+	try {
+		res = await fetch(SALEOR_API_URL, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				query: TOKEN_REFRESH_MUTATION,
+				variables: { refreshToken: saleorRefreshToken },
+			}),
+		});
+	} catch {
+		return { ok: false, transient: true };
+	}
+	// Saleor answers a bad refresh token with HTTP 200 + GraphQL errors; any
+	// non-2xx (5xx, 429, a WAF/proxy 403) is not a verdict on the token.
+	if (!res.ok) return { ok: false, transient: true };
+
+	let json: { data?: SaleorTokenRefreshResult; errors?: Array<{ message: string }> };
+	try {
+		json = (await res.json()) as typeof json;
+	} catch {
+		return { ok: false, transient: true };
+	}
+	const result = json.data?.tokenRefresh;
+	if (!result) return { ok: false, transient: !json.errors?.length };
+	if (result.errors?.length || !result.token) return { ok: false, transient: false };
+	return { ok: true, token: result.token };
 }
 
 /**

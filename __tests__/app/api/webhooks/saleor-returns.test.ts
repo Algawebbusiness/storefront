@@ -12,8 +12,8 @@ import {
 	_resetReturnsStore,
 	createReturnRecord,
 	getReturnRecord,
-} from "@/lib/protocols/shared/return-mapper";
-import type { SaleorOrder } from "@/lib/protocols/shared/order-queries";
+} from "@/lib/commerce/services/return-records";
+import type { SaleorOrder } from "@/lib/commerce/saleor/order.queries";
 
 function makeOrder(): SaleorOrder {
 	return {
@@ -86,11 +86,11 @@ describe("Saleor webhook — ORDER_REFUNDED", () => {
 			},
 			makeOrder(),
 		);
-		expect(getReturnRecord(rec.id)!.status).toBe("pending");
+		expect((await getReturnRecord(rec.id))!.status).toBe("pending");
 
 		const res = await saleorWebhook(makeWebhookRequest("ORDER_REFUNDED", "ord_1"));
 		expect(res.status).toBe(200);
-		expect(getReturnRecord(rec.id)!.status).toBe("refunded");
+		expect((await getReturnRecord(rec.id))!.status).toBe("refunded");
 	});
 
 	it("is a no-op when no pending return matches the order", async () => {
@@ -111,7 +111,7 @@ describe("Saleor webhook — ORDER_REFUNDED", () => {
 			makeOrder(),
 		);
 		await saleorWebhook(makeWebhookRequest("ORDER_FULFILLED", "ord_1"));
-		expect(getReturnRecord(rec.id)!.status).toBe("pending");
+		expect((await getReturnRecord(rec.id))!.status).toBe("pending");
 	});
 
 	it("acknowledges ORDER_RETURN_REQUESTED without auto-creating records", async () => {
@@ -120,5 +120,39 @@ describe("Saleor webhook — ORDER_REFUNDED", () => {
 		const body = (await res.json()) as { handled: boolean; event: string };
 		expect(body.handled).toBe(true);
 		expect(body.event).toBe("ORDER_RETURN_REQUESTED");
+	});
+});
+
+describe("Saleor webhook — ORDER_REFUNDED settles an approved full return (QUAL-03)", () => {
+	beforeEach(() => {
+		_resetReturnsStore();
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.stubEnv("SALEOR_WEBHOOK_SECRET", TEST_WEBHOOK_SECRET);
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+		_resetReturnsStore();
+	});
+
+	it("approved → refunded", async () => {
+		const { updateReturnStatus } = await import("@/lib/commerce/services/return-records");
+		const rec = await createReturnRecord(
+			{
+				order_id: "ord_1",
+				agent_id: "agent_x",
+				user_id: "user_y",
+				reason: "defective",
+				refund_method: "original_payment",
+			},
+			makeOrder(),
+		);
+		await updateReturnStatus(rec.id, "approved");
+
+		const res = await saleorWebhook(makeWebhookRequest("ORDER_REFUNDED", "ord_1"));
+		expect(res.status).toBe(200);
+		expect((await getReturnRecord(rec.id))!.status).toBe("refunded");
 	});
 });

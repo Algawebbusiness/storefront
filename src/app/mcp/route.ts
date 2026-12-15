@@ -1,44 +1,31 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { createMcpServer } from "@/mcp-server";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { createPublicServer } from "@/lib/channels/mcp";
+import { serveMcp } from "@/lib/channels/mcp/http";
 
 /**
- * MCP (Model Context Protocol) endpoint for AI agents.
+ * Public MCP endpoint: the store catalog for any AI agent.
  *
- * Uses the Streamable HTTP transport (Web Standard APIs).
- * Stateless mode — each request creates a fresh server+transport pair.
+ * One URL serves both protocol revisions through the SDK's
+ * `createMcpHandler`:
  *
- * POST /mcp — JSON-RPC messages (initialize, tool calls, etc.)
- * GET  /mcp — SSE stream for server-initiated notifications
- * DELETE /mcp — Session termination (no-op in stateless mode)
+ *   - 2026-07-28 (stateless, per-request `_meta` envelope, `server/discover`)
+ *   - 2025-11-25 (`initialize` handshake), served per request by the SDK's
+ *     stateless legacy fallback. GET and DELETE (2025 session operations)
+ *     are answered 405 by the SDK.
  *
- * The transport itself is unauthenticated. The browse/search tools are public
- * read-only; money-moving (checkout) and PII (order/cart-full) tools enforce
- * api_key auth via the shared, fail-closed `isMcpApiKeyAuthorized`, which in
- * production refuses the "trust transport" shortcut unless an operator puts
- * real auth in front of `/mcp` and sets `MCP_TRUST_TRANSPORT=true`.
- * TODO (Block 3b): bind tool access to a verified agent identity / split the
- * public read-only server from the authenticated checkout server.
+ * Only catalog tools and the product MCP Apps views live here. Credentials
+ * on the request are ignored entirely; carts, checkouts and orders are on
+ * the authenticated `/mcp/shop` endpoint (`src/app/mcp/shop/route.ts`).
  */
 
-async function handleMcpRequest(request: Request): Promise<Response> {
-	const server = createMcpServer();
+const handler = createMcpHandler(() => createPublicServer(), {
+	// Default response mode "auto": a single JSON body, because no tool emits
+	// mid-call notifications. The legacy leg uses the SDK's stateless defaults.
+	onerror: (error) => console.error("[MCP] Request handling error:", error.message),
+});
 
-	const transport = new WebStandardStreamableHTTPServerTransport({
-		sessionIdGenerator: undefined, // stateless mode
-		enableJsonResponse: true, // prefer JSON over SSE for simple request/response
-	});
-
-	await server.connect(transport);
-
-	try {
-		return await transport.handleRequest(request);
-	} catch (err) {
-		console.error("[MCP] Request handling error:", err);
-		return Response.json(
-			{ jsonrpc: "2.0", error: { code: -32603, message: "Internal server error" }, id: null },
-			{ status: 500 },
-		);
-	}
+function handleMcpRequest(request: Request): Promise<Response> {
+	return serveMcp(handler, request, { endpoint: "/mcp", startedAt: Date.now() });
 }
 
 export async function GET(request: Request) {

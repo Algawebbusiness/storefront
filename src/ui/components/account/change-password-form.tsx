@@ -72,20 +72,20 @@ export function ChangePasswordForm() {
 			<div className="space-y-1.5">
 				<Label htmlFor="oldPassword">{t("currentPassword")}</Label>
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						id="oldPassword"
 						name="oldPassword"
 						type={showOld ? "text" : "password"}
 						autoComplete="current-password"
-						className="pl-10 pr-10"
+						className="pr-10 pl-10"
 						required
 					/>
 					<button
 						type="button"
 						onClick={() => setShowOld(!showOld)}
 						aria-label={showOld ? ta("hidePassword") : ta("showPassword")}
-						className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+						className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 					>
 						{showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 					</button>
@@ -95,14 +95,14 @@ export function ChangePasswordForm() {
 			<div className="space-y-1.5">
 				<Label htmlFor="newPassword">{t("newPassword")}</Label>
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						id="newPassword"
 						name="newPassword"
 						type={showNew ? "text" : "password"}
 						autoComplete="new-password"
 						placeholder={t("passwordPlaceholder")}
-						className="pl-10 pr-10"
+						className="pr-10 pl-10"
 						minLength={8}
 						required
 					/>
@@ -110,7 +110,7 @@ export function ChangePasswordForm() {
 						type="button"
 						onClick={() => setShowNew(!showNew)}
 						aria-label={showNew ? ta("hidePassword") : ta("showPassword")}
-						className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+						className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 					>
 						{showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 					</button>
@@ -120,7 +120,7 @@ export function ChangePasswordForm() {
 			<div className="space-y-1.5">
 				<Label htmlFor="confirmPassword">{t("confirmPassword")}</Label>
 				<div className="relative">
-					<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+					<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						id="confirmPassword"
 						name="confirmPassword"

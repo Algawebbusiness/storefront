@@ -66,7 +66,7 @@ export const ZasilkovnaWidget: FC<ZasilkovnaWidgetProps> = ({ apiKey, onPointSel
 		<div className="mt-3 space-y-3">
 			{selectedPoint && (
 				<div className="rounded-lg border border-border bg-secondary/30 p-3">
-					<p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
 						{t("selectedPickupPoint")}
 					</p>
 					<div className="flex items-start gap-2">

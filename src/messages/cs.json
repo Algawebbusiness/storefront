@@ -394,7 +394,15 @@
 		"email": "E-mail",
 		"password": "Heslo",
 		"signInAuthorize": "Přihlásit se a autorizovat",
-		"byAuthorizing": "Autorizací umožníte aplikaci {client} přístup k výše uvedeným oprávněním."
+		"byAuthorizing": "Autorizací umožníte aplikaci {client} přístup k výše uvedeným oprávněním.",
+		"unverifiedApp": "Neověřená aplikace",
+		"statedName": "Sama se označuje jako „{name}“. Obchod tento název ani logo neověřil.",
+		"publishedBy": "Její popis je zveřejněný na {host}. Ověřená je jen tato doména.",
+		"clientIdUrl": "Identifikátor (adresa, ze které byl popis načten):",
+		"redirectsTo": "Po schválení dostane přístup",
+		"deviceApp": "aplikace v tomto počítači ({target})",
+		"deviceWarning": "Doména výše nepotvrzuje, která aplikace v tomto počítači přístup dostane. Pokračujte, jen pokud jste toto přihlášení právě sami zahájili.",
+		"otherDomainWarning": "Přístup dostane {target}, ne přímo {host}. Pokračujte, jen pokud to očekáváte."
 	},
 	"pagination": {
 		"previous": "Předchozí",

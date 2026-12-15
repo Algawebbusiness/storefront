@@ -144,7 +144,7 @@ export const HybridAddressSelector: FC<HybridAddressSelectorProps> = ({
 				<button
 					type="button"
 					onClick={() => setSheetOpen(true)}
-					className="border-muted-foreground/50 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
+					className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-muted-foreground/50 p-4 text-sm text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
 				>
 					Select an address
 				</button>

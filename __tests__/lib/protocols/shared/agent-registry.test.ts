@@ -6,8 +6,8 @@ import {
 	listActiveAgents,
 	listAllAgents,
 	lookupAgent,
-} from "@/lib/protocols/shared/agent-registry";
-import type { AgentIdentity } from "@/lib/protocols/shared/agent-registry-types";
+} from "@/lib/commerce/identity/registry";
+import type { AgentIdentity } from "@/lib/commerce/identity/registry-types";
 
 const validAgent: AgentIdentity = {
 	id: "openai-chatgpt-prod",
@@ -143,17 +143,13 @@ describe("agent-registry — env malformed input handling", () => {
 
 	it("rejects entry with non-numeric rate_limit", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		setRegistry([
-			{ ...validAgent, rate_limit: { requests_per_minute: "many", sessions_per_day: 1 } },
-		]);
+		setRegistry([{ ...validAgent, rate_limit: { requests_per_minute: "many", sessions_per_day: 1 } }]);
 		expect(await listAllAgents()).toEqual([]);
 		warn.mockRestore();
 	});
 
 	it("filters unknown scope values out of the scope array", async () => {
-		setRegistry([
-			{ ...validAgent, scope: ["catalog.read", "do.evil", "checkout.complete"] },
-		]);
+		setRegistry([{ ...validAgent, scope: ["catalog.read", "do.evil", "checkout.complete"] }]);
 		const all = await listAllAgents();
 		expect(all).toHaveLength(1);
 		expect(all[0]!.scope).toEqual(["catalog.read", "checkout.complete"]);

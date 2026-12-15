@@ -4,7 +4,7 @@ import {
 	logAgentAction,
 	withAgentActivityLog,
 	type AgentActivityEntry,
-} from "@/lib/protocols/shared/agent-log";
+} from "@/lib/commerce/identity/activity-log";
 
 function parseLogLine(line: string): AgentActivityEntry {
 	return JSON.parse(line.replace("[agent-log] ", "")) as AgentActivityEntry;
@@ -55,10 +55,11 @@ describe("buildRequestSummary — PII scrubbing", () => {
 		expect(out!.length).toBeLessThanOrEqual(200);
 	});
 
-	it("falls back to text scrub when body is not valid JSON", () => {
+	it("does not echo a body that is not valid JSON (keys can't be told from values)", () => {
 		const out = buildRequestSummary("free text with 4111111111111111 and a@b.cz");
-		expect(out).toContain("***");
-		expect(out).toContain("***@***");
+		expect(out).toMatch(/^<unparseable body, \d+ chars>$/);
+		expect(out).not.toContain("4111111111111111");
+		expect(out).not.toContain("a@b.cz");
 	});
 });
 
@@ -142,5 +143,62 @@ describe("withAgentActivityLog — wrapper", () => {
 		const parsed = parseLogLine(log.mock.calls.at(-1)![0] as string);
 		expect(parsed.status).toBe("error");
 		expect(parsed.status_code).toBe(500);
+	});
+});
+
+describe("writeEntry — Payload persistence (PERF-05)", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+		vi.restoreAllMocks();
+	});
+
+	it("persists each entry with a single POST — no discarded GET of the collection first", async () => {
+		vi.stubEnv("PAYLOAD_API_URL", "https://cms.example/api");
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.resetModules();
+		const { logAgentAction: log } = await import("@/lib/commerce/identity/activity-log");
+
+		log({
+			agent_id: "agent-1",
+			action: "cart.read",
+			scope: "cart.create",
+			status: "success",
+			status_code: 200,
+			duration_ms: 1,
+		});
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 20));
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toBe("https://cms.example/api/agent-activity");
+		expect(init.method).toBe("POST");
+	});
+});
+
+describe("buildRequestSummary — payment objects (channel-core step 3)", () => {
+	it("never writes payment credentials or instrument details into the summary", () => {
+		const summary = buildRequestSummary(
+			JSON.stringify({
+				checkout_id: "ck_1",
+				payment: {
+					handler_id: "stripe",
+					token: "spt_live_SECRET",
+					instrument: { brand: "visa", last4: "4242", exp: "12/30" },
+				},
+				payment_instruments: [{ type: "card", display: "Visa 4242" }],
+			}),
+		);
+		expect(summary).toBeDefined();
+		expect(summary).toContain("ck_1");
+		expect(summary).not.toContain("SECRET");
+		expect(summary).not.toContain("4242");
+		expect(summary).not.toContain("visa");
+		expect(summary).toMatch(/"instrument":"<redacted>"/);
+		expect(summary).toMatch(/"payment_instruments":"<redacted>"/);
 	});
 });

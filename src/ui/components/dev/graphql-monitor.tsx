@@ -358,12 +358,12 @@ export function GraphQLMonitor() {
 		return (
 			<button
 				onClick={() => setIsOpen(true)}
-				className="fixed bottom-4 right-4 z-[9999] flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform hover:scale-110"
+				className="fixed right-4 bottom-4 z-9999 flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg transition-transform hover:scale-110"
 				title="GraphQL Monitor"
 			>
 				<Activity className="h-5 w-5" />
 				{stats.rate > RATE_ALERT_THRESHOLD && (
-					<span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px]">
+					<span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px]">
 						!
 					</span>
 				)}
@@ -372,7 +372,7 @@ export function GraphQLMonitor() {
 	}
 
 	return (
-		<div className="fixed bottom-4 right-4 z-[9999] w-80 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 font-mono text-xs text-white shadow-2xl">
+		<div className="fixed right-4 bottom-4 z-9999 w-80 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 font-mono text-xs text-white shadow-2xl">
 			{/* Header */}
 			<div className="flex items-center justify-between border-b border-zinc-700 bg-zinc-800 px-3 py-2">
 				<div className="flex items-center gap-2">
@@ -487,22 +487,22 @@ export function GraphQLMonitor() {
 					<div className="space-y-2 p-3">
 						{expandedError.errorCode && (
 							<div>
-								<div className="text-[10px] uppercase text-zinc-500">Error Code</div>
+								<div className="text-[10px] text-zinc-500 uppercase">Error Code</div>
 								<div className="rounded bg-red-900/50 px-2 py-1 font-mono text-red-300">
 									{expandedError.errorCode}
 								</div>
 							</div>
 						)}
 						<div>
-							<div className="text-[10px] uppercase text-zinc-500">Message</div>
-							<div className="whitespace-pre-wrap break-words rounded bg-zinc-800 p-2 text-red-300">
+							<div className="text-[10px] text-zinc-500 uppercase">Message</div>
+							<div className="rounded bg-zinc-800 p-2 wrap-break-word whitespace-pre-wrap text-red-300">
 								{expandedError.error}
 							</div>
 						</div>
 						{expandedError.variables && Object.keys(expandedError.variables).length > 0 && (
 							<div>
-								<div className="text-[10px] uppercase text-zinc-500">Variables</div>
-								<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-800 p-2 text-zinc-300">
+								<div className="text-[10px] text-zinc-500 uppercase">Variables</div>
+								<pre className="max-h-32 overflow-auto rounded bg-zinc-800 p-2 wrap-break-word whitespace-pre-wrap text-zinc-300">
 									{JSON.stringify(expandedError.variables, null, 2)}
 								</pre>
 							</div>
@@ -605,8 +605,8 @@ export function GraphQLMonitor() {
 						</div>
 						{expandedRequest.error && (
 							<div>
-								<div className="text-[10px] uppercase text-zinc-500">Error</div>
-								<div className="whitespace-pre-wrap break-words rounded bg-red-950/30 p-2 text-xs text-red-300">
+								<div className="text-[10px] text-zinc-500 uppercase">Error</div>
+								<div className="rounded bg-red-950/30 p-2 text-xs wrap-break-word whitespace-pre-wrap text-red-300">
 									{expandedRequest.errorCode && (
 										<span className="mr-2 rounded bg-red-900/50 px-1.5 py-0.5 text-[10px]">
 											{expandedRequest.errorCode}
@@ -618,8 +618,8 @@ export function GraphQLMonitor() {
 						)}
 						{expandedRequest.variables && Object.keys(expandedRequest.variables).length > 0 && (
 							<div>
-								<div className="text-[10px] uppercase text-zinc-500">Variables</div>
-								<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-900 p-2 text-xs text-zinc-300">
+								<div className="text-[10px] text-zinc-500 uppercase">Variables</div>
+								<pre className="max-h-32 overflow-auto rounded bg-zinc-900 p-2 text-xs wrap-break-word whitespace-pre-wrap text-zinc-300">
 									{JSON.stringify(expandedRequest.variables, null, 2)}
 								</pre>
 							</div>

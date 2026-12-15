@@ -2,7 +2,7 @@
 
 > Spec version: `2026-01-26` (draft). Implementation against
 > `@modelcontextprotocol/ext-apps@1.7.1`. Storefront codepath:
-> `src/mcp-server/apps/` (server) + `src/mcp-apps/` (client bundle).
+> `src/lib/channels/mcp/apps/` (server) + `src/mcp-apps/` (client bundle).
 
 This document captures **what data crosses the iframe ↔ host ↔ server
 hop, who can read it, and how we keep PII out of the model's context
@@ -39,7 +39,7 @@ What **doesn't** leak:
 
 ## 2. Data classification
 
-Source: `src/mcp-server/apps/data-policy.ts`. Five classes:
+Source: `src/lib/channels/mcp/apps/data-policy.ts`. Five classes:
 
 | Class                   | Description                                                                      | Example fields                                                                              | Allowed in model-visible tool result?              |
 | ----------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -69,11 +69,11 @@ Each leak channel × data class combination has one defined defense:
 
 Helpers that implement the matrix:
 
-- `registerToolPair` in `src/mcp-server/apps/paired-tools.ts` — registers
+- `registerToolPair` in `src/lib/channels/mcp/apps/paired-tools.ts` — registers
   a model-facing tool + a paired `_full` app-only tool (`visibility:
 ["app"]`, hidden from `tools/list`).
 - `sanitizeForLlm` + `wrapAsData` + `sanitizeAndWrap` in
-  `src/mcp-server/apps/sanitize.ts` — defang free-form text + wrap
+  `src/lib/channels/mcp/apps/sanitize.ts` — defang free-form text + wrap
   every model-visible payload in BEGIN/END delimiters.
 - `sendUiMessage` + `renderUiMessage` typed-enum in
   `src/mcp-apps/src/ui-messages.ts` + `src/mcp-apps/src/bridge.ts` —

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ChevronRight } from "lucide-react";
 import { WavePattern } from "./wave-pattern";
 
@@ -23,9 +24,10 @@ export function CategoryHero({ title, description, backgroundImage, breadcrumbs 
 			<div className="absolute inset-0">
 				{hasImage ? (
 					<>
-						{/* eslint-disable-next-line @next/next/no-img-element */}
-						<img src={backgroundImage} alt={title} className="h-full w-full object-cover" />
-						<div className="from-foreground/70 via-foreground/40 absolute inset-0 bg-gradient-to-r to-transparent" />
+						{/* PERF-04: optimised (AVIF/WebP + srcset) and preloaded — this
+						    banner is the LCP element of category/collection pages. */}
+						<Image src={backgroundImage} alt={title} fill preload sizes="100vw" className="object-cover" />
+						<div className="absolute inset-0 bg-linear-to-r from-foreground/70 via-foreground/40 to-transparent" />
 					</>
 				) : (
 					<WavePattern className="h-full w-full" />

@@ -52,7 +52,7 @@ export default async function AccountSettingsPage() {
 				</div>
 			</div>
 
-			<div className="border-destructive/20 rounded-lg border p-4 sm:p-6">
+			<div className="rounded-lg border border-destructive/20 p-4 sm:p-6">
 				<DeleteAccountSection />
 			</div>
 		</div>

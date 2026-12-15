@@ -85,16 +85,16 @@ export function SetPasswordMode({ email, token }: Props) {
 	if (success) {
 		return (
 			<div className="mx-auto my-16 w-full max-w-md">
-				<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 					<div className="flex flex-col items-center gap-4 text-center">
 						<div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
 							<CheckCircle className="h-8 w-8 text-green-600" />
 						</div>
 						<h1 className="text-2xl font-semibold">Password Updated!</h1>
 						<p className="text-muted-foreground">
-							Your password has been successfully reset. You are now signed in.
+							Your password has been successfully reset. You can now sign in with your new password.
 						</p>
-						<p className="text-sm text-muted-foreground">Redirecting you to the store…</p>
+						<p className="text-sm text-muted-foreground">Redirecting you to sign in…</p>
 					</div>
 				</div>
 			</div>
@@ -103,7 +103,7 @@ export function SetPasswordMode({ email, token }: Props) {
 
 	return (
 		<div className="mx-auto my-16 w-full max-w-md">
-			<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+			<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 				<div className="mb-6 text-center">
 					<h1 className="text-2xl font-semibold">Set New Password</h1>
 					<p className="mt-2 text-sm text-muted-foreground">
@@ -113,7 +113,7 @@ export function SetPasswordMode({ email, token }: Props) {
 
 				<form onSubmit={handleSubmit} className="space-y-4">
 					{error && (
-						<div role="alert" className="bg-destructive/10 rounded-md p-3 text-sm text-destructive">
+						<div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
 							{error}
 						</div>
 					)}
@@ -123,7 +123,7 @@ export function SetPasswordMode({ email, token }: Props) {
 							New Password
 						</Label>
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="password"
 								type={showPassword ? "text" : "password"}
@@ -131,14 +131,14 @@ export function SetPasswordMode({ email, token }: Props) {
 								autoComplete="new-password"
 								value={password}
 								onChange={(e) => setPassword(e.target.value)}
-								className="h-12 pl-10 pr-10"
+								className="h-12 pr-10 pl-10"
 								required
 							/>
 							<button
 								type="button"
 								onClick={() => setShowPassword(!showPassword)}
 								aria-label={showPassword ? "Hide password" : "Show password"}
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 							>
 								{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 							</button>
@@ -150,7 +150,7 @@ export function SetPasswordMode({ email, token }: Props) {
 							Confirm Password
 						</Label>
 						<div className="relative">
-							<Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+							<Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								id="confirmPassword"
 								type={showConfirmPassword ? "text" : "password"}
@@ -158,14 +158,14 @@ export function SetPasswordMode({ email, token }: Props) {
 								autoComplete="new-password"
 								value={confirmPassword}
 								onChange={(e) => setConfirmPassword(e.target.value)}
-								className="h-12 pl-10 pr-10"
+								className="h-12 pr-10 pl-10"
 								required
 							/>
 							<button
 								type="button"
 								onClick={() => setShowConfirmPassword(!showConfirmPassword)}
 								aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-								className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
 							>
 								{showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
 							</button>

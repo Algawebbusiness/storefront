@@ -60,7 +60,7 @@ export const FormSelect: FC<FormSelectProps> = ({
 		autoComplete={autoComplete}
 		className={cn(
 			"flex h-12 w-full items-center justify-between rounded-md border border-input bg-white px-3 py-2 text-sm",
-			"ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+			"ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden",
 			"disabled:cursor-not-allowed disabled:opacity-50",
 			error && "border-destructive",
 		)}
@@ -104,7 +104,7 @@ export const FormInput: FC<FormInputProps> = ({
 	autoComplete,
 }) => (
 	<div className="relative">
-		{Icon && <Icon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />}
+		{Icon && <Icon className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />}
 		<Input
 			id={id}
 			type={type}

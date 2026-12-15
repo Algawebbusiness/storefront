@@ -7,7 +7,7 @@ interface CartDrawerWrapperProps {
 
 export async function CartDrawerWrapper({ channel }: CartDrawerWrapperProps) {
 	const checkoutId = await Checkout.getIdFromCookies(channel);
-	const checkout = checkoutId ? await Checkout.find(checkoutId) : null;
+	const checkout = checkoutId ? await Checkout.findForRender(checkoutId) : null;
 
 	return (
 		<CartDrawer

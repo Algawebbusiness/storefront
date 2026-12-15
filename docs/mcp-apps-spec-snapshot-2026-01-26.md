@@ -92,3 +92,12 @@ Tests covering this surface: `__tests__/mcp-apps/{apps-meta,data-policy,paired-t
 Per [`mcp-apps-spec-pinning.md`](./mcp-apps-spec-pinning.md) §3 — the
 quarterly window puts the next mandatory sync at ~2026-08-13. Run it
 sooner if the ext-apps changelog flags any spec-breaking item.
+
+## 6. Re-pin log
+
+The freeze above stays as written; later checks against the same revision
+are logged here.
+
+| Date       | SDK                                            | Result                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-14 | `@modelcontextprotocol/ext-apps` 2.0.4 → 2.1.0 | 2026-01-26 is still the newest stable revision (`specification/2026-01-26/` in `modelcontextprotocol/ext-apps`; the draft is a separate folder). No breaking change to `registerAppTool`, `registerAppResource`, `App` or `_meta.ui`; all MCP Apps tests green. New draft features not adopted: WebMCP bridge (disabled in our views), relaxed iframe framing rule (host-side). |

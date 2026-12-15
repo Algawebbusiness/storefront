@@ -93,6 +93,8 @@ export const PaymentStep: FC<PaymentStepProps> = ({
 	useEffect(() => {
 		const billing = checkout.billingAddress;
 		if (billing) {
+			// Server checkout state is the source of truth; mirror it into the form after mutations.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setBillingData((prev) => ({
 				...prev,
 				countryCode: (billing.country?.code as CountryCode) || "US",
@@ -404,11 +406,11 @@ export const PaymentStep: FC<PaymentStepProps> = ({
 
 			{/* Payment/Checkout Error Display */}
 			{errors.payment && (
-				<div className="border-destructive/50 bg-destructive/10 flex items-start gap-3 rounded-lg border p-4">
-					<AlertCircle className="h-5 w-5 flex-shrink-0 text-destructive" />
+				<div className="flex items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
+					<AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
 					<div>
 						<p className="font-medium text-destructive">Payment failed</p>
-						<p className="text-destructive/80 text-sm">{errors.payment}</p>
+						<p className="text-sm text-destructive/80">{errors.payment}</p>
 					</div>
 				</div>
 			)}

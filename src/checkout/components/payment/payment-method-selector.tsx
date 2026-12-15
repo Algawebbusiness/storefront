@@ -105,7 +105,7 @@ export const PaymentMethodSelector: FC<PaymentMethodSelectorProps> = ({
 							value === "card" ? "border-foreground" : "border-border",
 						)}
 					>
-						<label className="flex cursor-pointer items-center gap-4 p-4 focus-within:ring-2 focus-within:ring-inset focus-within:ring-foreground">
+						<label className="flex cursor-pointer items-center gap-4 p-4 focus-within:ring-2 focus-within:ring-foreground focus-within:ring-inset">
 							<input
 								type="radio"
 								name="payment"
@@ -125,7 +125,7 @@ export const PaymentMethodSelector: FC<PaymentMethodSelectorProps> = ({
 						</label>
 
 						{value === "card" && (
-							<div className="bg-secondary/30 space-y-4 border-t border-border p-4">
+							<div className="space-y-4 border-t border-border bg-secondary/30 p-4">
 								<div className="relative">
 									<Input
 										placeholder="Card number"
@@ -134,7 +134,7 @@ export const PaymentMethodSelector: FC<PaymentMethodSelectorProps> = ({
 										maxLength={19}
 										className="pr-12"
 									/>
-									<Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+									<Lock className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
 								</div>
 								<div className="grid grid-cols-2 gap-4">
 									<Input
@@ -232,7 +232,7 @@ const CardBrandIcon: FC<{ brand: "visa" | "mastercard" | "amex" }> = ({ brand })
 		mastercard: "from-red-500 to-yellow-500",
 		amex: "from-blue-500 to-cyan-400",
 	};
-	return <div className={cn("h-6 w-10 rounded bg-gradient-to-r", gradients[brand])} />;
+	return <div className={cn("h-6 w-10 rounded bg-linear-to-r", gradients[brand])} />;
 };
 
 /**

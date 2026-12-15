@@ -20,7 +20,7 @@ function SignUpSkeleton() {
 	return (
 		<section className="mx-auto max-w-7xl p-8 pb-24">
 			<div className="mx-auto my-16 w-full max-w-md">
-				<div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+				<div className="rounded-lg border border-border bg-card p-8 shadow-xs">
 					<div className="mb-6 flex flex-col items-center gap-2">
 						<div className="h-7 w-44 animate-pulse rounded bg-secondary" />
 						<div className="h-4 w-52 animate-pulse rounded bg-secondary" />
@@ -48,7 +48,7 @@ function SignUpSkeleton() {
 							<div className="h-4 w-32 animate-pulse rounded bg-secondary" />
 							<div className="h-12 w-full animate-pulse rounded-md bg-secondary" />
 						</div>
-						<div className="bg-foreground/10 h-12 w-full animate-pulse rounded-md" />
+						<div className="h-12 w-full animate-pulse rounded-md bg-foreground/10" />
 					</div>
 				</div>
 			</div>

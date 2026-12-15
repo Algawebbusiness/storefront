@@ -63,9 +63,6 @@ export {
 	type SaleorVariant,
 } from "./utils";
 
-// Legacy utilities (deprecated)
-export { extractColorHex, transformVariantsToOptions, inferSelectorLabel } from "./utils-legacy";
-
 // Types
 export type {
 	VariantOption,

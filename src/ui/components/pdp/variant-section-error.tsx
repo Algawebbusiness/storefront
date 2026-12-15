@@ -14,7 +14,7 @@ export function VariantSectionError({ resetErrorBoundary }: { resetErrorBoundary
 			<div className="order-1" />
 
 			{/* Error state - order:3 */}
-			<div className="border-destructive/20 bg-destructive/5 order-3 mt-4 rounded-lg border p-6 text-center">
+			<div className="order-3 mt-4 rounded-lg border border-destructive/20 bg-destructive/5 p-6 text-center">
 				<p className="mb-3 text-sm text-muted-foreground">Unable to load product options.</p>
 				{resetErrorBoundary && (
 					<button

@@ -6,7 +6,7 @@ import {
 	META_KEY_INTENT,
 	META_KEY_SESSION_ID,
 	validateContext,
-} from "@/lib/protocols/shared/context-mapper";
+} from "@/lib/channels/shared/context-mapper";
 
 describe("validateContext", () => {
 	it("ok for undefined", () => {
@@ -24,9 +24,7 @@ describe("validateContext", () => {
 			session_id: "agent-session-123",
 		});
 		expect(result.ok).toBe(true);
-		expect(result.buyerPreferencesJson).toBe(
-			'{"max_age_days":14,"origin_priority":["ethiopia"]}',
-		);
+		expect(result.buyerPreferencesJson).toBe('{"max_age_days":14,"origin_priority":["ethiopia"]}');
 	});
 
 	it("rejects intent over 500 chars", () => {
@@ -132,9 +130,7 @@ describe("extractContextFromMetadata", () => {
 	});
 
 	it("returns undefined when no UCP keys are present", () => {
-		expect(
-			extractContextFromMetadata([{ key: "some.other.app.key", value: "hi" }]),
-		).toBeUndefined();
+		expect(extractContextFromMetadata([{ key: "some.other.app.key", value: "hi" }])).toBeUndefined();
 	});
 
 	it("extracts intent + session_id + buyer_preferences round-trip", () => {
@@ -160,14 +156,10 @@ describe("extractContextFromMetadata", () => {
 
 	it("ignores buyer_preferences that decodes to a non-object (array, primitive)", () => {
 		expect(
-			extractContextFromMetadata([
-				{ key: META_KEY_BUYER_PREFERENCES, value: '"a string"' },
-			]),
+			extractContextFromMetadata([{ key: META_KEY_BUYER_PREFERENCES, value: '"a string"' }]),
 		).toBeUndefined();
 
-		expect(
-			extractContextFromMetadata([{ key: META_KEY_BUYER_PREFERENCES, value: "[1,2]" }]),
-		).toBeUndefined();
+		expect(extractContextFromMetadata([{ key: META_KEY_BUYER_PREFERENCES, value: "[1,2]" }])).toBeUndefined();
 	});
 
 	it("coexists with unrelated metadata entries", () => {
