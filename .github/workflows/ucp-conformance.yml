@@ -1,7 +1,3 @@
-# PENDING — move to .github/workflows/ucp-conformance.yml (the token on the
-# machine that wrote it cannot push workflow files). Spec PR 15
-# (docs/specs/ucp-2026-08-25.md §9, M7).
-#
 # Runs the upstream UCP conformance suite against this storefront for both
 # served UCP releases, plus the Google platform profile as an informational
 # job. No real Saleor: scripts/ucp-conformance/run.sh starts an in-memory fake
