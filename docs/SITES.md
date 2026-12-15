@@ -212,6 +212,16 @@ git push
 Build-time proměnné `NEXT_PUBLIC_*` nastav jako build args (Next je zapéká do bundlu), ostatní jako runtime env.
 Statické soubory z `public/` (včetně `public/site/`) jsou ve standalone image.
 
+Nastavení aplikace v Coolify (ověřeno na Zahradnictví, 15. 12. 2026):
+
+- port `3000`, doména s `http://` (TLS ukončuje Cloudflare tunel; `https://` v Coolify vede na smyčku přesměrování),
+- healthcheck: host **`127.0.0.1`**, cesta `/`, port `3000`. Výchozí `localhost` se v Alpine kontejneru přeloží na IPv6
+  (`::1`), server ale poslouchá na IPv4 (`HOSTNAME=0.0.0.0`) a nasazení skončí jako „unhealthy“,
+- `NEXT_PUBLIC_*` jako build i runtime proměnné, tajemství (`OAUTH_JWT_SECRET`, `UCP_SIGNING_KEY_ES256`, `DRAFT_MODE_SECRET`,
+  `REVALIDATE_SECRET`, `SALEOR_WEBHOOK_SECRET`) jen runtime a jako literal (bez interpolace `$`),
+- za Cloudflare tunelem `TRUSTED_IP_HEADER=cf-connecting-ip`,
+- `STORE_TENANT_PREFIX=<shop>`, pokud víc shopů sdílí jedno úložiště stavu.
+
 ---
 
 ## 5. Aktualizace ze šablony

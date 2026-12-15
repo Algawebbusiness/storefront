@@ -117,6 +117,7 @@ describe("buildCsp", () => {
 
 	it("appends MCP_APPS_EXTRA_RESOURCE_DOMAINS verbatim, deduped", () => {
 		vi.stubEnv("NEXT_PUBLIC_SALEOR_API_URL", "https://saleor.example.com/graphql/");
+		vi.stubEnv("NEXT_PUBLIC_MEDIA_CDN_ORIGIN", "");
 		vi.stubEnv("MCP_APPS_EXTRA_RESOURCE_DOMAINS", "https://images.tenant.cz, https://saleor.example.com");
 		const csp = buildCsp();
 		expect(csp.resourceDomains).toEqual(["https://saleor.example.com", "https://images.tenant.cz"]);
