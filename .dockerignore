@@ -5,3 +5,11 @@ npm-debug.log
 README.md
 .next
 .git
+# Never bake local secrets into the image; configure env in the deploy platform.
+.env
+.env.*
+!.env.example
+*.log
+coverage
+ucp
+ucp-conformance-results

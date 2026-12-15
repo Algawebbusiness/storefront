@@ -35,6 +35,11 @@ ARG NEXT_PUBLIC_MEDIA_CDN_ORIGIN
 ENV NEXT_PUBLIC_MEDIA_CDN_ORIGIN=${NEXT_PUBLIC_MEDIA_CDN_ORIGIN}
 ARG PAYLOAD_API_URL
 ENV PAYLOAD_API_URL=${PAYLOAD_API_URL}
+# Inlined into the client bundle at build time.
+ARG NEXT_PUBLIC_WEBMCP_ENABLED
+ENV NEXT_PUBLIC_WEBMCP_ENABLED=${NEXT_PUBLIC_WEBMCP_ENABLED}
+ARG NEXT_PUBLIC_ZASILKOVNA_API_KEY
+ENV NEXT_PUBLIC_ZASILKOVNA_API_KEY=${NEXT_PUBLIC_ZASILKOVNA_API_KEY}
 
 RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 
@@ -71,5 +76,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 USER nextjs
 
+# Docker sets HOSTNAME to the container id; listen on all interfaces instead.
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+EXPOSE 3000
 
 CMD ["node", "server.js"]
