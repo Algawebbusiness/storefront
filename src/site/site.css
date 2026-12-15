@@ -1,0 +1,8 @@
+/**
+ * SITE LAYER — extra global styles (owned by the fork).
+ *
+ * Imported at the end of src/app/globals.css, after Tailwind, so it may use
+ * Tailwind directives: @utility, @layer components, @keyframes, and @theme
+ * for shop-only tokens (e.g. `@theme { --color-brand-green: var(--brand-green); }`).
+ * Keep plain token values in src/site/theme.css.
+ */

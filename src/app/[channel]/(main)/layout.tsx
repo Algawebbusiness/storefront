@@ -6,6 +6,7 @@ import { brandConfig } from "@/config/brand";
 import { Logo } from "@/ui/components/shared/logo";
 import { WebMcpTools } from "@/ui/components/webmcp-tools";
 import { isWebMcpEnabled } from "@/lib/channels/webmcp/config";
+import { siteSlots } from "@/lib/site/slots";
 
 export const metadata = {
 	title: brandConfig.siteName,
@@ -81,18 +82,21 @@ export default async function RootLayout(props: {
 	params: Promise<{ channel: string }>;
 }) {
 	const channel = (await props.params).channel;
+	// Site layer escape hatches (src/site/slots.tsx); default = core header/footer.
+	const SiteHeader = siteSlots.Header ?? Header;
+	const SiteFooter = siteSlots.Footer ?? Footer;
 
 	return (
 		<CartProvider>
 			<Suspense fallback={<HeaderSkeleton />}>
-				<Header channel={channel} />
+				<SiteHeader channel={channel} />
 			</Suspense>
 			<div className="flex min-h-[calc(100dvh-64px)] flex-col">
 				<main className="flex-1">
 					<Suspense fallback={null}>{props.children}</Suspense>
 				</main>
 				<Suspense fallback={<FooterSkeleton />}>
-					<Footer channel={channel} />
+					<SiteFooter channel={channel} />
 				</Suspense>
 			</div>
 			<Suspense fallback={null}>

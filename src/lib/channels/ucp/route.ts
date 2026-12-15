@@ -63,6 +63,7 @@ import {
 } from "./platform-profile";
 import type { CapabilityMap } from "./registry";
 import { currentUcpVersion, type UcpVersion } from "./versions";
+import { isUcpEnabled } from "@/lib/site/features";
 
 /** Default request body cap: a large cart or checkout is a few KiB. */
 const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
@@ -256,7 +257,7 @@ export function withUcpOperation<P = Record<string, never>>(
 		const rawRequestId = request.headers.get("request-id");
 		const requestId = rawRequestId && REQUEST_ID_PATTERN.test(rawRequestId) ? rawRequestId : undefined;
 		const reply = await handleRest(def, request, routeCtx);
-		return replyToResponse(reply, requestId, process.env.UCP_ENABLED === "true" && signsResponses(def.op));
+		return replyToResponse(reply, requestId, isUcpEnabled() && signsResponses(def.op));
 	};
 }
 
@@ -266,7 +267,7 @@ async function handleRest<P>(
 	routeCtx: RouteContext<P> | undefined,
 ): Promise<UcpReply> {
 	const { op } = def;
-	if (process.env.UCP_ENABLED !== "true") {
+	if (!isUcpEnabled()) {
 		return { status: 404, body: { code: "not_found", content: "UCP is not enabled on this store." } };
 	}
 	const params = routeCtx?.params ? await routeCtx.params : ({} as P);

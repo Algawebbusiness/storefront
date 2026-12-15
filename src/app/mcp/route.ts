@@ -1,6 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { createPublicServer } from "@/lib/channels/mcp";
 import { serveMcp } from "@/lib/channels/mcp/http";
+import { siteAllows } from "@/lib/site/features";
 
 /**
  * Public MCP endpoint: the store catalog for any AI agent.
@@ -24,7 +25,9 @@ const handler = createMcpHandler(() => createPublicServer(), {
 	onerror: (error) => console.error("[MCP] Request handling error:", error.message),
 });
 
-function handleMcpRequest(request: Request): Promise<Response> {
+async function handleMcpRequest(request: Request): Promise<Response> {
+	// Site layer: features.mcp = false in src/site/config.ts switches the endpoint off.
+	if (!siteAllows("mcp")) return new Response("Not Found", { status: 404 });
 	return serveMcp(handler, request, { endpoint: "/mcp", startedAt: Date.now() });
 }
 

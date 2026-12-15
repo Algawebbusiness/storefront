@@ -9,11 +9,12 @@ import { PayloadRichTextRenderer } from "@/ui/components/payload-rich-text";
 import { buildPageMetadata, buildBreadcrumbListJsonLd, JsonLdScript } from "@/lib/seo";
 import { Breadcrumbs } from "@/ui/components/breadcrumbs";
 import { formatDate } from "@/config/locale";
+import { siteAllows } from "@/lib/site/features";
 
 export async function generateMetadata(props: {
 	params: Promise<{ slug: string; channel: string }>;
 }): Promise<Metadata> {
-	if (!isPayloadConfigured()) return { title: "Not Found" };
+	if (!isPayloadConfigured() || !siteAllows("blog")) return { title: "Not Found" };
 
 	const params = await props.params;
 	const post = await getPostBySlug(params.slug);
@@ -31,7 +32,7 @@ export async function generateMetadata(props: {
 }
 
 export default async function BlogPostPage(props: { params: Promise<{ slug: string; channel: string }> }) {
-	if (!isPayloadConfigured()) {
+	if (!isPayloadConfigured() || !siteAllows("blog")) {
 		notFound();
 	}
 

@@ -8,6 +8,7 @@ import { getPublishedPosts } from "@/lib/payload/queries";
 import type { PayloadPost, PayloadMedia } from "@/lib/payload/types";
 import { buildPageMetadata, buildBreadcrumbListJsonLd, JsonLdScript } from "@/lib/seo";
 import { formatDate } from "@/config/locale";
+import { siteAllows } from "@/lib/site/features";
 
 export async function generateMetadata(): Promise<Metadata> {
 	const t = await getTranslations("blog");
@@ -21,7 +22,7 @@ export default async function BlogPage(props: {
 	params: Promise<{ channel: string }>;
 	searchParams: Promise<{ page?: string }>;
 }) {
-	if (!isPayloadConfigured()) {
+	if (!isPayloadConfigured() || !siteAllows("blog")) {
 		notFound();
 	}
 

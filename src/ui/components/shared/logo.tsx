@@ -1,8 +1,9 @@
 /**
  * Shared Logo Component
  *
- * Single source of truth for the storefront logo.
- * Uses external SVG files for better caching and smaller bundle size.
+ * Single source of truth for the storefront logo. What it shows comes from
+ * the site layer: `brand.logo` in src/site/config.ts — an image pair
+ * (put files in public/site/) or a text wordmark. Template default:
  *
  * - /public/logo.svg: dark logo for light backgrounds
  * - /public/logo-dark.svg: light logo for dark backgrounds
@@ -11,6 +12,8 @@
  * <Logo className="h-7 w-auto" />                    // Header (auto light/dark)
  * <Logo className="h-7 w-auto" inverted />          // Footer (inverted for dark bg)
  */
+
+import { siteConfig } from "@/lib/site/config";
 
 interface LogoProps {
 	className?: string;
@@ -21,20 +24,31 @@ interface LogoProps {
 }
 
 /**
- * Paper + Saleor combined logo (100x23, aspect ratio ~4.35:1)
- * Automatically switches between light/dark mode versions.
- *
- * Uses explicit width/height + aspect-ratio to prevent CLS while
- * allowing flexible sizing via className.
+ * Image logos switch between light/dark mode versions automatically and use
+ * explicit width/height + aspect-ratio to prevent CLS while allowing flexible
+ * sizing via className (e.g. h-7 w-auto).
  */
-export const Logo = ({ className, ariaLabel = "Paper by Saleor", inverted = false }: LogoProps) => {
-	// When inverted, swap the light/dark mode logic
-	const lightModeLogo = inverted ? "/logo-dark.svg" : "/logo.svg";
-	const darkModeLogo = inverted ? "/logo.svg" : "/logo-dark.svg";
+export const Logo = ({ className, ariaLabel, inverted = false }: LogoProps) => {
+	const logo = siteConfig.brand.logo;
 
-	// Base styles: preserve aspect ratio to prevent CLS
-	// Height classes (e.g., h-7) will work correctly with w-auto
-	const baseStyles = "aspect-100/23";
+	if (logo.type === "text") {
+		return (
+			<span
+				className={`font-sans text-2xl font-semibold tracking-tight ${
+					inverted ? "text-background" : "text-foreground"
+				} ${logo.className ?? ""} ${className ?? ""}`}
+			>
+				{logo.text}
+			</span>
+		);
+	}
+
+	const alt = ariaLabel ?? logo.alt ?? siteConfig.brand.logoAriaLabel;
+	const darkSrc = logo.darkSrc ?? logo.src;
+	// When inverted, swap the light/dark mode logic
+	const lightModeLogo = inverted ? darkSrc : logo.src;
+	const darkModeLogo = inverted ? logo.src : darkSrc;
+	const style = { aspectRatio: `${logo.width} / ${logo.height}` };
 
 	return (
 		<>
@@ -42,19 +56,21 @@ export const Logo = ({ className, ariaLabel = "Paper by Saleor", inverted = fals
 			{/* eslint-disable-next-line @next/next/no-img-element */}
 			<img
 				src={lightModeLogo}
-				alt={ariaLabel}
-				width={100}
-				height={23}
-				className={`dark:hidden ${baseStyles} ${className ?? ""}`}
+				alt={alt}
+				width={logo.width}
+				height={logo.height}
+				style={style}
+				className={`dark:hidden ${className ?? ""}`}
 			/>
 			{/* Dark mode */}
 			{/* eslint-disable-next-line @next/next/no-img-element */}
 			<img
 				src={darkModeLogo}
-				alt={ariaLabel}
-				width={100}
-				height={23}
-				className={`hidden dark:block ${baseStyles} ${className ?? ""}`}
+				alt={alt}
+				width={logo.width}
+				height={logo.height}
+				style={style}
+				className={`hidden dark:block ${className ?? ""}`}
 			/>
 		</>
 	);

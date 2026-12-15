@@ -16,6 +16,7 @@
  */
 import { isUcpScope, VALID_SCOPES } from "./scopes";
 import { isCimdEnabled } from "./cimd";
+import { isUcpEnabled } from "@/lib/site/features";
 
 /**
  * Public origin of this deployment. Prefers `NEXT_PUBLIC_STOREFRONT_URL`
@@ -68,7 +69,7 @@ export function ucpRestResource(origin: string): string {
 
 /** The UCP resource exists only while UCP is enabled. */
 function ucpEnabled(): boolean {
-	return process.env.UCP_ENABLED === "true";
+	return isUcpEnabled();
 }
 
 /** Resource identifiers this server protects at `origin`. */

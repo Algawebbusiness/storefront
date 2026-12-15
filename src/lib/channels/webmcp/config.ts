@@ -4,11 +4,14 @@
  * `NEXT_PUBLIC_WEBMCP_ENABLED` is inlined at build time, and the root layout
  * that emits the origin-trial tokens is prerendered into the static shell, so
  * both values must be set when the app is built; changing them needs a rebuild.
- * Off by default, so a store opts in deliberately.
+ * Off by default, so a store opts in deliberately. `features.webmcp: false` in
+ * src/site/config.ts keeps it off for a shop regardless of the env.
  */
 
+import { siteAllows } from "@/lib/site/features";
+
 export function isWebMcpEnabled(): boolean {
-	return process.env.NEXT_PUBLIC_WEBMCP_ENABLED === "true";
+	return process.env.NEXT_PUBLIC_WEBMCP_ENABLED === "true" && siteAllows("webmcp");
 }
 
 /** Origin-trial tokens are base64; anything else is a configuration mistake. */
@@ -21,7 +24,7 @@ const MAX_TOKENS = 10;
  * Malformed entries are dropped (and logged), never emitted.
  */
 export function webMcpOriginTrialTokens(env: NodeJS.ProcessEnv = process.env): string[] {
-	if (env.NEXT_PUBLIC_WEBMCP_ENABLED !== "true") return [];
+	if (env.NEXT_PUBLIC_WEBMCP_ENABLED !== "true" || !siteAllows("webmcp")) return [];
 	const raw = env.WEBMCP_ORIGIN_TRIAL_TOKENS ?? "";
 	const tokens: string[] = [];
 	let dropped = 0;

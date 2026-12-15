@@ -7,6 +7,7 @@ import {
 	ucpRestResource,
 } from "./discovery";
 import { UCP_SCOPES, VALID_SCOPES } from "./scopes";
+import { isUcpEnabled } from "@/lib/site/features";
 
 const UCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${UCP_REST_PATH}`;
 
@@ -14,7 +15,7 @@ const UCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${UCP_R
 function resourceFor(request: Request, origin: string) {
 	const path = new URL(request.url).pathname.replace(/\/+$/, "");
 	if (path === UCP_RESOURCE_METADATA_PATH) {
-		if (process.env.UCP_ENABLED !== "true") return null;
+		if (!isUcpEnabled()) return null;
 		return {
 			resourceServerUrl: new URL(ucpRestResource(origin)),
 			scopesSupported: [...UCP_SCOPES],

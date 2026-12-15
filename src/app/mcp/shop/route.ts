@@ -7,6 +7,7 @@ import {
 import { verifyAgentRequest } from "@/lib/commerce/identity/authenticate";
 import { createShopServer } from "@/lib/channels/mcp";
 import { ucpAuthContextFor } from "@/lib/channels/ucp/platform-profile";
+import { siteAllows } from "@/lib/site/features";
 import {
 	hasAgentCredentials,
 	hasHttpSignature,
@@ -52,6 +53,8 @@ function challenge(request: Request, reason: string): Response {
 }
 
 async function handleShopRequest(request: Request): Promise<Response> {
+	// Site layer: features.mcp = false in src/site/config.ts switches the endpoint off.
+	if (!siteAllows("mcp")) return new Response("Not Found", { status: 404 });
 	const startedAt = Date.now();
 	if (!hasAgentCredentials(request)) return challenge(request, "Agent credentials required");
 

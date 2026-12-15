@@ -1,6 +1,49 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
 
 /**
+ * Site-layer boundary (docs/SITES.md): core code reads the shop's site layer
+ * (src/site/**) only through the gateway in src/lib/site/*, so a fork can
+ * change its site layer without touching core files and the core stays
+ * testable against the neutral defaults.
+ */
+const siteLayerPatterns = [
+	{
+		regex: "^@/site(/|$)",
+		message: "Core code reads the site layer only through @/lib/site/* (docs/SITES.md).",
+	},
+	{
+		regex: "^(\\.\\./)+site(/|$)",
+		message: "Core code reads the site layer only through @/lib/site/* (docs/SITES.md).",
+	},
+];
+
+const siteBoundary = {
+	files: ["src/**/*.{ts,tsx,js,mjs}"],
+	ignores: ["src/site/**", "src/lib/site/**"],
+	rules: {
+		"no-restricted-imports": ["error", { patterns: siteLayerPatterns }],
+	},
+};
+
+/** src/site/config.ts is data only: it is bundled into client code and MCP Apps iframes. */
+const siteConfigPurity = {
+	files: ["src/site/config.ts"],
+	rules: {
+		"no-restricted-imports": [
+			"error",
+			{
+				patterns: [
+					{
+						regex: "^(?!@/lib/site/)",
+						message: "src/site/config.ts is data only: import nothing but @/lib/site/* (docs/SITES.md).",
+					},
+				],
+			},
+		],
+	},
+};
+
+/**
  * Channel-core import boundary (docs/specs/channel-architecture.md step 7):
  * the shared commerce core must not depend on any channel adapter, the Next.js
  * app, or a protocol SDK. Adapters import the core, never the other way round.
@@ -12,6 +55,8 @@ const commerceBoundary = {
 			"error",
 			{
 				patterns: [
+					// Flat config does not merge rule options: repeat the site-layer patterns.
+					...siteLayerPatterns,
 					{
 						regex: "^@/(lib/channels|lib/protocols|mcp-server|app)(/|$)",
 						message:
@@ -34,6 +79,8 @@ const commerceBoundary = {
 
 const config = [
 	...nextVitals,
+	siteBoundary,
+	siteConfigPurity,
 	commerceBoundary,
 	{
 		ignores: [".next/**", "out/**", "build/**", "next-env.d.ts"],

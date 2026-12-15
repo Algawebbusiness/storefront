@@ -5,6 +5,7 @@ import { CartNavItem } from "./nav/components/cart-nav-item";
 import { UserMenuContainer } from "./nav/components/user-menu/user-menu-container";
 import { MobileMenu } from "./nav/components/mobile-menu";
 import { SearchBar } from "./nav/components/search-bar";
+import { siteSlots } from "@/lib/site/slots";
 
 function SearchBarSkeleton() {
 	return <div className="h-10 w-full max-w-md animate-pulse rounded-lg bg-secondary" />;
@@ -27,6 +28,9 @@ function NavLinksSkeleton() {
 }
 
 export async function Header({ channel }: { channel: string }) {
+	// Site layer: extra actions from src/site/slots.tsx (e.g. a theme toggle).
+	const HeaderActions = siteSlots.HeaderActions;
+
 	return (
 		<header className="sticky top-0 z-40 border-b border-border bg-background">
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -50,6 +54,11 @@ export async function Header({ channel }: { channel: string }) {
 
 					{/* Actions */}
 					<div className="flex items-center gap-1">
+						{HeaderActions && (
+							<Suspense fallback={null}>
+								<HeaderActions channel={channel} />
+							</Suspense>
+						)}
 						<Suspense fallback={<div className="h-10 w-10" />}>
 							<UserMenuContainer />
 						</Suspense>

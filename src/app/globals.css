@@ -1,5 +1,7 @@
-/* Brand tokens (CSS variables), inlined by Tailwind's own @import handling */
+/* Brand tokens (CSS variables), inlined by Tailwind's own @import handling.
+   Core defaults first, then the site layer's overrides (src/site/theme.css). */
 @import "../styles/brand.css" layer(base);
+@import "../site/theme.css" layer(base);
 
 @import "tailwindcss";
 /* v4 replacement for the tailwindcss-animate plugin (animate-in, fade-in-0, zoom-in-95, ...) */
@@ -47,8 +49,10 @@
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-xl: calc(var(--radius) + 4px);
 
-	--font-sans: var(--font-geist-sans), system-ui, sans-serif;
-	--font-mono: var(--font-geist-mono), monospace;
+	/* --brand-font-* default to Geist (src/styles/brand.css); a site points them
+	   at its own next/font variable in src/site/theme.css. */
+	--font-sans: var(--brand-font-sans), system-ui, sans-serif;
+	--font-mono: var(--brand-font-mono), monospace;
 
 	--default-ring-color: var(--ring);
 
@@ -129,3 +133,6 @@
 		-moz-osx-font-smoothing: grayscale;
 	}
 }
+
+/* Site layer: extra global styles (src/site/site.css). Keep this import last. */
+@import "../site/site.css";

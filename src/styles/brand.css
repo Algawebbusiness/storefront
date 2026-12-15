@@ -19,14 +19,22 @@
  * - Red accent for destructive/sale indicators
  *
  * Typography:
- * - Geist font family (loaded via Next.js font system in layout.tsx)
+ * - Geist font family (loaded via next/font in src/site/fonts.ts)
  * - Font variables set on <html> element: --font-geist-sans, --font-geist-mono
+ * - --brand-font-sans / --brand-font-mono feed Tailwind's font-sans / font-mono
+ *
+ * Site layer: a shop overrides tokens in src/site/theme.css (loaded after this
+ * file), never here.
  */
 
 /* ============================================
  * Light Theme (Default)
  * ============================================ */
 :root {
+	/* --- Typography (Tailwind font-sans / font-mono) --- */
+	--brand-font-sans: var(--font-geist-sans);
+	--brand-font-mono: var(--font-geist-mono);
+
 	/* --- Backgrounds --- */
 	--background: oklch(0.98 0.005 90); /* Page background - warm off-white */
 	--card: oklch(1 0 0); /* Card surfaces - pure white */
