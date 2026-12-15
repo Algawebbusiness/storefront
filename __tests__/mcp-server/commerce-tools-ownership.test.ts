@@ -160,6 +160,8 @@ describe("SEC-04: MCP commerce tools enforce ownership, caps and auth", () => {
 		vi.stubEnv("AGENT_API_KEYS", `${KEY_A},${KEY_B}`);
 		vi.stubEnv("PAYLOAD_API_URL", "");
 		vi.stubEnv("APPROVAL_THRESHOLD_CENTS", "");
+		// Isolate from the shell: resource_metadata URLs derive from it.
+		vi.stubEnv("NEXT_PUBLIC_STOREFRONT_URL", "");
 		AGENT_A = await legacyAgentIdForToken(KEY_A);
 		saleor({ co_a: checkout("co_a", AGENT_A), co_big: checkout("co_big", AGENT_A, 20_000) });
 	});
